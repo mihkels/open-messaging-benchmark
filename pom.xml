@@ -701,6 +701,8 @@
                 <version>${flatten.plugin.version}</version>
                 <configuration>
                     <updatePomFile>true</updatePomFile>
+                    <!-- 1.10.0 defaults to target/, which moves project.basedir and breaks relative paths such as etc/checkstyle.xml -->
+                    <outputDirectory>${project.basedir}</outputDirectory>
                     <flattenMode>resolveCiFriendliesOnly</flattenMode>
                 </configuration>
                 <executions>

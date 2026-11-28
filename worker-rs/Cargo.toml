@@ -16,7 +16,8 @@
 name = "worker-rs"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+# serde-saphyr 2.2 sets the minimum
+rust-version = "1.89"
 license = "Apache-2.0"
 description = "Rust benchmark worker that speaks the OpenMessaging Benchmark worker HTTP API (ADR 0021)"
 publish = false

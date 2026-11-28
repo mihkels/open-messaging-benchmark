@@ -95,12 +95,13 @@ fn reply(status: StatusCode, message: &'static str) -> Response {
 async fn guard(State(app): State<App>, request: Request, next: Next) -> Response {
     let headers = request.headers();
     let authorization = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
-    if let Some(token) = &app.token {
-        if request.uri().path() != HEALTH && !token.matches(authorization) {
-            let mut response = reply(StatusCode::UNAUTHORIZED, "Missing or invalid bearer token");
-            response.headers_mut().insert(header::WWW_AUTHENTICATE, "Bearer".parse().expect("header"));
-            return response;
-        }
+    if let Some(token) = &app.token
+        && request.uri().path() != HEALTH
+        && !token.matches(authorization)
+    {
+        let mut response = reply(StatusCode::UNAUTHORIZED, "Missing or invalid bearer token");
+        response.headers_mut().insert(header::WWW_AUTHENTICATE, "Bearer".parse().expect("header"));
+        return response;
     }
     if headers.contains_key(header::ORIGIN) {
         return reply(StatusCode::FORBIDDEN, "Requests with an Origin header are not accepted");

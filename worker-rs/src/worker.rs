@@ -170,7 +170,9 @@ impl PayloadSampler {
             }
             let mut sum = 0u64;
             for weight in weights {
-                sum += *weight as u64;
+                sum = sum
+                    .checked_add(*weight as u64)
+                    .ok_or_else(|| Error::Client("payloadWeights must not sum above 2^64".into()))?;
                 cumulative.push(sum);
             }
         }
@@ -268,10 +270,10 @@ impl Worker {
 
     pub fn set_phase(&self, phase: RunPhase) {
         eprintln!("Run phase: {phase:?}");
-        if phase == RunPhase::DeliveryDrain {
-            if let Some(run) = lock(&self.run).as_ref() {
-                run.sends_stopped.store(true, Ordering::Release);
-            }
+        if phase == RunPhase::DeliveryDrain
+            && let Some(run) = lock(&self.run).as_ref()
+        {
+            run.sends_stopped.store(true, Ordering::Release);
         }
     }
 
@@ -369,8 +371,8 @@ impl Worker {
             payloads.len()
         );
         let count = state.producers.len();
-        let mut threads = Vec::with_capacity(count);
-        for (index, producer) in state.producers.iter().enumerate() {
+        let RunState { producers, threads, .. } = &mut *state;
+        for (index, producer) in producers.iter().enumerate() {
             let send = Send {
                 fanout: if run.config.delivers() { run.topology.fanout(&producer.topic) } else { Vec::new() },
                 slot: producer.slot.clone(),
@@ -382,13 +384,18 @@ impl Worker {
                 stop: run.stop.clone(),
                 sends_stopped: run.sends_stopped.clone(),
             };
-            let thread = thread::Builder::new()
-                .name(format!("producer-{index}"))
-                .spawn(move || send.run(seed(index as u64)))
-                .map_err(|e| Error::Server(format!("Cannot start producer thread: {e}")))?;
-            threads.push(thread);
+            let thread =
+                thread::Builder::new().name(format!("producer-{index}")).spawn(move || send.run(seed(index as u64)));
+            match thread {
+                // Kept on the run, so stop-all joins every started thread
+                Ok(thread) => threads.push(thread),
+                Err(e) => {
+                    run.stop.store(true, Ordering::Release);
+                    run.flow.stopping.store(true, Ordering::Release);
+                    return Err(Error::Server(format!("Cannot start producer thread: {e}")));
+                }
+            }
         }
-        state.threads.extend(threads);
         Ok(())
     }
 
@@ -509,7 +516,9 @@ impl Send {
             }
             let due = start + Duration::from_nanos((index as f64 * interval) as u64);
             let reached = synthetic::wait_until(due, &|| {
-                self.stop.load(Ordering::Relaxed) || self.rate.generation.load(Ordering::Relaxed) != generation
+                self.stop.load(Ordering::Relaxed)
+                    || self.sends_stopped.load(Ordering::Relaxed)
+                    || self.rate.generation.load(Ordering::Relaxed) != generation
             });
             if !reached {
                 continue;
@@ -607,6 +616,64 @@ mod tests {
             assert!(matches!(worker.start_load(&assignment), Err(Error::Client(_))), "{assignment:?}");
         }
         worker.stop_all().unwrap();
+    }
+
+    fn loaded_worker(rate: f64) -> (Worker, String) {
+        let worker = Worker::default();
+        worker.initialize_driver(SYNTHETIC).unwrap();
+        let topic = worker
+            .create_topics(&TopicsInfo { number_of_topics: 1, number_of_partitions_per_topic: 1 })
+            .unwrap()
+            .remove(0);
+        worker
+            .create_consumers(&ConsumerAssignment {
+                topics_subscriptions: vec![TopicSubscription { topic: topic.clone(), subscription: "s".into() }],
+                ..ConsumerAssignment::default()
+            })
+            .unwrap();
+        worker.create_producers(std::slice::from_ref(&topic)).unwrap();
+        if rate > 0.0 {
+            worker
+                .start_load(&ProducerWorkAssignment {
+                    payload_data: Some(vec![STANDARD.encode([0u8; 10])]),
+                    publish_rate: rate,
+                    ..ProducerWorkAssignment::default()
+                })
+                .unwrap();
+        }
+        (worker, topic)
+    }
+
+    #[test]
+    fn a_delivery_drain_stops_a_producer_waiting_for_its_next_send() {
+        // At 1 msg/s the first send is immediate and the next one is due a second later
+        let (worker, _) = loaded_worker(1.0);
+        thread::sleep(Duration::from_millis(200));
+        worker.set_phase(RunPhase::DeliveryDrain);
+        thread::sleep(Duration::from_millis(1_200));
+        assert_eq!(worker.counters_stats().unwrap().messages_sent, 1);
+        worker.stop_all().unwrap();
+    }
+
+    #[test]
+    fn stopping_releases_a_probe_blocked_on_paused_consumers() {
+        let (worker, _) = loaded_worker(0.0);
+        let worker = Arc::new(worker);
+        worker.pause_consumers().unwrap();
+        let probing = worker.clone();
+        let probe = thread::spawn(move || probing.probe_producers());
+        thread::sleep(Duration::from_millis(100));
+        assert!(!probe.is_finished());
+        worker.stop_all().unwrap();
+        // The probe gives up on the paused consumer instead of holding the shutdown
+        probe.join().unwrap().unwrap();
+        assert_eq!(worker.health().driver, "NOT_STARTED");
+    }
+
+    #[test]
+    fn refuses_payload_weights_that_overflow() {
+        let payloads = [vec![0; 1], vec![0; 2], vec![0; 3]];
+        assert!(matches!(PayloadSampler::new(&payloads, Some(&[i64::MAX, i64::MAX, 2])), Err(Error::Client(_))));
     }
 
     #[test]

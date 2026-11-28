@@ -37,7 +37,7 @@ libraries than the Java drivers. Every result records the worker implementations
 first use. The Java build does not need Rust.
 
 ```bash
-cd worker-rs && cargo build --release
+cargo build --release --manifest-path worker-rs/Cargo.toml
 ```
 
 The worker takes the options of the Java worker, with the same secure defaults

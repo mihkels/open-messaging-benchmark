@@ -111,8 +111,13 @@ async fn run(arguments: Arguments) -> Result<(), String> {
     let local = listener.local_addr().map_err(|e| e.to_string())?;
     // Read by scripts and the contract test to find a --port 0 worker
     println!("worker-rs listening on {local}");
-    axum::serve(listener, router).with_graceful_shutdown(shutdown_signal()).await.map_err(|e| e.to_string())?;
-    tokio::task::spawn_blocking(move || worker.stop_all()).await.ok();
+    // The worker stops before in-flight requests drain, so a request blocked on paused consumers
+    // returns instead of holding the shutdown
+    let shutdown = async move {
+        shutdown_signal().await;
+        tokio::task::spawn_blocking(move || worker.stop_all()).await.ok();
+    };
+    axum::serve(listener, router).with_graceful_shutdown(shutdown).await.map_err(|e| e.to_string())?;
     Ok(())
 }
 

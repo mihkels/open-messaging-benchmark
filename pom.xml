@@ -92,7 +92,7 @@
         <maven.jar.plugin.version>3.5.1</maven.jar.plugin.version>
         <maven.resources.plugin.version>3.5.0</maven.resources.plugin.version>
         <maven.site.plugin.version>3.22.0</maven.site.plugin.version>
-        <flatten.plugin.version>1.9.0</flatten.plugin.version>
+        <flatten.plugin.version>1.10.0</flatten.plugin.version>
         <maven.source.plugin.version>3.4.0</maven.source.plugin.version>
         <maven.javadoc.plugin.version>3.12.0</maven.javadoc.plugin.version>
         <maven.gpg.plugin.version>3.2.8</maven.gpg.plugin.version>
@@ -701,6 +701,8 @@
                 <version>${flatten.plugin.version}</version>
                 <configuration>
                     <updatePomFile>true</updatePomFile>
+                    <!-- 1.10.0 defaults to target/, which moves project.basedir and breaks relative paths such as etc/checkstyle.xml -->
+                    <outputDirectory>${project.basedir}</outputDirectory>
                     <flattenMode>resolveCiFriendliesOnly</flattenMode>
                 </configuration>
                 <executions>

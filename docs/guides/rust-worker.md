@@ -36,8 +36,11 @@ libraries than the Java drivers. Every result records the worker implementations
 `worker-rs` needs the Rust toolchain that `worker-rs/rust-toolchain.toml` pins; `rustup` installs it on
 first use. The Java build does not need Rust.
 
+Build from inside `worker-rs`, because `rustup` picks the toolchain from the current directory. The
+subshell keeps your shell at the repository root:
+
 ```bash
-cargo build --release --manifest-path worker-rs/Cargo.toml
+(cd worker-rs && cargo build --release)
 ```
 
 The worker takes the options of the Java worker, with the same secure defaults

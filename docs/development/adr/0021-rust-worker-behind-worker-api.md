@@ -79,7 +79,9 @@ synthetic driver on one laptop (Apple M1 Max). The agreed rule was GO if one wor
 the 2M msg/s per-worker rate of the sample workloads (4M), or if GC adds more than 10% to
 publish-delay p99.9.
 
-- GC was ruled out: a run with no GC at all (Epsilon) matched G1 within noise.
+- The GC test was inconclusive. With 1 producer at 400k msg/s, two runs each of G1 and of no GC
+  at all (Epsilon) gave publish-delay p99.9 of 177–203 µs and 71–294 µs. That spread can neither
+  show nor rule out a GC effect above 10%, so the GO rests on the ceiling, not on GC.
 - Java fixes found along the way raised the per-worker ceiling about 2x with 1 producer:
   [#595](https://github.com/mihkels/open-messaging-benchmark/pull/595),
   [#601](https://github.com/mihkels/open-messaging-benchmark/pull/601) and, in the test driver,

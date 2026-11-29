@@ -90,7 +90,7 @@ receiveRate: 0
 
 `mode` is `sync` (deliver on the sending thread) or `send-only`; `async` is not supported. A send
 reaches every subscription of its topic once, round-robin across the subscription's consumers.
-Message keys are not generated, since the loopback driver ignores them.
+The loopback driver ignores message keys, so it neither checks nor generates them.
 
 Each producer sends on its own thread at the worker's rate divided by the number of producers, with
 the same schedule-corrected publish delay as the Java worker
@@ -112,18 +112,35 @@ both workers. It reads the same keys as the Java driver:
 
 The properties go to librdkafka as they are. Most Java client properties have the same name in
 librdkafka (`acks`, `linger.ms`, `batch.size`, `compression.type`, `enable.idempotence`,
-`max.partition.fetch.bytes`, `auto.offset.reset`). The worker answers `initialize-driver` with HTTP 400
-naming any property librdkafka does not know, such as the Java-only `default.api.timeout.ms` of
-`driver-kafka/kafka-throughput.yaml`; remove it from a copy of the file for worker-rs. The error never
-contains the property's value.
+`max.partition.fetch.bytes`, `auto.offset.reset`). As with Java `Properties`, a later section wins:
+`producerConfig` and `consumerConfig` override `commonConfig`, also when one of them uses a librdkafka
+alias of the same property, such as `linger.ms` for `queue.buffering.max.ms`. A trailing backslash
+continues a line.
+
+The worker answers `initialize-driver` with HTTP 400 naming a property that librdkafka does not know,
+such as the Java-only `default.api.timeout.ms` of `driver-kafka/kafka-throughput.yaml` (remove it from a
+copy of the file for worker-rs), or whose value librdkafka refuses. The error never contains the
+value. `transactional.id` is refused too, because the driver does not run transactions;
+`enable.idempotence` works without it.
 
 The driver creates one librdkafka producer per benchmark producer and one consumer, on its own
 thread, per benchmark consumer, as the Java driver does. It honours `keyDistributor` (`NO_KEY`,
 `KEY_ROUND_ROBIN`, `RANDOM_NANO` and `ZIPFIAN`). Publish latency runs from the send to librdkafka's
 delivery report; end-to-end latency uses the message timestamp. When librdkafka's queue is full, the
-send waits and the wait counts towards the publish latency, as a blocking Java send does. With
-`enable.auto.commit=false` the consumer commits its position every 100 ms. TLS and SASL are not
-built in yet.
+send waits and the wait counts towards the publish latency, as a blocking Java send does. A payload
+larger than the whole queue (`queue.buffering.max.kbytes`) is refused when the load starts. On stop,
+producers get up to 5 seconds to deliver what they queued.
+
+A new consumer group that starts at the end (`auto.offset.reset=latest`, librdkafka's default) has its
+start positions fixed before `create-consumers` returns, so the readiness probes reach it. A pause
+pauses the assigned partitions and keeps polling, so consumers stay in their group. With
+`enable.auto.commit=false` the consumer commits every 100 ms, and with `enable.auto.offset.store=false`
+it stores each counted message's offset itself.
+
+The librdkafka build has no TLS: `security.protocol=ssl` and `sasl_ssl` are refused. SASL over
+`sasl_plaintext` with the PLAIN mechanism is accepted and sends the credentials unencrypted, so use it
+only on a trusted network. TLS support is tracked in
+[#607](https://github.com/mihkels/open-messaging-benchmark/issues/607).
 
 ## Not supported yet
 

@@ -32,12 +32,13 @@ use std::time::{Duration, Instant};
 
 use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
 use rdkafka::client::DefaultClientContext;
-use rdkafka::config::RDKafkaLogLevel;
+use rdkafka::config::{NativeClientConfig, RDKafkaLogLevel};
 use rdkafka::consumer::{BaseConsumer, CommitMode, Consumer, ConsumerContext, Rebalance};
-use rdkafka::error::{KafkaError, RDKafkaErrorCode};
+use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
 use rdkafka::producer::{BaseRecord, DeliveryResult, Producer as _, ProducerContext, ThreadedProducer};
+use rdkafka::types::RDKafkaConfRes;
 use rdkafka::util::get_rdkafka_version;
-use rdkafka::{ClientConfig, ClientContext, Message};
+use rdkafka::{ClientConfig, ClientContext, Message, Offset};
 use serde::Deserialize;
 
 use crate::stats::{ConsumerSlot, ProducerSlot, lock};
@@ -72,13 +73,28 @@ struct Config {
 }
 
 /// Reads Java properties text: `key=value`, `key: value` or `key value` per line, with `#` and
-/// `!` comments.
-// shortcut: no line continuations or backslash escapes, which no sample driver file uses; add them
-// if a driver file needs them
+/// `!` comments, and a trailing backslash continuing a line as `Properties.load` does.
+// shortcut: no escapes inside keys or values (`\=`, `\u0041`), which no sample driver file uses;
+// add them if a driver file needs them
 fn properties(text: Option<&str>) -> Vec<(String, String)> {
-    let lines = text.unwrap_or_default().lines().map(str::trim);
-    lines
-        .filter(|line| !line.is_empty() && !line.starts_with(['#', '!']))
+    let mut logical = Vec::new();
+    let mut pending: Option<String> = None;
+    for line in text.unwrap_or_default().lines() {
+        let line = line.trim();
+        if pending.is_none() && (line.is_empty() || line.starts_with(['#', '!'])) {
+            continue;
+        }
+        // An odd number of trailing backslashes continues the line
+        let continued = (line.len() - line.trim_end_matches('\\').len()) % 2 == 1;
+        let line = if continued { &line[..line.len() - 1] } else { line };
+        let joined = pending.take().unwrap_or_default() + line;
+        if continued { pending = Some(joined) } else { logical.push(joined) }
+    }
+    logical.extend(pending);
+    logical
+        .iter()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty())
         .map(|line| {
             let end = line.find(['=', ':', ' ', '\t']).unwrap_or(line.len());
             let (key, rest) = line.split_at(end);
@@ -89,34 +105,88 @@ fn properties(text: Option<&str>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A librdkafka configuration from property sets applied in order, checked by librdkafka.
-fn client_config(sets: &[&[(String, String)]]) -> Result<ClientConfig> {
-    let mut config = ClientConfig::new();
-    for (key, value) in sets.iter().copied().flatten() {
-        config.set(key, value);
-    }
-    config.create_native_config().map_err(refused)?;
-    Ok(config)
+/// librdkafka's alternative names for one property, from `rdkafka_conf.c` of librdkafka 2.16.
+const ALIASES: [(&str, &str); 11] = [
+    ("bootstrap.servers", "metadata.broker.list"),
+    ("max.in.flight", "max.in.flight.requests.per.connection"),
+    ("sasl.mechanism", "sasl.mechanisms"),
+    ("sasl.oauthbearer.client.credentials.client.id", "sasl.oauthbearer.client.id"),
+    ("sasl.oauthbearer.client.credentials.client.secret", "sasl.oauthbearer.client.secret"),
+    ("max.partition.fetch.bytes", "fetch.message.max.bytes"),
+    ("linger.ms", "queue.buffering.max.ms"),
+    ("retries", "message.send.max.retries"),
+    ("compression.type", "compression.codec"),
+    ("acks", "request.required.acks"),
+    ("delivery.timeout.ms", "message.timeout.ms"),
+];
+
+fn canonical(key: &str) -> &str {
+    ALIASES.iter().find(|(alias, _)| *alias == key).map_or(key, |(_, name)| name)
 }
 
-// Names the refused option but not its value, which can be a credential
+/// Producer properties the driver cannot honour; librdkafka would accept them.
+const REFUSED: [(&str, &str); 1] =
+    [("transactional.id", "the driver does not run transactions; use enable.idempotence without it")];
+
+/// A librdkafka configuration from property sets applied in order, checked by librdkafka. A later
+/// set overrides an earlier one also when it spells the property with an alias, such as `linger.ms`
+/// over `queue.buffering.max.ms`.
+fn client_config(sets: &[&[(String, String)]]) -> Result<(ClientConfig, NativeClientConfig)> {
+    let mut merged: Vec<&(String, String)> = Vec::new();
+    for property in sets.iter().copied().flatten() {
+        merged.retain(|(key, _)| canonical(key) != canonical(&property.0));
+        merged.push(property);
+    }
+    let mut config = ClientConfig::new();
+    for (key, value) in merged {
+        if let Some((_, reason)) = REFUSED.iter().find(|(name, _)| canonical(key) == *name) {
+            return Err(Error::Client(format!("Kafka option {key} is not supported by worker-rs: {reason}")));
+        }
+        config.set(key, value);
+    }
+    let native = config.create_native_config().map_err(refused)?;
+    Ok((config, native))
+}
+
+// Names the refused option but not its value, which can be a credential. librdkafka's own
+// description can quote the value, so it is not passed on.
 fn refused(error: KafkaError) -> Error {
     match error {
-        KafkaError::ClientConfig(_, description, key, _) => {
-            Error::Client(format!("Kafka option {key} is not supported by librdkafka: {description}"))
+        KafkaError::ClientConfig(result, _, key, _) => {
+            Error::Client(if result == RDKafkaConfRes::RD_KAFKA_CONF_UNKNOWN {
+                format!("Kafka option {key} is not supported by librdkafka")
+            } else {
+                format!("Kafka option {key} has a value that librdkafka does not accept")
+            })
         }
         other => Error::Server(format!("Cannot create the Kafka client: {other}")),
     }
 }
 
+// A boolean or numeric setting in librdkafka's own normalized form
+fn native(config: &NativeClientConfig, key: &str) -> Result<String> {
+    config.get(key).map_err(|e| Error::Server(format!("Cannot read Kafka option {key}: {e}")))
+}
+
 pub struct Driver {
     producer: ClientConfig,
     consumer: ClientConfig,
-    auto_commit: bool,
+    // How the consumers commit and where a new group starts, from librdkafka's normalized values
+    consuming: Consuming,
+    // The producer queue's capacity in bytes; a larger message never fits
+    queue_bytes: usize,
     topic: Vec<(String, String)>,
     replication_factor: i32,
     admin: AdminClient<DefaultClientContext>,
-    consumers: Mutex<Vec<JoinHandle<()>>>,
+    // None once closed, so a consumer set up during stop-all is not left running
+    consumers: Mutex<Option<Vec<JoinHandle<()>>>>,
+}
+
+#[derive(Clone, Copy)]
+struct Consuming {
+    auto_commit: bool,
+    auto_store: bool,
+    from_latest: bool,
 }
 
 impl Driver {
@@ -124,19 +194,43 @@ impl Driver {
         let config: Config = serde_json::from_value(tree)
             .map_err(|e| Error::Client(format!("Invalid Kafka driver configuration: {e}")))?;
         let common = properties(config.common_config.as_deref());
-        let producer = client_config(&[&common, &properties(config.producer_config.as_deref())])?;
-        let consumer = client_config(&[&common, &properties(config.consumer_config.as_deref())])?;
-        let auto_commit = consumer.get("enable.auto.commit").is_none_or(|v| v != "false");
-        let admin = client_config(&[&common])?.create().map_err(refused)?;
+        let (producer, native_producer) = client_config(&[&common, &properties(config.producer_config.as_deref())])?;
+        let (consumer, native_consumer) = client_config(&[&common, &properties(config.consumer_config.as_deref())])?;
+        let consuming = Consuming {
+            auto_commit: native(&native_consumer, "enable.auto.commit")? == "true",
+            auto_store: native(&native_consumer, "enable.auto.offset.store")? == "true",
+            // A topic-level property, which the global native configuration cannot read back
+            from_latest: consumer
+                .get("auto.offset.reset")
+                .is_none_or(|reset| ["latest", "largest", "end"].contains(&reset.to_ascii_lowercase().as_str())),
+        };
+        let queue_kbytes: usize = native(&native_producer, "queue.buffering.max.kbytes")?
+            .parse()
+            .map_err(|_| Error::Server("Cannot read Kafka option queue.buffering.max.kbytes".into()))?;
+        let admin = client_config(&[&common])?.0.create().map_err(refused)?;
         Ok(Driver {
             producer,
             consumer,
-            auto_commit,
+            consuming,
+            queue_bytes: queue_kbytes.saturating_mul(1024),
             topic: properties(config.topic_config.as_deref()),
             replication_factor: config.replication_factor,
             admin,
-            consumers: Mutex::default(),
+            consumers: Mutex::new(Some(Vec::new())),
         })
+    }
+
+    /// Refuses payloads that can never fit in the producer queue, where a send would retry on a
+    /// full queue forever.
+    pub fn check_payload(&self, largest: usize) -> Result<()> {
+        if largest > self.queue_bytes {
+            return Err(Error::Client(format!(
+                "A {largest}-byte payload never fits the Kafka producer queue of {} bytes; raise \
+                 queue.buffering.max.kbytes",
+                self.queue_bytes
+            )));
+        }
+        Ok(())
     }
 
     /// Creates the topics; a topic that already exists counts as created, as in the Java driver.
@@ -173,25 +267,52 @@ impl Driver {
     }
 
     /// Creates one consumer per entry, in the group of its subscription, and returns once each
-    /// has its first partition assignment, so the readiness probes reach them.
+    /// knows where it starts reading, so the readiness probes reach them. On failure the consumers
+    /// of this call are stopped and joined, so a retry adds no extra group members.
     pub fn create_consumers(&self, consumers: Vec<(&str, &str, ConsumerSlot)>, flow: &Arc<Flow>) -> Result<()> {
-        let mut contexts = Vec::new();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut started = Vec::new();
+        let result = self.start_consumers(consumers, flow, &cancel, &mut started);
+        let mut registered = lock(&self.consumers);
+        let closed = registered.is_none();
+        if result.is_ok()
+            && let Some(threads) = registered.as_mut()
+        {
+            threads.extend(started.into_iter().map(|(thread, _)| thread));
+            return Ok(());
+        }
+        drop(registered);
+        cancel.store(true, Ordering::Release);
+        started.into_iter().for_each(|(thread, _)| drop(thread.join()));
+        match result {
+            Err(error) if !closed => Err(error),
+            _ => Err(Error::Server("Worker is stopping".into())),
+        }
+    }
+
+    fn start_consumers(
+        &self,
+        consumers: Vec<(&str, &str, ConsumerSlot)>,
+        flow: &Arc<Flow>,
+        cancel: &Arc<AtomicBool>,
+        started: &mut Vec<(JoinHandle<()>, Arc<Receiving>)>,
+    ) -> Result<()> {
         for (topic, subscription, slot) in consumers {
             let mut config = self.consumer.clone();
             config.set("group.id", subscription);
             let consumer: BaseConsumer<Receiving> =
                 config.create_with_context(Receiving::default()).map_err(refused)?;
             consumer.subscribe(&[topic]).map_err(|e| Error::Server(format!("Cannot subscribe to {topic}: {e}")))?;
-            contexts.push(consumer.context().clone());
-            let (flow, auto_commit) = (flow.clone(), self.auto_commit);
+            let context = consumer.context().clone();
+            let (flow, cancel, consuming) = (flow.clone(), cancel.clone(), self.consuming);
             let thread = thread::Builder::new()
                 .name(format!("consumer-{subscription}"))
-                .spawn(move || consume(&consumer, &slot, &flow, auto_commit))
+                .spawn(move || consume(&consumer, &slot, &flow, &cancel, consuming))
                 .map_err(|e| Error::Server(format!("Cannot start consumer thread: {e}")))?;
-            lock(&self.consumers).push(thread);
+            started.push((thread, context));
         }
         let deadline = Instant::now() + SETUP_TIMEOUT;
-        while !contexts.iter().all(|c| c.assigned.load(Ordering::Acquire)) {
+        while !started.iter().all(|(_, c)| c.ready.load(Ordering::Acquire)) {
             if flow.stopping.load(Ordering::Acquire) {
                 return Err(Error::Server("Worker is stopping".into()));
             }
@@ -203,10 +324,10 @@ impl Driver {
         Ok(())
     }
 
-    /// Joins the consumer threads, which end once the run's flow is stopping; returns how many
-    /// panicked. Producers flush what they can when the run drops them.
+    /// Joins the consumer threads, which end once the run's flow is stopping, and refuses
+    /// consumers set up after it; returns how many panicked.
     pub fn close(&self) -> usize {
-        let threads = std::mem::take(&mut *lock(&self.consumers));
+        let threads = lock(&self.consumers).take().unwrap_or_default();
         threads.into_iter().map(|t| usize::from(t.join().is_err())).sum()
     }
 }
@@ -280,8 +401,9 @@ pub struct Producer {
 
 impl Producer {
     /// Enqueues one send that was due at `due`. While librdkafka's queue is full it retries, and
-    /// the wait counts towards the publish latency, as a blocking Java `send` does.
-    pub fn send(&self, key: Option<&str>, payload: &[u8], due: Instant, sent: Instant, stop: &AtomicBool) {
+    /// the wait counts towards the publish latency, as a blocking Java `send` does. It gives up
+    /// without counting the send once `halted` returns true (stop or delivery drain).
+    pub fn send(&self, key: Option<&str>, payload: &[u8], due: Instant, sent: Instant, halted: impl Fn() -> bool) {
         let mut pending = Box::new(Pending::Send { bytes: payload.len(), due, sent });
         loop {
             let mut record = BaseRecord::<str, [u8], _>::with_opaque_to(&self.topic, pending).payload(payload);
@@ -289,7 +411,7 @@ impl Producer {
             match self.inner.send(record) {
                 Ok(()) => return,
                 Err((KafkaError::MessageProduction(RDKafkaErrorCode::QueueFull), record)) => {
-                    if stop.load(Ordering::Relaxed) {
+                    if halted() {
                         return;
                     }
                     pending = record.delivery_opaque;
@@ -304,6 +426,14 @@ impl Producer {
                     return;
                 }
             }
+        }
+    }
+
+    /// Waits up to `timeout` for queued and in-flight sends, so a stop does not drop them; their
+    /// delivery reports still count.
+    pub fn flush(&self, timeout: Duration) {
+        if let Err(error) = self.inner.flush(timeout) {
+            eprintln!("Kafka producer did not flush within {timeout:?}: {error}");
         }
     }
 
@@ -335,7 +465,10 @@ pub fn await_probe(acknowledged: &Receiver<std::result::Result<(), String>>, sto
 
 #[derive(Default)]
 struct Receiving {
+    // Set by each assignment, cleared once the poll thread fixed the start positions
     assigned: AtomicBool,
+    // The consumer knows where it starts reading
+    ready: AtomicBool,
 }
 
 logs_to_stderr!(Receiving);
@@ -348,14 +481,46 @@ impl ConsumerContext for Receiving {
     }
 }
 
-/// One consumer's polling loop until the run stops. A pause pauses the assigned partitions, and
-/// keeps polling so the consumer stays in its group; a message fetched before the pause waits.
-fn consume(consumer: &BaseConsumer<Receiving>, slot: &ConsumerSlot, flow: &Flow, auto_commit: bool) {
+/// Pins every assigned partition without a committed offset to its end, when new groups start at
+/// the end. librdkafka resolves `latest` lazily, so a probe sent right after the assignment could
+/// otherwise land before the start position; the Java driver waits for positions the same way.
+fn fix_start_positions(consumer: &BaseConsumer<Receiving>) -> KafkaResult<()> {
+    let assignment = consumer.assignment()?;
+    let committed = consumer.committed_offsets(assignment, SETUP_TIMEOUT)?;
+    for partition in committed.elements() {
+        if partition.offset() == Offset::Invalid {
+            let (_, end) = consumer.fetch_watermarks(partition.topic(), partition.partition(), SETUP_TIMEOUT)?;
+            consumer.seek(partition.topic(), partition.partition(), Offset::Offset(end), SETUP_TIMEOUT)?;
+        }
+    }
+    Ok(())
+}
+
+/// One consumer's polling loop until the run stops or its setup is cancelled. A pause pauses the
+/// assigned partitions and keeps polling, so the consumer stays in its group; a message fetched
+/// before the pause took effect is held and counted after the resume.
+fn consume(
+    consumer: &BaseConsumer<Receiving>,
+    slot: &ConsumerSlot,
+    flow: &Flow,
+    cancel: &AtomicBool,
+    consuming: Consuming,
+) {
+    let context = consumer.context();
     let mut paused = false;
+    let mut held: Vec<(usize, u64)> = Vec::new();
     let mut uncommitted = false;
     let mut committed = Instant::now();
     let mut logged = Instant::now() - Duration::from_secs(60);
-    while !flow.stopping.load(Ordering::Acquire) {
+    while !flow.stopping.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire) {
+        if context.assigned.swap(false, Ordering::AcqRel) {
+            if consuming.from_latest
+                && let Err(error) = fix_start_positions(consumer)
+            {
+                eprintln!("Cannot fix the start positions of a Kafka consumer: {error}");
+            }
+            context.ready.store(true, Ordering::Release);
+        }
         let pause = flow.paused.load(Ordering::Acquire);
         // Repeated while paused, so partitions from a rebalance are paused too
         if (pause || paused)
@@ -364,12 +529,22 @@ fn consume(consumer: &BaseConsumer<Receiving>, slot: &ConsumerSlot, flow: &Flow,
             let _ = if pause { consumer.pause(&assignment) } else { consumer.resume(&assignment) };
             paused = pause;
         }
+        if !pause {
+            for (bytes, published) in held.drain(..) {
+                lock(slot).record_receive(bytes, published, synthetic::wall_millis());
+            }
+        }
         match consumer.poll(POLL_TIMEOUT) {
             Some(Ok(message)) => {
                 // No timestamp counts the message without an end-to-end latency
-                let published = message.timestamp().to_millis().and_then(|t| u64::try_from(t).ok());
-                if !synthetic::deliver_one(slot, message.payload_len(), published.unwrap_or(u64::MAX), flow) {
-                    break;
+                let published = message.timestamp().to_millis().and_then(|t| u64::try_from(t).ok()).unwrap_or(u64::MAX);
+                if pause {
+                    held.push((message.payload_len(), published));
+                } else {
+                    lock(slot).record_receive(message.payload_len(), published, synthetic::wall_millis());
+                }
+                if !consuming.auto_store {
+                    let _ = consumer.store_offset_from_message(&message);
                 }
                 uncommitted = true;
             }
@@ -379,8 +554,8 @@ fn consume(consumer: &BaseConsumer<Receiving>, slot: &ConsumerSlot, flow: &Flow,
             }
             _ => {}
         }
-        if !auto_commit && uncommitted && committed.elapsed() >= COMMIT_INTERVAL {
-            // Best effort, as the Java driver's commitAsync
+        if !consuming.auto_commit && uncommitted && committed.elapsed() >= COMMIT_INTERVAL {
+            // Best effort, as the Java driver's commitAsync; commits the stored offsets
             let _ = consumer.commit_consumer_state(CommitMode::Async);
             uncommitted = false;
             committed = Instant::now();
@@ -422,6 +597,33 @@ mod tests {
         let parsed = properties(Some(text));
         assert_eq!(parsed.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), expected);
         assert!(properties(None).is_empty());
+        let continued = "bootstrap.servers=a:9092,\\\n    b:9092\nacks=all\npath=C:\\\\\n";
+        let parsed = properties(Some(continued));
+        assert_eq!(parsed[0], ("bootstrap.servers".into(), "a:9092,b:9092".into()));
+        assert_eq!(parsed[1], ("acks".into(), "all".into()));
+        // An even number of trailing backslashes ends the line
+        assert_eq!(parsed[2], ("path".into(), "C:\\\\".into()));
+    }
+
+    #[test]
+    fn a_later_set_overrides_an_alias_of_an_earlier_one() {
+        let common = properties(Some("queue.buffering.max.ms=500\nenable.auto.commit=FALSE"));
+        let (_, native) = client_config(&[&common, &properties(Some("linger.ms=1"))]).unwrap();
+        assert_eq!(native.get("queue.buffering.max.ms").unwrap(), "1");
+        let (_, native) = client_config(&[&properties(Some("linger.ms=1")), &common]).unwrap();
+        assert_eq!(native.get("queue.buffering.max.ms").unwrap(), "500");
+        let tree = serde_json::json!({ "commonConfig": "enable.auto.commit=FALSE" });
+        assert!(!Driver::new(tree).unwrap().consuming.auto_commit);
+    }
+
+    #[test]
+    fn refuses_transactions_and_payloads_larger_than_the_queue() {
+        let tree = serde_json::json!({ "producerConfig": "transactional.id=t" });
+        let Err(Error::Client(message)) = Driver::new(tree) else { panic!("accepted transactional.id") };
+        assert!(message.contains("transactional.id"), "{message}");
+        let driver = Driver::new(serde_json::json!({ "producerConfig": "queue.buffering.max.kbytes=1" })).unwrap();
+        driver.check_payload(1024).unwrap();
+        assert!(matches!(driver.check_payload(1025), Err(Error::Client(_))));
     }
 
     #[test]
@@ -431,10 +633,19 @@ mod tests {
         });
         let Err(Error::Client(message)) = Driver::new(tree) else { panic!("accepted a Java-only option") };
         assert!(message.contains("default.api.timeout.ms"), "{message}");
-        let tree = serde_json::json!({ "producerConfig": "sasl.password=secret\nacks=sometimes" });
-        let Err(Error::Client(message)) = Driver::new(tree) else { panic!("accepted an invalid value") };
-        assert!(message.contains("acks") && !message.contains("sometimes"), "{message}");
+        for (option, value) in [("acks", "sometimes"), ("compression.type", "bogus-codec")] {
+            let tree = serde_json::json!({ "producerConfig": format!("sasl.password=secret\n{option}={value}") });
+            let Err(Error::Client(message)) = Driver::new(tree) else { panic!("accepted an invalid value") };
+            assert!(message.contains(option) && !message.contains(value), "{message}");
+        }
         assert!(matches!(Driver::new(serde_json::json!({ "replicationFactor": "x" })), Err(Error::Client(_))));
+        // No TLS in this build; SASL PLAIN over plaintext is accepted, as the guide says
+        for protocol in ["ssl", "sasl_ssl"] {
+            let tree = serde_json::json!({ "commonConfig": format!("security.protocol={protocol}") });
+            assert!(matches!(Driver::new(tree), Err(Error::Client(_))), "{protocol}");
+        }
+        let tree = serde_json::json!({ "commonConfig": "security.protocol=sasl_plaintext\nsasl.mechanism=PLAIN\nsasl.username=u\nsasl.password=p" });
+        assert!(Driver::new(tree).is_ok());
     }
 
     #[test]
@@ -447,7 +658,7 @@ mod tests {
         ] {
             let tree: serde_json::Value = serde_saphyr::from_str(yaml).unwrap();
             let driver = Driver::new(tree).unwrap_or_else(|e| panic!("{e:?}"));
-            assert!(!driver.auto_commit);
+            assert!(!driver.consuming.auto_commit);
         }
     }
 

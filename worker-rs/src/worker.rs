@@ -475,14 +475,23 @@ impl Worker {
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(|e| Error::Client(format!("Invalid payloadData: {e}")))?;
         let count = payloads.len();
-        let sampler = PayloadSampler::new(payloads, assignment.payload_weights.as_deref())?;
-        // Validated for every driver; only broker drivers send keys
         #[cfg_attr(not(feature = "kafka"), allow(unused_variables))]
-        let keys = Keys::new(
-            assignment.key_distributor_type.as_deref(),
-            assignment.key_distribution,
-            &mut seed(count as u64),
-        )?;
+        let largest = payloads.iter().map(Vec::len).max().unwrap_or_default();
+        let sampler = PayloadSampler::new(payloads, assignment.payload_weights.as_deref())?;
+        #[cfg_attr(not(feature = "kafka"), allow(unused_variables))]
+        let keys = match &run.driver {
+            // The loopback driver ignores keys, so it neither checks nor builds them
+            Driver::Loopback { .. } => Keys::None,
+            #[cfg(feature = "kafka")]
+            Driver::Kafka(kafka) => {
+                kafka.check_payload(largest)?;
+                Keys::new(
+                    assignment.key_distributor_type.as_deref(),
+                    assignment.key_distribution,
+                    &mut seed(count as u64),
+                )?
+            }
+        };
         let mut state = lock(&run.state);
         if state.loaded {
             return Err(Error::Server("The load was already started".into()));
@@ -576,6 +585,16 @@ impl Worker {
         let mut panicked = 0;
         for thread in threads {
             panicked += usize::from(thread.join().is_err());
+        }
+        // Sends still queued in a broker client get a bounded chance to reach the broker
+        #[cfg(feature = "kafka")]
+        {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            for producer in &lock(&run.state).producers {
+                if let Client::Kafka(kafka) = &producer.client {
+                    kafka.flush(deadline.saturating_duration_since(Instant::now()));
+                }
+            }
         }
         panicked += run.driver.close();
         *lock(&self.run) = None;
@@ -701,7 +720,9 @@ impl Send {
                 }
                 // Acknowledged on the client's thread, which records the send
                 #[cfg(feature = "kafka")]
-                Target::Kafka(producer, keys) => producer.send(keys.next(&mut random), payload, due, sent, &self.stop),
+                Target::Kafka(producer, keys) => producer.send(keys.next(&mut random), payload, due, sent, || {
+                    self.stop.load(Ordering::Relaxed) || self.sends_stopped.load(Ordering::Relaxed)
+                }),
             }
         }
     }
@@ -863,7 +884,7 @@ mod tests {
         let cluster = rdkafka::mocking::MockCluster::new(1).unwrap();
         let yaml = format!(
             "driverClass: kafka\nreplicationFactor: 1\ncommonConfig: bootstrap.servers={}\n\
-             consumerConfig: |\n  auto.offset.reset=earliest\n  enable.auto.commit=false\n\
+             consumerConfig: |\n  auto.offset.reset=latest\n  enable.auto.commit=false\n  enable.auto.offset.store=false\n\
              producerConfig: |\n  acks=all\n  linger.ms=1\n",
             cluster.bootstrap_servers()
         );
@@ -889,7 +910,14 @@ mod tests {
                 ..ProducerWorkAssignment::default()
             })
             .unwrap();
-        thread::sleep(Duration::from_millis(1_000));
+        thread::sleep(Duration::from_millis(500));
+        // A pause holds deliveries without leaving the group; the resume counts them
+        worker.pause_consumers().unwrap();
+        thread::sleep(Duration::from_millis(300));
+        let paused = worker.counters_stats().unwrap();
+        assert!(paused.messages_received < paused.messages_sent, "{paused:?}");
+        worker.resume_consumers().unwrap();
+        thread::sleep(Duration::from_millis(500));
         worker.set_phase(RunPhase::DeliveryDrain);
         let deadline = Instant::now() + Duration::from_secs(10);
         let counters = loop {
@@ -899,8 +927,8 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(50));
         };
-        // 2k msg/s for about a second, plus the two probes
-        assert!((1_500..2_600).contains(&counters.messages_sent), "{counters:?}");
+        // 2k msg/s for about 1.3 seconds, plus the two probes
+        assert!((2_000..3_400).contains(&counters.messages_sent), "{counters:?}");
         assert_eq!(counters.message_send_errors, 0);
         assert_eq!(counters.messages_received, counters.messages_sent);
         let period = worker.period_stats().unwrap();

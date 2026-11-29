@@ -110,6 +110,6 @@ The rule says GO, and the worker goes ahead under steps 2 to 5.
   different stack. Docs must say this wherever Rust results appear.
 - A full rewrite and a Rust plugin SPI are ruled out unless a later ADR supersedes this one.
 - **Enforced by:** the overhead measurement in step 1 (passed, see Gate result), the cross-worker
-  contract test, the `ResultMetadata` tests and the Compose cases for each Rust driver. The last
-  three do not exist yet.
+  contract test, the `ResultMetadata` tests (`workerRuntime` and `workerClient`) and the Compose
+  cases for each Rust driver (`kafka-rs` for Kafka).
 

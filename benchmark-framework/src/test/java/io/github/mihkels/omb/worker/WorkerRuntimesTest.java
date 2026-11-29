@@ -32,7 +32,8 @@ class WorkerRuntimesTest {
 
     @Test
     void anInProcessWorkerIsJava() {
-        assertThat(WorkerRuntimes.of(mock(Worker.class))).isEqualTo("java");
+        assertThat(WorkerRuntimes.of(mock(Worker.class)))
+                .isEqualTo(new WorkerRuntimes.Stack("java", null));
     }
 
     @Test
@@ -48,12 +49,30 @@ class WorkerRuntimesTest {
                                 reporting("http://w2", running),
                                 reporting("http://w3", running.withRuntime("rust"))),
                         false)) {
-            assertThat(WorkerRuntimes.of(ensemble)).isEqualTo("java,rust");
+            assertThat(WorkerRuntimes.of(ensemble))
+                    .isEqualTo(new WorkerRuntimes.Stack("java,rust", null));
         }
         try (var ensemble =
                 new DistributedWorkersEnsemble(
                         List.of(reporting("http://w1", running.withRuntime("rust")), failing), false)) {
-            assertThat(WorkerRuntimes.of(ensemble)).isEqualTo("rust,unknown");
+            assertThat(WorkerRuntimes.of(ensemble).runtime()).isEqualTo("rust,unknown");
+        }
+    }
+
+    @Test
+    void listsTheDistinctClientsThatWorkersReport() throws Exception {
+        WorkerHealth java = new WorkerHealth(true, DriverState.RUNNING, null, null, null, "java");
+        WorkerHealth kafka =
+                new WorkerHealth(true, DriverState.RUNNING, null, null, null, "rust", "librdkafka 2.16.0");
+        try (var ensemble =
+                new DistributedWorkersEnsemble(
+                        List.of(
+                                reporting("http://w1", kafka),
+                                reporting("http://w2", java),
+                                reporting("http://w3", kafka)),
+                        false)) {
+            assertThat(WorkerRuntimes.of(ensemble))
+                    .isEqualTo(new WorkerRuntimes.Stack("java,rust", "librdkafka 2.16.0"));
         }
     }
 }

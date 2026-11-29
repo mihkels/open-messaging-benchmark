@@ -19,6 +19,8 @@ kafka-contract              | kafka          | kafka          | contract   | kaf
 kafka-partitioned-lz4       | kafka          | kafka          | regression | kafka-lz4.yaml                | partitioned.yaml    | LZ4 compression, 4 partitions, keyed messages, consumer group with 2 members
 kafka-idempotent-fanout     | kafka          | kafka          | regression | kafka-idempotent.yaml         | fanout.yaml         | Idempotent producer, 2 topics x 2 consumer groups
 kafka-size-distribution    | kafka          | kafka          | regression | kafka.yaml                     | size-distribution.yaml | Weighted variable message sizes through the isolated worker process
+kafka-rs-contract           | kafka          | kafka-rs       | regression | kafka.yaml                    | contract.yaml       | worker-rs Kafka driver (librdkafka), acks=all producer, single partition
+kafka-rs-partitioned-lz4    | kafka          | kafka-rs       | regression | kafka-lz4.yaml                | partitioned.yaml    | worker-rs Kafka driver (librdkafka), LZ4, 4 partitions, keyed messages, consumer group with 2 members
 pulsar-contract             | pulsar         | pulsar         | contract   | pulsar.yaml                   | contract.yaml       | Batching producer, Failover subscription
 pulsar-shared-no-batching   | pulsar         | pulsar         | regression | pulsar-shared-nobatch.yaml    | random-payload.yaml | Batching disabled, Shared subscription with 2 consumers, random binary payloads
 pulsar-key-shared-dedup     | pulsar         | pulsar         | regression | pulsar-key-shared-dedup.yaml  | partitioned.yaml    | Key_Shared subscription, partitioned topic, broker deduplication, new tenant

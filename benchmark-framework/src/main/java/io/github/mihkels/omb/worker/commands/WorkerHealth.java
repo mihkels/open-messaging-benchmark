@@ -28,6 +28,8 @@ import org.jspecify.annotations.Nullable;
  *     answering the request, or {@code null} when not reported (in-process or older workers)
  * @param runtime the worker implementation, {@value #JAVA_RUNTIME} or {@code rust}, or {@code null}
  *     when not reported (in-process and older Java workers)
+ * @param client the client library of the worker's driver with its version, such as {@code
+ *     librdkafka 2.16.0}, or {@code null} when not reported (Java workers do not report it)
  */
 public record WorkerHealth(
         @JsonProperty("ready") boolean ready,
@@ -36,7 +38,8 @@ public record WorkerHealth(
         @JsonProperty("lastError") @Nullable String lastError,
         @JsonProperty("clockMicros") @JsonInclude(JsonInclude.Include.NON_NULL)
                 @Nullable Long clockMicros,
-        @JsonProperty("runtime") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String runtime) {
+        @JsonProperty("runtime") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String runtime,
+        @JsonProperty("client") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String client) {
 
     /** The {@link #runtime()} of the Java worker. */
     public static final String JAVA_RUNTIME = "java";
@@ -57,6 +60,17 @@ public record WorkerHealth(
         this(ready, driver, exitCode, lastError, clockMicros, null);
     }
 
+    /** Health without a client library. */
+    public WorkerHealth(
+            boolean ready,
+            DriverState driver,
+            @Nullable Integer exitCode,
+            @Nullable String lastError,
+            @Nullable Long clockMicros,
+            @Nullable String runtime) {
+        this(ready, driver, exitCode, lastError, clockMicros, runtime, null);
+    }
+
     /** Health of a worker whose driver runs in-process and is always available. */
     public static final WorkerHealth RUNNING =
             new WorkerHealth(true, DriverState.RUNNING, null, null);
@@ -75,7 +89,7 @@ public record WorkerHealth(
      * @return the redacted health
      */
     public WorkerHealth withoutError() {
-        return new WorkerHealth(ready, driver, exitCode, null, clockMicros, runtime);
+        return new WorkerHealth(ready, driver, exitCode, null, clockMicros, runtime, client);
     }
 
     /**
@@ -85,7 +99,7 @@ public record WorkerHealth(
      * @return the health with {@link #clockMicros()} set
      */
     public WorkerHealth withClockMicros(long micros) {
-        return new WorkerHealth(ready, driver, exitCode, lastError, micros, runtime);
+        return new WorkerHealth(ready, driver, exitCode, lastError, micros, runtime, client);
     }
 
     /**
@@ -95,6 +109,6 @@ public record WorkerHealth(
      * @return the health with {@link #runtime()} set
      */
     public WorkerHealth withRuntime(String name) {
-        return new WorkerHealth(ready, driver, exitCode, lastError, clockMicros, name);
+        return new WorkerHealth(ready, driver, exitCode, lastError, clockMicros, name, client);
     }
 }

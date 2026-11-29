@@ -16,6 +16,11 @@
 //! API (ADR 0021). It serves HTTP/1.1 and h2c on one port, like the Java `BenchmarkWorker`.
 
 mod api;
+#[cfg(feature = "kafka")]
+mod kafka;
+// Only broker drivers read the keys
+#[cfg_attr(not(feature = "kafka"), allow(dead_code))]
+mod keys;
 mod stats;
 mod synthetic;
 mod worker;

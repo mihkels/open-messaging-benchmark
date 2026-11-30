@@ -61,8 +61,6 @@ the smallest scope, with a comment explaining why.
 
 ## Code rules
 
-- Cover behavior changes with unit tests. A new driver also needs a Testcontainers contract and a
-  Compose case.
 - Prefer core Java over Guava and Commons, and avoid `null` where NullAway would need it.
 - Catch `Throwable` only to aggregate, propagate or rethrow; restore the interrupt flag on
   `InterruptedException`. Use `volatile` only to publish immutable or thread-safe objects.

@@ -62,8 +62,6 @@ the smallest scope, with a comment explaining why.
 ## Code rules
 
 - Prefer core Java over Guava and Commons, and avoid `null` where NullAway would need it.
-- Catch `Throwable` only to aggregate, propagate or rethrow; restore the interrupt flag on
-  `InterruptedException`. Use `volatile` only to publish immutable or thread-safe objects.
 - Do not change the `driver-api` contract without saying so in the pull request; external plugins
   depend on it.
 

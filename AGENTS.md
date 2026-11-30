@@ -67,7 +67,7 @@ the smallest scope, with a comment explaining why.
 
 ## Hard constraints
 
-- Publish images and Helm charts only to Docker Hub (`docker.io/mihkels`). Never reference the GitHub or
+- Never reference the GitHub or
   Google container registries anywhere in the repository; `workflow-lint.yml` fails on their hostnames.
 - Local Kubernetes uses the project kubeconfig and the `kind-omb` context only, never Docker Desktop
   (`mise run check`).

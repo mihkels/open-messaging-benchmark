@@ -48,7 +48,8 @@ content here, link to it.
 
 Use the tool versions from `mise.toml` (JDK 27, Maven 3.10). `mvn clean verify` must pass; it runs
 Enforcer, Spotless, license headers, Checkstyle, Error Prone with NullAway (JSpecify mode), SpotBugs,
-the ArchUnit tests and the JaCoCo thresholds. Fix findings, do not suppress them.
+the ArchUnit tests and the JaCoCo thresholds. Fix findings; suppress only verified false positives at
+the smallest scope, with a comment explaining why.
 
 - Build only some drivers: `mvn -Domb.selectDrivers -Pdriver-kafka package`.
 - In a linked Git worktree the license check fails because JGit cannot read worktrees. Append `-Dlicense.skip` locally, and still add the license header to every new file.

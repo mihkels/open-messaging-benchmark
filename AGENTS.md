@@ -77,7 +77,8 @@ the smallest scope, with a comment explaining why.
 
 - CVEs in the unmaintained `nsq-client` of `driver-nsq` are known and triaged out. Mention them in one
   line, do not file issues for them.
-- Client jars of legacy drivers (NSQ, NATS Streaming, Pravega, RocketMQ) stay frozen. Their stale
+- Keep the NSQ, NATS Streaming and Pravega clients and `rocketmq-acl` frozen, while using the current
+  `rocketmq-client` and `rocketmq-tools`. Their stale
   transitive libraries may be pinned to newer same-major versions in the driver's
   `dependencyManagement`, verified by e2e.
 - Deployment Terraform and Ansible were removed from this repository. If they reappear, ask before

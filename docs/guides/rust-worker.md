@@ -120,7 +120,8 @@ continues a line.
 The worker answers `initialize-driver` with HTTP 400 naming a property that librdkafka does not know,
 such as the Java-only `default.api.timeout.ms` of `driver-kafka/kafka-throughput.yaml` (remove it from a
 copy of the file for worker-rs), or whose value librdkafka refuses. The error never contains the
-value. `transactional.id` is refused too, because the driver does not run transactions;
+value. A combination librdkafka only rejects when it creates a client, such as `enable.idempotence=true`
+with `retries=0`, is refused the same way. `transactional.id` is refused too, because the driver does not run transactions;
 `enable.idempotence` works without it.
 
 The driver creates one librdkafka producer per benchmark producer and one consumer, on its own
@@ -132,7 +133,9 @@ larger than the whole queue (`queue.buffering.max.kbytes`) is refused when the l
 producers get up to 5 seconds to deliver what they queued.
 
 A new consumer group that starts at the end (`auto.offset.reset=latest`, librdkafka's default) has its
-start positions fixed before `create-consumers` returns, so the readiness probes reach it. A pause
+start positions fixed before `create-consumers` returns, so the readiness probes reach it. If they
+cannot be fixed, the consumer retries and `create-consumers` fails after 60 seconds instead of
+returning early; a failed call stops the consumers it started. A pause
 pauses the assigned partitions and keeps polling, so consumers stay in their group. With
 `enable.auto.commit=false` the consumer commits every 100 ms, and with `enable.auto.offset.store=false`
 it stores each counted message's offset itself.

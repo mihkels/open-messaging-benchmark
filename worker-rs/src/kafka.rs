@@ -25,7 +25,7 @@ use std::future::Future;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::{Duration, Instant};
@@ -35,7 +35,7 @@ use rdkafka::client::DefaultClientContext;
 use rdkafka::config::{NativeClientConfig, RDKafkaLogLevel};
 use rdkafka::consumer::{BaseConsumer, CommitMode, Consumer, ConsumerContext, Rebalance};
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
-use rdkafka::producer::{BaseRecord, DeliveryResult, Producer as _, ProducerContext, ThreadedProducer};
+use rdkafka::producer::{BaseProducer, BaseRecord, DeliveryResult, Producer as _, ProducerContext, ThreadedProducer};
 use rdkafka::types::RDKafkaConfRes;
 use rdkafka::util::get_rdkafka_version;
 use rdkafka::{ClientConfig, ClientContext, Message, Offset};
@@ -55,6 +55,7 @@ pub const TOPIC_PREFIX: &str = "test-topic";
 const SETUP_TIMEOUT: Duration = Duration::from_secs(60);
 const POLL_TIMEOUT: Duration = Duration::from_millis(100);
 const COMMIT_INTERVAL: Duration = Duration::from_millis(100);
+const RETRY_INTERVAL: Duration = Duration::from_millis(500);
 
 /// The client library and its version, which `/health` reports and results record.
 pub fn client() -> String {
@@ -163,6 +164,16 @@ fn refused(error: KafkaError) -> Error {
     }
 }
 
+// A client librdkafka refuses to create from a configuration that passed property checks. The
+// message names properties; any configured value it quotes is masked, since it can be a credential.
+fn unusable(client: &str, error: KafkaError, values: &[String]) -> Error {
+    let mut message = error.to_string();
+    for value in values.iter().filter(|v| v.len() >= 3) {
+        message = message.replace(value.as_str(), "<value>");
+    }
+    Error::Client(format!("The Kafka {client} configuration is not usable: {message}"))
+}
+
 // A boolean or numeric setting in librdkafka's own normalized form
 fn native(config: &NativeClientConfig, key: &str) -> Result<String> {
     config.get(key).map_err(|e| Error::Server(format!("Cannot read Kafka option {key}: {e}")))
@@ -178,8 +189,18 @@ pub struct Driver {
     topic: Vec<(String, String)>,
     replication_factor: i32,
     admin: AdminClient<DefaultClientContext>,
+    consumers: Mutex<Consumers>,
+    // Signalled when a consumer setup ends, for close to wait on
+    setup_ended: Condvar,
+    // How long consumers may take to know where they start reading
+    setup_timeout: Duration,
+}
+
+struct Consumers {
     // None once closed, so a consumer set up during stop-all is not left running
-    consumers: Mutex<Option<Vec<JoinHandle<()>>>>,
+    threads: Option<Vec<JoinHandle<()>>>,
+    // create-consumers calls in progress, which close waits for
+    setups: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -207,6 +228,14 @@ impl Driver {
         let queue_kbytes: usize = native(&native_producer, "queue.buffering.max.kbytes")?
             .parse()
             .map_err(|_| Error::Server("Cannot read Kafka option queue.buffering.max.kbytes".into()))?;
+        // librdkafka checks combinations of properties, such as enable.idempotence with retries=0,
+        // only when it creates a client, so one of each is created and dropped here
+        let values: Vec<String> =
+            [&producer, &consumer].iter().flat_map(|c| c.config_map().into_values().map(str::to_owned)).collect();
+        producer.create::<BaseProducer>().map_err(|e| unusable("producer", e, &values))?;
+        let mut check = consumer.clone();
+        check.set("group.id", "omb-configuration-check");
+        check.create::<BaseConsumer>().map_err(|e| unusable("consumer", e, &values))?;
         let admin = client_config(&[&common])?.0.create().map_err(refused)?;
         Ok(Driver {
             producer,
@@ -216,7 +245,9 @@ impl Driver {
             topic: properties(config.topic_config.as_deref()),
             replication_factor: config.replication_factor,
             admin,
-            consumers: Mutex::new(Some(Vec::new())),
+            consumers: Mutex::new(Consumers { threads: Some(Vec::new()), setups: 0 }),
+            setup_ended: Condvar::new(),
+            setup_timeout: SETUP_TIMEOUT,
         })
     }
 
@@ -270,24 +301,31 @@ impl Driver {
     /// knows where it starts reading, so the readiness probes reach them. On failure the consumers
     /// of this call are stopped and joined, so a retry adds no extra group members.
     pub fn create_consumers(&self, consumers: Vec<(&str, &str, ConsumerSlot)>, flow: &Arc<Flow>) -> Result<()> {
+        {
+            let mut registered = lock(&self.consumers);
+            if registered.threads.is_none() {
+                return Err(Error::Server("Worker is stopping".into()));
+            }
+            registered.setups += 1;
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         let mut started = Vec::new();
-        let result = self.start_consumers(consumers, flow, &cancel, &mut started);
+        let mut result = self.start_consumers(consumers, flow, &cancel, &mut started);
         let mut registered = lock(&self.consumers);
-        let closed = registered.is_none();
-        if result.is_ok()
-            && let Some(threads) = registered.as_mut()
-        {
-            threads.extend(started.into_iter().map(|(thread, _)| thread));
-            return Ok(());
+        match registered.threads.as_mut() {
+            Some(threads) if result.is_ok() => threads.extend(started.drain(..).map(|(thread, _)| thread)),
+            None => result = Err(Error::Server("Worker is stopping".into())),
+            Some(_) => {}
         }
         drop(registered);
-        cancel.store(true, Ordering::Release);
-        started.into_iter().for_each(|(thread, _)| drop(thread.join()));
-        match result {
-            Err(error) if !closed => Err(error),
-            _ => Err(Error::Server("Worker is stopping".into())),
+        // Left only when the setup failed: its consumers stop and are joined
+        if !started.is_empty() {
+            cancel.store(true, Ordering::Release);
+            started.into_iter().for_each(|(thread, _)| drop(thread.join()));
         }
+        lock(&self.consumers).setups -= 1;
+        self.setup_ended.notify_all();
+        result
     }
 
     fn start_consumers(
@@ -311,23 +349,32 @@ impl Driver {
                 .map_err(|e| Error::Server(format!("Cannot start consumer thread: {e}")))?;
             started.push((thread, context));
         }
-        let deadline = Instant::now() + SETUP_TIMEOUT;
+        let deadline = Instant::now() + self.setup_timeout;
         while !started.iter().all(|(_, c)| c.ready.load(Ordering::Acquire)) {
             if flow.stopping.load(Ordering::Acquire) {
                 return Err(Error::Server("Worker is stopping".into()));
             }
             if Instant::now() > deadline {
-                return Err(Error::Server(format!("Kafka consumers got no partitions within {SETUP_TIMEOUT:?}")));
+                return Err(Error::Server(format!(
+                    "Kafka consumers did not know where to start reading within {:?}",
+                    self.setup_timeout
+                )));
             }
             thread::sleep(Duration::from_millis(10));
         }
         Ok(())
     }
 
-    /// Joins the consumer threads, which end once the run's flow is stopping, and refuses
-    /// consumers set up after it; returns how many panicked.
+    /// Joins the consumer threads, which end once the run's flow is stopping, refuses consumers
+    /// set up after it, and waits for setups in progress, which give up once the flow is stopping
+    /// and join their own consumers; returns how many panicked.
     pub fn close(&self) -> usize {
-        let threads = lock(&self.consumers).take().unwrap_or_default();
+        let mut registered = lock(&self.consumers);
+        let threads = registered.threads.take().unwrap_or_default();
+        while registered.setups > 0 {
+            registered = self.setup_ended.wait(registered).unwrap_or_else(PoisonError::into_inner);
+        }
+        drop(registered);
         threads.into_iter().map(|t| usize::from(t.join().is_err())).sum()
     }
 }
@@ -465,9 +512,9 @@ pub fn await_probe(acknowledged: &Receiver<std::result::Result<(), String>>, sto
 
 #[derive(Default)]
 struct Receiving {
-    // Set by each assignment, cleared once the poll thread fixed the start positions
+    // Set by each assignment, cleared once the poll thread takes it up
     assigned: AtomicBool,
-    // The consumer knows where it starts reading
+    // The consumer knows where it starts reading in its current assignment
     ready: AtomicBool,
 }
 
@@ -475,7 +522,9 @@ logs_to_stderr!(Receiving);
 
 impl ConsumerContext for Receiving {
     fn post_rebalance(&self, _: &BaseConsumer<Self>, rebalance: &Rebalance<'_>) {
+        // Runs on the poll thread, inside poll, so it cannot race with consume
         if let Rebalance::Assign(_) = rebalance {
+            self.ready.store(false, Ordering::Release);
             self.assigned.store(true, Ordering::Release);
         }
     }
@@ -512,14 +561,18 @@ fn consume(
     let mut uncommitted = false;
     let mut committed = Instant::now();
     let mut logged = Instant::now() - Duration::from_secs(60);
+    let mut retry = Instant::now();
     while !flow.stopping.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire) {
-        if context.assigned.swap(false, Ordering::AcqRel) {
-            if consuming.from_latest
-                && let Err(error) = fix_start_positions(consumer)
-            {
-                eprintln!("Cannot fix the start positions of a Kafka consumer: {error}");
+        if Instant::now() >= retry && context.assigned.swap(false, Ordering::AcqRel) {
+            match if consuming.from_latest { fix_start_positions(consumer) } else { Ok(()) } {
+                Ok(()) => context.ready.store(true, Ordering::Release),
+                // Not ready until it works, so a setup times out instead of missing a probe
+                Err(error) => {
+                    eprintln!("Cannot fix the start positions of a Kafka consumer, retrying: {error}");
+                    context.assigned.store(true, Ordering::Release);
+                    retry = Instant::now() + RETRY_INTERVAL;
+                }
             }
-            context.ready.store(true, Ordering::Release);
         }
         let pause = flow.paused.load(Ordering::Acquire);
         // Repeated while paused, so partitions from a rebalance are paused too
@@ -538,7 +591,8 @@ fn consume(
             Some(Ok(message)) => {
                 // No timestamp counts the message without an end-to-end latency
                 let published = message.timestamp().to_millis().and_then(|t| u64::try_from(t).ok()).unwrap_or(u64::MAX);
-                if pause {
+                // Read again: a pause can arrive while poll waits
+                if flow.paused.load(Ordering::Acquire) {
                     held.push((message.payload_len(), published));
                 } else {
                     lock(slot).record_receive(message.payload_len(), published, synthetic::wall_millis());
@@ -665,5 +719,98 @@ mod tests {
     #[test]
     fn names_the_client_library() {
         assert!(client().starts_with("librdkafka 2."), "{}", client());
+    }
+
+    #[test]
+    fn refuses_combinations_librdkafka_rejects_when_creating_a_client() {
+        let tree = serde_json::json!({ "producerConfig": "enable.idempotence=true\nretries=0" });
+        let Err(Error::Client(message)) = Driver::new(tree) else { panic!("accepted idempotence without retries") };
+        assert!(message.contains("producer"), "{message}");
+        let tree = serde_json::json!({ "producerConfig": "enable.idempotence=true\nacks=all\nretries=10" });
+        assert!(Driver::new(tree).is_ok());
+    }
+
+    use rdkafka::mocking::MockCluster;
+    use rdkafka::types::{RDKafkaApiKey, RDKafkaRespErr};
+
+    use crate::stats::Stats;
+
+    fn mock_driver(cluster: &MockCluster<'_, rdkafka::producer::DefaultProducerContext>) -> Driver {
+        let tree = serde_json::json!({
+            "commonConfig": format!("bootstrap.servers={}", cluster.bootstrap_servers()),
+            // A member cancelled while it joins stays in the group until its session times out
+            "consumerConfig": "auto.offset.reset=latest\nenable.auto.commit=false\n\
+                               session.timeout.ms=1000\nheartbeat.interval.ms=100",
+        });
+        let mut driver = Driver::new(tree).unwrap();
+        driver.setup_timeout = Duration::from_secs(2);
+        driver
+    }
+
+    fn registered(driver: &Driver) -> (Option<usize>, usize) {
+        let consumers = lock(&driver.consumers);
+        (consumers.threads.as_ref().map(Vec::len), consumers.setups)
+    }
+
+    // ListOffsets fails, so fixing the start positions at the end of the topic keeps failing
+    fn fail_list_offsets(cluster: &MockCluster<'_, rdkafka::producer::DefaultProducerContext>) {
+        let errors = [RDKafkaRespErr::RD_KAFKA_RESP_ERR_TOPIC_AUTHORIZATION_FAILED; 10_000];
+        cluster.request_errors(RDKafkaApiKey::ListOffsets, &errors);
+    }
+
+    #[test]
+    fn a_failed_consumer_setup_leaves_nothing_behind_and_can_be_retried() {
+        let cluster = MockCluster::new(1).unwrap();
+        cluster.create_topic("t", 1, 1).unwrap();
+        let mut driver = mock_driver(&cluster);
+        let stats = Stats::default();
+        let flow = Arc::new(Flow::default());
+        // The second consumer cannot subscribe to an invalid topic name, after the first started
+        let failing = vec![("t", "a", stats.consumer_slot()), ("", "b", stats.consumer_slot())];
+        let Err(Error::Server(message)) = driver.create_consumers(failing, &flow) else { panic!("set up") };
+        assert!(message.contains("subscribe"), "{message}");
+        assert_eq!(registered(&driver), (Some(0), 0));
+        // A consumer whose start positions cannot be fixed is never ready, so the setup times out
+        fail_list_offsets(&cluster);
+        assert!(driver.create_consumers(vec![("t", "a", stats.consumer_slot())], &flow).is_err());
+        assert_eq!(registered(&driver), (Some(0), 0));
+        cluster.clear_request_errors(RDKafkaApiKey::ListOffsets);
+        // The group first drops the members of the failed setups that were still joining
+        driver.setup_timeout = Duration::from_secs(15);
+        driver.create_consumers(vec![("t", "a", stats.consumer_slot())], &flow).unwrap();
+        assert_eq!(registered(&driver), (Some(1), 0));
+        // The consumers of a successful setup keep running
+        thread::sleep(Duration::from_millis(200));
+        assert!(lock(&driver.consumers).threads.as_ref().unwrap().iter().all(|t| !t.is_finished()));
+        flow.stopping.store(true, Ordering::Release);
+        assert_eq!(driver.close(), 0);
+        assert_eq!(registered(&driver), (None, 0));
+        assert!(driver.create_consumers(vec![("t", "c", stats.consumer_slot())], &flow).is_err());
+    }
+
+    #[test]
+    fn close_waits_for_a_consumer_setup_in_progress() {
+        let cluster = MockCluster::new(1).unwrap();
+        cluster.create_topic("t", 1, 1).unwrap();
+        fail_list_offsets(&cluster);
+        let mut driver = mock_driver(&cluster);
+        driver.setup_timeout = SETUP_TIMEOUT;
+        let driver = Arc::new(driver);
+        let flow = Arc::new(Flow::default());
+        let slot = Stats::default().consumer_slot();
+        let setup = {
+            let (driver, flow) = (driver.clone(), flow.clone());
+            thread::spawn(move || driver.create_consumers(vec![("t", "a", slot)], &flow))
+        };
+        while registered(&driver).1 == 0 {
+            thread::sleep(Duration::from_millis(10));
+        }
+        thread::sleep(Duration::from_millis(300));
+        // stop-all sets the flow to stopping before it closes the driver
+        flow.stopping.store(true, Ordering::Release);
+        driver.close();
+        assert!(setup.is_finished());
+        assert!(setup.join().unwrap().is_err());
+        assert_eq!(registered(&driver), (None, 0));
     }
 }

@@ -138,7 +138,7 @@ enum Driver {
         topology: Arc<Topology>,
     },
     #[cfg(feature = "kafka")]
-    Kafka(kafka::Driver),
+    Kafka(Box<kafka::Driver>),
 }
 
 // Without a broker driver some arguments are read by the loopback driver only
@@ -634,7 +634,7 @@ fn select_driver(class: &str, tree: serde_json::Value) -> Result<Driver> {
     }
     #[cfg(feature = "kafka")]
     if kafka::DRIVER_CLASSES.contains(&class) {
-        return Ok(Driver::Kafka(kafka::Driver::new(tree)?));
+        return Ok(Driver::Kafka(Box::new(kafka::Driver::new(tree)?)));
     }
     let classes: Vec<&str> = synthetic::DRIVER_CLASSES.iter().chain(BROKER_CLASSES).copied().collect();
     client(format!("Driver class {class} is not compiled into worker-rs; it supports {}", classes.join(", ")))

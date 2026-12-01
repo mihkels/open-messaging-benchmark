@@ -523,9 +523,17 @@ logs_to_stderr!(Receiving);
 impl ConsumerContext for Receiving {
     fn post_rebalance(&self, _: &BaseConsumer<Self>, rebalance: &Rebalance<'_>) {
         // Runs on the poll thread, inside poll, so it cannot race with consume
-        if let Rebalance::Assign(_) = rebalance {
-            self.ready.store(false, Ordering::Release);
-            self.assigned.store(true, Ordering::Release);
+        match rebalance {
+            Rebalance::Assign(_) => {
+                self.ready.store(false, Ordering::Release);
+                self.assigned.store(true, Ordering::Release);
+            }
+            // Not ready until the next assignment is prepared; nothing left to prepare meanwhile
+            Rebalance::Revoke(_) => {
+                self.ready.store(false, Ordering::Release);
+                self.assigned.store(false, Ordering::Release);
+            }
+            Rebalance::Error(_) => {}
         }
     }
 }
@@ -745,6 +753,23 @@ mod tests {
         let mut driver = Driver::new(tree).unwrap();
         driver.setup_timeout = Duration::from_secs(2);
         driver
+    }
+
+    #[test]
+    fn a_revoked_assignment_is_not_ready() {
+        let context = Receiving::default();
+        let consumer: BaseConsumer<Receiving> = ClientConfig::new()
+            .set("bootstrap.servers", "127.0.0.1:1")
+            .set("group.id", "g")
+            .create_with_context(Receiving::default())
+            .unwrap();
+        let partitions = rdkafka::TopicPartitionList::new();
+        context.post_rebalance(&consumer, &Rebalance::Assign(&partitions));
+        assert!(context.assigned.load(Ordering::Acquire));
+        context.ready.store(true, Ordering::Release);
+        context.post_rebalance(&consumer, &Rebalance::Revoke(&partitions));
+        assert!(!context.ready.load(Ordering::Acquire));
+        assert!(!context.assigned.load(Ordering::Acquire));
     }
 
     fn registered(driver: &Driver) -> (Option<usize>, usize) {

@@ -135,8 +135,8 @@ CI also generates `llms.txt` from the built site. To check it locally:
   `Throwable` only to aggregate, propagate or rethrow a failure, and restore the interrupt flag when
   the failure is an `InterruptedException`; mark a field `volatile` only to publish an immutable or
   thread-safe object. Fix any other new finding, or mark it in SonarCloud with a justification.
-- **Docs.** Update the documentation in the same pull request. A new page must be added to the `nav`
-  in `mkdocs.yml`.
+- **Docs.** Update the documentation in the same pull request. Add new pages to the `nav` in `mkdocs.yml`
+  unless they are blog posts, which the blog plugin adds.
 - **Design decisions.** Record the decision as an
   [ADR](https://mihkels.github.io/open-messaging-benchmark/development/adr/) in
   `docs/development/adr/` in the same pull request when it:

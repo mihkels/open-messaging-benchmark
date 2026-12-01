@@ -28,9 +28,7 @@ content here, link to it.
    `fix: close consumers on shutdown, ref: #123`. Breaking changes use `feat!:`.
 4. The pull request title follows the same format (it becomes the squash commit and the changelog
    entry) and the description starts with `Closes #<issue>`. Fill in the template checklist.
-5. Update documentation in the same pull request. New pages go into the `nav` in `mkdocs.yml`.
-6. Add an ADR when a change meets the triggers under "Design decisions" in `CONTRIBUTING.md`. Read
-   the ADRs in `docs/development/adr` before changing what they decide.
+5. Read the ADRs in `docs/development/adr` before changing what they decide.
 
 ## Layout
 
@@ -50,7 +48,8 @@ content here, link to it.
 
 Use the tool versions from `mise.toml` (JDK 27, Maven 3.10). `mvn clean verify` must pass; it runs
 Enforcer, Spotless, license headers, Checkstyle, Error Prone with NullAway (JSpecify mode), SpotBugs,
-the ArchUnit tests and the JaCoCo thresholds. Fix findings, do not suppress them.
+the ArchUnit tests and the JaCoCo thresholds. Fix findings; suppress only verified false positives at
+the smallest scope, with a comment explaining why.
 
 - Build only some drivers: `mvn -Domb.selectDrivers -Pdriver-kafka package`.
 - In a linked Git worktree the license check fails because JGit cannot read worktrees. Append `-Dlicense.skip` locally, and still add the license header to every new file.
@@ -62,17 +61,13 @@ the ArchUnit tests and the JaCoCo thresholds. Fix findings, do not suppress them
 
 ## Code rules
 
-- Cover behavior changes with unit tests. A new driver also needs a Testcontainers contract and a
-  Compose case.
 - Prefer core Java over Guava and Commons, and avoid `null` where NullAway would need it.
-- Catch `Throwable` only to aggregate, propagate or rethrow; restore the interrupt flag on
-  `InterruptedException`. Use `volatile` only to publish immutable or thread-safe objects.
 - Do not change the `driver-api` contract without saying so in the pull request; external plugins
   depend on it.
 
 ## Hard constraints
 
-- Publish images and Helm charts only to Docker Hub (`docker.io/mihkels`). Never reference the GitHub or
+- Never reference the GitHub or
   Google container registries anywhere in the repository; `workflow-lint.yml` fails on their hostnames.
 - Local Kubernetes uses the project kubeconfig and the `kind-omb` context only, never Docker Desktop
   (`mise run check`).
@@ -82,7 +77,8 @@ the ArchUnit tests and the JaCoCo thresholds. Fix findings, do not suppress them
 
 - CVEs in the unmaintained `nsq-client` of `driver-nsq` are known and triaged out. Mention them in one
   line, do not file issues for them.
-- Client jars of legacy drivers (NSQ, NATS Streaming, Pravega, RocketMQ) stay frozen. Their stale
+- Keep the NSQ, NATS Streaming and Pravega clients and `rocketmq-acl` frozen, while using the current
+  `rocketmq-client` and `rocketmq-tools`. Their stale
   transitive libraries may be pinned to newer same-major versions in the driver's
   `dependencyManagement`, verified by e2e.
 - Deployment Terraform and Ansible were removed from this repository. If they reappear, ask before

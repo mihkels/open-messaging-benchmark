@@ -45,8 +45,9 @@ pull in can be stale or vulnerable, for example `commons-beanutils` with CVE-202
 
 ## Decision
 
-The client jars of the NSQ, NATS Streaming, Pravega and RocketMQ drivers stay at their final
-releases. Stale transitive libraries are pinned in each driver's `dependencyManagement` to newer
+The NSQ, NATS Streaming and Pravega clients and `rocketmq-acl` stay at their final releases;
+RocketMQ uses the current `rocketmq-client` and `rocketmq-tools`. Stale transitive libraries are pinned
+in each driver's `dependencyManagement` to newer
 versions on the same major line, and every pin is verified with the Compose e2e suite for that
 driver. CVEs in the code of `nsq-client` itself cannot be fixed by a version bump and are not
 tracked as issues.

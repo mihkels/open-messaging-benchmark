@@ -19,17 +19,24 @@ limitations under the License.
 HTTP API as the Java `benchmark-worker`, so the Java coordinator drives it with `--workers` and no
 other change. Java workers, Java drivers and external plugins are unaffected.
 
-This first version is a preview with one driver only, the loopback driver, for measuring the load
-generator itself. Broker drivers ([#605](https://github.com/mihkels/open-messaging-benchmark/issues/605))
-and a Docker image with a Helm option ([#606](https://github.com/mihkels/open-messaging-benchmark/issues/606))
-come later.
+This version is a preview. It has the loopback driver, for measuring the load generator itself, and a
+Kafka driver behind the `kafka` cargo feature. More broker drivers
+([#605](https://github.com/mihkels/open-messaging-benchmark/issues/605)) and a Docker image with a Helm
+option ([#606](https://github.com/mihkels/open-messaging-benchmark/issues/606)) come later.
 
 ## Results name their client stack
 
-A Rust worker runs a different load generator, and its broker drivers will use different client
-libraries than the Java drivers. Every result records the worker implementations in
-`metadata.workerRuntime` (`java`, `rust`, or `java,rust` for a mixed run); see the
-[results schema](../reference/results-schema.md). Compare results only within one runtime.
+A Rust worker runs a different load generator, and its broker drivers use different client libraries
+than the Java drivers. Every result records the worker implementations in `metadata.workerRuntime`
+(`java`, `rust`, or `java,rust` for a mixed run) and the client libraries that the workers report in
+`metadata.workerClient`, such as `librdkafka 2.16.0`; see the
+[results schema](../reference/results-schema.md). Workers report the client on `/health` as `client`.
+Java workers do not report it yet, so Java results have no `workerClient`.
+
+Compare results only within one runtime and one client. The Kafka driver of worker-rs uses
+librdkafka, a different client from the Java Kafka client of `driver-kafka`, with its own batching,
+threading and defaults. A Rust Kafka number and a Java Kafka number for the same broker describe two
+client stacks: the difference is not a regression or an improvement of either.
 
 ## Build and run
 
@@ -42,6 +49,18 @@ subshell keeps your shell at the repository root:
 ```bash
 (cd worker-rs && cargo build --release)
 ```
+
+Broker drivers are compiled in with cargo features; there is no dynamic plugin loading, and external
+plugins stay Java only. Build with the Kafka driver:
+
+```bash
+(cd worker-rs && cargo build --release --features kafka)
+```
+
+The `kafka` feature builds librdkafka from source and links it statically, so the binary needs no
+librdkafka on the host and `/health` reports the exact client version it was built with. The build
+needs a C compiler, `make` and `perl`, which most development machines and the GitHub runners have;
+`cmake` is not needed. librdkafka is BSD-2-Clause licensed.
 
 The worker takes the options of the Java worker, with the same secure defaults
 ([ADR 0012](../development/adr/0012-worker-api-secure-by-default.md)): every request except
@@ -71,16 +90,65 @@ receiveRate: 0
 
 `mode` is `sync` (deliver on the sending thread) or `send-only`; `async` is not supported. A send
 reaches every subscription of its topic once, round-robin across the subscription's consumers.
-Message keys are not generated, since the loopback driver ignores them.
+The loopback driver ignores message keys, so it neither checks nor generates them.
 
 Each producer sends on its own thread at the worker's rate divided by the number of producers, with
 the same schedule-corrected publish delay as the Java worker
 ([ADR 0009](../development/adr/0009-schedule-corrected-latency.md)).
 
+## Kafka driver
+
+With the `kafka` feature, either `driverClass: io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`
+or `driverClass: kafka` selects the Kafka driver, so the driver files of `driver-kafka` run against
+both workers. It reads the same keys as the Java driver:
+
+|         Key         |                                        Use                                        |
+|---------------------|-----------------------------------------------------------------------------------|
+| `commonConfig`      | Properties for every client, such as `bootstrap.servers`                          |
+| `producerConfig`    | Producer properties, added to `commonConfig`                                      |
+| `consumerConfig`    | Consumer properties, added to `commonConfig`; `group.id` is the subscription name |
+| `topicConfig`       | Topic properties for topic creation, such as `min.insync.replicas`                |
+| `replicationFactor` | Replication factor of created topics; 0 or less takes the broker default          |
+
+The properties go to librdkafka as they are. Most Java client properties have the same name in
+librdkafka (`acks`, `linger.ms`, `batch.size`, `compression.type`, `enable.idempotence`,
+`max.partition.fetch.bytes`, `auto.offset.reset`). As with Java `Properties`, a later section wins:
+`producerConfig` and `consumerConfig` override `commonConfig`, also when one of them uses a librdkafka
+alias of the same property, such as `linger.ms` for `queue.buffering.max.ms`. A trailing backslash
+continues a line.
+
+The worker answers `initialize-driver` with HTTP 400 naming a property that librdkafka does not know,
+such as the Java-only `default.api.timeout.ms` of `driver-kafka/kafka-throughput.yaml` (remove it from a
+copy of the file for worker-rs), or whose value librdkafka refuses. The error never contains the
+value. A combination librdkafka only rejects when it creates a client, such as `enable.idempotence=true`
+with `retries=0`, is refused the same way. `transactional.id` is refused too, because the driver does not run transactions;
+`enable.idempotence` works without it.
+
+The driver creates one librdkafka producer per benchmark producer and one consumer, on its own
+thread, per benchmark consumer, as the Java driver does. It honours `keyDistributor` (`NO_KEY`,
+`KEY_ROUND_ROBIN`, `RANDOM_NANO` and `ZIPFIAN`). Publish latency runs from the send to librdkafka's
+delivery report; end-to-end latency uses the message timestamp. When librdkafka's queue is full, the
+send waits and the wait counts towards the publish latency, as a blocking Java send does. A payload
+larger than the whole queue (`queue.buffering.max.kbytes`) is refused when the load starts. On stop,
+producers get up to 5 seconds to deliver what they queued.
+
+A new consumer group that starts at the end (`auto.offset.reset=latest`, librdkafka's default) has its
+start positions fixed before `create-consumers` returns, so the readiness probes reach it. If they
+cannot be fixed, the consumer retries and `create-consumers` fails after 60 seconds instead of
+returning early; a failed call stops the consumers it started. A pause
+pauses the assigned partitions and keeps polling, so consumers stay in their group. With
+`enable.auto.commit=false` the consumer commits every 100 ms, and with `enable.auto.offset.store=false`
+it stores each counted message's offset itself.
+
+The librdkafka build has no TLS: `security.protocol=ssl` and `sasl_ssl` are refused. SASL over
+`sasl_plaintext` with the PLAIN mechanism is accepted and sends the credentials unencrypted, so use it
+only on a trusted network. TLS support is tracked in
+[#607](https://github.com/mihkels/open-messaging-benchmark/issues/607).
+
 ## Not supported yet
 
 The coordinator gets an HTTP 400 that names the option for workloads that use `verifyDelivery`,
-`headers` or `partitionTelemetry`. The worker has no `/metrics` endpoint and no TLS
+`headers` or `partitionTelemetry`, with either driver. The worker has no `/metrics` endpoint and no TLS
 (`--tls-cert`), and it does not report CPU load, so the `generatorSaturation` check does not fire
 for Rust workers. [#607](https://github.com/mihkels/open-messaging-benchmark/issues/607) tracks these gaps.
 
@@ -102,9 +170,20 @@ mvn -Pperformance -pl performance-harness -am install -Dtest=CrossWorkerContract
   -Dsurefire.failIfNoSpecifiedTests=false -Domb.workerRs="$PWD/worker-rs/target/release/worker-rs"
 ```
 
+## Compose case
+
+The `kafka-rs` stack of the [Compose suite](https://github.com/mihkels/open-messaging-benchmark/tree/main/e2e-tests/compose)
+runs the Java coordinator against two worker-rs workers built with `--features kafka` and a Kafka
+broker. It builds a local image from the checkout, which it never pushes:
+
+```bash
+e2e-tests/compose/run-e2e.sh --stacks kafka-rs
+```
+
 ## Checks
 
-The `Rust worker` workflow runs `cargo fmt --check`, `cargo clippy -D warnings`, the unit tests,
-`cargo-deny` (advisories, licenses, bans and sources, configured in `worker-rs/deny.toml`) and
-`cargo-audit`, then the contract test. It runs only when `worker-rs`, the Java worker package or
+The `Rust worker` workflow runs `cargo fmt --check`, `cargo clippy -D warnings` and the unit tests,
+each with and without `--features kafka`, `cargo-deny` (advisories, licenses, bans and sources for
+all features, configured in `worker-rs/deny.toml`) and `cargo-audit`, then the contract test. The
+Kafka unit tests run against librdkafka's built-in mock cluster, so they need no broker. It runs only when `worker-rs`, the Java worker package or
 `performance-harness` change.

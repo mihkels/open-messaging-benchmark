@@ -99,6 +99,7 @@ class ResultMetadataTest {
                         new Workload(),
                         config,
                         List.of(),
+                        null,
                         null);
 
         assertThat(metadata.driverConfig())

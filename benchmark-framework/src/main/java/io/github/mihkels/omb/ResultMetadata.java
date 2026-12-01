@@ -45,7 +45,9 @@ public record ResultMetadata(
         Map<String, Object> driverConfig,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WorkerClock> clockOffsets,
         // Worker implementations, such as "java" or "java,rust"; absent in older results
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String workerRuntime) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String workerRuntime,
+        // Client libraries that workers report, such as "librdkafka 2.16.0"; absent for Java workers
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String workerClient) {
     /** Masks credentials in the driver configuration once, into an unmodifiable map. */
     public ResultMetadata {
         driverConfig = Collections.unmodifiableMap(SecretRedaction.redactMap(driverConfig));
@@ -78,6 +80,7 @@ public record ResultMetadata(
                         ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
                                 .map(SecretRedaction::redactString)
                                 .toList());
+        WorkerRuntimes.Stack stack = WorkerRuntimes.of(worker);
         return new ResultMetadata(
                 runId,
                 startedAt.toString(),
@@ -90,7 +93,8 @@ public record ResultMetadata(
                 workload,
                 driverConfig,
                 clockOffsets,
-                WorkerRuntimes.of(worker));
+                stack.runtime(),
+                stack.client());
     }
 
     /** The commit of this JVM's run, resolved on first use and then reused for every result. */

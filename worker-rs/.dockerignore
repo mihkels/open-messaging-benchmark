@@ -1,0 +1,2 @@
+# The worker-rs image build only needs the sources
+target

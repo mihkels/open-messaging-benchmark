@@ -259,6 +259,7 @@ class TestResultJsonTest {
                                 new Workload(),
                                 config,
                                 List.of(),
+                                null,
                                 null)
                         .driverConfig();
 
@@ -303,6 +304,7 @@ class TestResultJsonTest {
                         new Workload(),
                         config,
                         List.of(),
+                        null,
                         null);
 
         String json = mapper.writeValueAsString(metadata);
@@ -405,7 +407,8 @@ class TestResultJsonTest {
                             workload,
                             Map.of("name", "driver"),
                             List.of(),
-                            "java");
+                            "java",
+                            null);
             return result;
         }
     }

@@ -18,8 +18,9 @@
 yanked = "deny"
 
 [licenses]
-# Permissive licenses compatible with distributing worker-rs under Apache-2.0
-allow = ["Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Zlib"]
+# Permissive licenses compatible with distributing worker-rs under Apache-2.0; BSD-2-Clause is
+# librdkafka, which the kafka feature links statically
+allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
 
 [bans]

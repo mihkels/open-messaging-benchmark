@@ -50,12 +50,18 @@ jobs:
         run: cargo fmt --check
       - name: clippy
         run: cargo clippy --locked --all-targets -- -D warnings
+      # Broker drivers are cargo features (ADR 0021); librdkafka builds from source with make and a C compiler
+      - name: clippy (kafka)
+        run: cargo clippy --locked --all-targets --features kafka -- -D warnings
       - name: Unit tests
         run: cargo test --locked
+      # The Kafka tests run against librdkafka's built-in mock cluster, no broker needed
+      - name: Unit tests (kafka)
+        run: cargo test --locked --features kafka
       - name: cargo-deny
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
-        run: mise exec "cargo-deny@$CARGO_DENY_VERSION" -- cargo-deny --locked check
+        run: mise exec "cargo-deny@$CARGO_DENY_VERSION" -- cargo-deny --locked --all-features check
       - name: cargo-audit
         run: |
           cargo install --locked --version "$CARGO_AUDIT_VERSION" cargo-audit

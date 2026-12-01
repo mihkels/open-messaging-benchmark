@@ -52,6 +52,7 @@ pub fn record(histogram: &mut Histogram<u64>, micros: u64) {
 /// What one producer recorded. Counters only grow; histograms are swapped out by readers.
 pub struct ProducerRecord {
     pub sent: u64,
+    pub errors: u64,
     pub bytes: u64,
     pub publish: Histogram<u64>,
     pub delay: Histogram<u64>,
@@ -62,6 +63,7 @@ impl ProducerRecord {
     fn new() -> Self {
         ProducerRecord {
             sent: 0,
+            errors: 0,
             bytes: 0,
             publish: histogram(PUBLISH_MAX_MICROS),
             delay: histogram(PUBLISH_MAX_MICROS),
@@ -76,6 +78,12 @@ impl ProducerRecord {
         record(&mut self.publish, acknowledged.saturating_sub(sent) / 1_000);
         record(&mut self.delay, sent.saturating_sub(intended) / 1_000);
         record(&mut self.schedule, acknowledged.saturating_sub(intended) / 1_000);
+    }
+
+    /// Records a send the broker did not acknowledge; it counts as an error, not as sent.
+    #[cfg_attr(not(feature = "kafka"), allow(dead_code))]
+    pub fn record_error(&mut self) {
+        self.errors += 1;
     }
 }
 
@@ -130,6 +138,7 @@ impl Latencies {
 #[derive(Clone, Copy, Default)]
 struct Totals {
     sent: u64,
+    errors: u64,
     sent_bytes: u64,
     received: u64,
     received_bytes: u64,
@@ -196,6 +205,7 @@ impl Stats {
             {
                 let mut record = lock(&slot);
                 totals.sent += record.sent;
+                totals.errors += record.errors;
                 totals.sent_bytes += record.bytes;
                 std::mem::swap(&mut record.publish, &mut spare.publish);
                 std::mem::swap(&mut record.delay, &mut spare.delay);
@@ -239,12 +249,12 @@ impl Stats {
         let probes = self.probes_sent.load(Ordering::Relaxed);
         PeriodStats {
             messages_sent: totals.sent - last.sent,
-            message_send_errors: 0,
+            message_send_errors: totals.errors - last.errors,
             bytes_sent: totals.sent_bytes - last.sent_bytes,
             messages_received: totals.received - last.received,
             bytes_received: totals.received_bytes - last.received_bytes,
             total_messages_sent: totals.sent + probes,
-            total_message_send_errors: 0,
+            total_message_send_errors: totals.errors,
             total_messages_received: totals.received,
             publish_latency: encode(&latencies.publish),
             publish_delay_latency: encode(&latencies.delay),
@@ -267,8 +277,11 @@ impl Stats {
 
     pub fn counters(&self) -> CountersStats {
         let mut sent = self.probes_sent.load(Ordering::Relaxed);
+        let mut errors = 0;
         for slot in lock(&self.producers).iter() {
-            sent += lock(slot).sent;
+            let record = lock(slot);
+            sent += record.sent;
+            errors += record.errors;
         }
         let mut received = 0;
         for slot in lock(&self.consumers).iter() {
@@ -276,7 +289,7 @@ impl Stats {
         }
         CountersStats {
             messages_sent: sent,
-            message_send_errors: 0,
+            message_send_errors: errors,
             messages_received: received,
             verified_sent: 0,
             delivered: 0,
@@ -356,11 +369,14 @@ mod tests {
         let consumer = stats.consumer_slot();
         lock(&producer).record_send(100, 0, 2_000, 5_000);
         lock(&consumer).record_receive(100, 10, 12);
+        lock(&producer).record_error();
         stats.record_probe();
 
         let first = stats.period_stats();
         assert_eq!(first.messages_sent, 1);
         assert_eq!(first.total_messages_sent, 2);
+        assert_eq!(first.message_send_errors, 1);
+        assert_eq!(first.total_message_send_errors, 1);
         assert_eq!(first.bytes_sent, 100);
         assert_eq!(first.messages_received, 1);
         assert_eq!(decode(&first.publish_latency).len(), 1);
@@ -371,12 +387,14 @@ mod tests {
         let second = stats.period_stats();
         assert_eq!(second.messages_sent, 0);
         assert_eq!(second.total_messages_sent, 2);
+        assert_eq!(second.message_send_errors, 0);
         assert_eq!(decode(&second.publish_latency).len(), 0);
 
         let cumulative = stats.cumulative_latencies();
         assert_eq!(decode(&cumulative.publish_latency).len(), 1);
         assert_eq!(decode(&stats.cumulative_latencies().publish_latency).len(), 0);
         assert_eq!(stats.counters().messages_sent, 2);
+        assert_eq!(stats.counters().message_send_errors, 1);
     }
 
     #[test]

@@ -30,6 +30,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde-saphyr = "2.2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+# librdkafka built from source and linked statically, so /health names the exact client version
+rdkafka = { version = "0.40", default-features = false, features = ["libz-static", "zstd"], optional = true }
+
+[features]
+kafka = ["dep:rdkafka"]
 
 [dev-dependencies]
 http-body-util = "0.1"

@@ -1,0 +1,51 @@
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Replaces the Java workers with worker-rs built with the Kafka driver (ADR 0021), on top of
+# kafka.yaml. The Java coordinator drives them unchanged. The image is built locally for the suite
+# and never pushed; the published worker-rs image is tracked in #606.
+
+x-worker-rs: &worker-rs
+  image: omb-e2e-worker-rs:local
+  # Rebuilt from the checkout for every run; layer caching keeps unchanged sources fast
+  pull_policy: build
+  build:
+    context: ../../worker-rs
+    dockerfile_inline: |
+      FROM rust:1.97.0-slim-trixie AS build
+      # librdkafka is built from source by rdkafka-sys and linked statically
+      RUN apt-get update && apt-get install -y --no-install-recommends make g++ perl && rm -rf /var/lib/apt/lists/*
+      WORKDIR /src
+      COPY . .
+      RUN cargo build --release --locked --features kafka
+
+      FROM debian:trixie-slim
+      # curl for the health check and the suite's log collection
+      RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
+      COPY --from=build /src/target/release/worker-rs /usr/local/bin/worker-rs
+      USER 10001
+      ENTRYPOINT []
+  command: ["worker-rs", "--port", "8080"]
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/health"]
+    interval: 2s
+    timeout: 5s
+    retries: 60
+
+services:
+  worker-1:
+    <<: *worker-rs
+
+  worker-2:
+    <<: *worker-rs

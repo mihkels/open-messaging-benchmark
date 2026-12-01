@@ -16,12 +16,13 @@ package io.github.mihkels.omb.worker;
 import io.github.mihkels.omb.worker.commands.WorkerHealth;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Names the worker implementations of a run, so results from different client stacks are never
- * compared without the reader knowing (ADR 0021).
+ * Names the worker implementations and client libraries of a run, so results from different client
+ * stacks are never compared without the reader knowing (ADR 0021).
  */
 public final class WorkerRuntimes {
     /** The runtime recorded when a remote worker cannot be asked. */
@@ -32,23 +33,38 @@ public final class WorkerRuntimes {
     private WorkerRuntimes() {}
 
     /**
-     * Asks every remote worker for its {@code runtime} on {@code /health}. A worker that does not
-     * report one is a Java worker from before the field; in-process and local driver process workers
-     * are Java.
+     * The stack of a run.
+     *
+     * @param runtime the distinct runtimes, sorted and comma-separated, such as {@code java} or
+     *     {@code java,rust}
+     * @param client the distinct client libraries that workers report, sorted and comma-separated,
+     *     such as {@code librdkafka 2.16.0}, or {@code null} when no worker reports one
+     */
+    public record Stack(String runtime, @Nullable String client) {}
+
+    /**
+     * Asks every remote worker for its {@code runtime} and {@code client} on {@code /health}. A
+     * worker that does not report a runtime is a Java worker from before the field; in-process and
+     * local driver process workers are Java. Java workers report no client.
      *
      * @param worker the run's worker
-     * @return the distinct runtimes, sorted and comma-separated, such as {@code java} or {@code
-     *     java,rust}
+     * @return the run's runtimes and client libraries
      */
-    public static String of(Worker worker) {
+    public static Stack of(Worker worker) {
         if (!(worker instanceof DistributedWorkersEnsemble ensemble)) {
-            return WorkerHealth.JAVA_RUNTIME;
+            return new Stack(WorkerHealth.JAVA_RUNTIME, null);
         }
         SortedSet<String> runtimes = new TreeSet<>();
+        SortedSet<String> clients = new TreeSet<>();
         for (Worker remote : ensemble.workers()) {
             try {
-                String runtime = remote.health().runtime();
+                WorkerHealth health = remote.health();
+                String runtime = health.runtime();
                 runtimes.add(runtime == null ? WorkerHealth.JAVA_RUNTIME : runtime);
+                String client = health.client();
+                if (client != null) {
+                    clients.add(client);
+                }
             } catch (RuntimeException e) {
                 // Best effort, like the clock probe: the run is not failed for a label
                 log.atWarn()
@@ -59,6 +75,7 @@ public final class WorkerRuntimes {
                 runtimes.add(UNKNOWN);
             }
         }
-        return String.join(",", runtimes);
+        return new Stack(
+                String.join(",", runtimes), clients.isEmpty() ? null : String.join(",", clients));
     }
 }

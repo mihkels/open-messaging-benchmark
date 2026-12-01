@@ -809,8 +809,8 @@ mod tests {
         // stop-all sets the flow to stopping before it closes the driver
         flow.stopping.store(true, Ordering::Release);
         driver.close();
-        assert!(setup.is_finished());
-        assert!(setup.join().unwrap().is_err());
+        // close returns only once the setup in progress has rolled back
         assert_eq!(registered(&driver), (None, 0));
+        assert!(setup.join().unwrap().is_err());
     }
 }

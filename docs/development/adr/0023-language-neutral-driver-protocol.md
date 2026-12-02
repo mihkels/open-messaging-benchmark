@@ -86,11 +86,14 @@ There is no worker without a supervisor.
   files, the child deletes the token after reading it, binds `127.0.0.1` on a free port, writes the
   port atomically and exits when stdin reaches EOF. The supervisor validates `command[0]` as a
   relative path inside the bundle without path or symlink traversal, spawns it with the working
-  directory set to the bundle directory, appends `--port-file <path> --token-file <path>` and
-  optional `--tag key=value` arguments, and passes language-neutral environment variables
-  (`OMB_LOG_DIR`, `OMB_LOG_FORMAT`, `OMB_JAVA_HOME`, and `OMB_DRIVER_JVM_OPTS` when set) so Java
-  bundle launchers honor JVM options and read-only container logging without host classpath
-  composition.
+  directory set to the bundle directory, appends `--port-file <path> --token-file <path>` followed by
+  zero or more `--tag key=value` arguments whenever run or driver tags (`run_id`, `workload`,
+  `driver`) are present, and passes language-neutral environment variables (`OMB_LOG_DIR`,
+  `OMB_LOG_FORMAT`, `OMB_JAVA_HOME`, and `OMB_DRIVER_JVM_OPTS` when set) so Java bundle launchers
+  honor JVM options and read-only container logging without host classpath composition. Every
+  protocol v1 driver executable must accept repeated `--tag key=value` arguments without failing,
+  while acting on them (for example, attaching them to metrics) is optional in v1 (drivers that
+  omit metrics simply ignore them).
 - The driver configuration is sent as YAML in the request body. A driver that needs a file writes
   it into its work directory. Relative paths inside a configuration resolve against the driver
   process working directory (the bundle directory).
@@ -104,8 +107,8 @@ There is no worker without a supervisor.
   driver and configuration. The supervisor also exposes `GET /info` additively on the public worker
   API so remote coordinators (`DistributedWorkersEnsemble`) can read capabilities and stack metadata
   before creating topics or consumers.
-- `GET /metrics` (Prometheus text exposition) and `--tag` are optional in protocol v1: the
-  supervisor attempts `GET /metrics` and tolerates `404` by serving supervisor metrics alone;
+- `GET /metrics` (Prometheus text exposition) and acting on `--tag` are optional in protocol v1:
+  the supervisor attempts `GET /metrics` and tolerates `404` by serving supervisor metrics alone;
   Rust and Go Prometheus metrics are a follow-up.
 - Histograms stay HdrHistogram V2 compressed, base64 encoded. `load.gc` becomes optional (nullable)
   so runtimes without GC omit it and `generatorSaturation` checks GC only when present.
@@ -151,11 +154,14 @@ bundle with a required `driver: <bundle id>`.
 
 ### Results
 
-Every result records the runtime and the client library with its version, for both local
-(`ProcessWorker`) and distributed (`DistributedWorkersEnsemble`) runs. ADR 0021 added
-`workerRuntime` and `workerClient` to `ResultMetadata` for this, fed from `/health`; they stay, are
-fed from `/info`, and Java drivers start reporting their client too. The SDK and its version are
-added beside them as `workerSdk`, an additive field ([ADR 0011](0011-versioned-result-format.md)).
+Every result from a supervisor that serves `GET /info` records the runtime, the client library
+with its version, and the SDK for both local (`ProcessWorker`) and distributed
+(`DistributedWorkersEnsemble`) runs. A result from an older Java supervisor, which answers
+`GET /info` with `404` and falls back to `/health`, records only `workerRuntime` (no `workerClient`
+or `workerSdk`). ADR 0021 added `workerRuntime` and `workerClient` to `ResultMetadata` for this,
+fed from `/health`; they stay, are fed from `/info`, and Java drivers start reporting their client
+too. The SDK and its version are added beside them as `workerSdk`, an additive field
+([ADR 0011](0011-versioned-result-format.md)).
 Reports (`HtmlReport`, `ResultsToCsv`, and the `tool` comparison/diff commands) and run checks treat
 results from different client stacks as separate series, never as a regression or an improvement.
 Both rules are kept from ADR 0021.

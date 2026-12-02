@@ -16,7 +16,8 @@ limitations under the License.
 
 - **Status:** Proposed
 - **Date:** 2026-12-02
-- **Issue:** [#623](https://github.com/mihkels/open-messaging-benchmark/issues/623), part of the epic
+- **Issue:** [#623](https://github.com/mihkels/open-messaging-benchmark/issues/623), clarified in
+  [#651](https://github.com/mihkels/open-messaging-benchmark/issues/651), part of the epic
   [#621](https://github.com/mihkels/open-messaging-benchmark/issues/621)
 - **Scope:** every `driver-*` module except `driver-api`, `e2e-tests`, `package`, `docker`,
   `deployment`, `docs`, `.github/workflows`, `.github/dependabot.yml`
@@ -61,20 +62,30 @@ framework.
    [ADR 0005](0005-frozen-legacy-clients.md) and [ADR 0008](0008-e2e-test-suites.md), which keep
    applying to the drivers where they live. A separate documentation repository is a later decision
    with its own ADR.
-4. What moves with the drivers: their contract tests and fixtures, the Compose suite with its stacks
-   and cases, driver YAML files, the frozen-client pins with their Dependabot rules and the driver
-   entries of the static analysis exclusions. The Kafka driver of `worker-rs` moves to `rust/` with
-   its `kafka-rs` stack and cases once it is a bundle on the Rust SDK.
+4. What moves with the drivers: their contract tests, fixtures, and shared Testcontainers harness
+   classes (`BaseE2eIT`, `NetworkBenchmark`, `DriverCoverageExtension`, `ArtifactResolver`,
+   `BrokerFixtures`, `DriverContract`, `DriverMessageProbe`, `MessageCapture`), the Compose suite
+   with its stacks and cases, driver YAML files (while `local-test` broker configurations move or are
+   removed), the frozen-client pins with their Dependabot rules and the driver entries of the static
+   analysis exclusions. The Kafka driver of `worker-rs` moves to `rust/` with its `kafka-rs` stack
+   and cases once it is a bundle on the Rust SDK.
 5. This repository publishes a base image `docker.io/mihkels/open-messaging-benchmark` and a tarball without broker drivers.
-   The drivers repository publishes `docker.io/mihkels/open-messaging-benchmark-drivers:<version>-<driver>` and an `all`
-   variant, built `FROM` the base image, plus bundle tarballs. Both follow
-   [ADR 0015](0015-images-on-release-tags.md) and [ADR 0018](0018-supply-chain-attestations.md).
+   The drivers repository publishes multi-arch (`linux/amd64`, `linux/arm64`) images
+   `docker.io/mihkels/open-messaging-benchmark-drivers:<version>-<driver>` and an `all` variant,
+   built `FROM` the base image, plus bundle tarballs (with per-OS/architecture tarballs for native
+   Rust and Go drivers). Both follow [ADR 0015](0015-images-on-release-tags.md) and
+   [ADR 0018](0018-supply-chain-attestations.md).
 6. The drivers repository builds only against released artifacts: the Java SDK, `worker-protocol`,
-   `architecture-rules` and the conformance kit from Maven Central, the Rust SDK from crates.io, the
-   Go SDK by module tag. This widens what [ADR 0013](0013-project-owned-namespace.md) publishes.
+   `benchmark-framework`, `metrics-otlp`, `architecture-rules` and `conformance` from Maven Central,
+   the Rust SDK from crates.io, the Go SDK by module tag. This widens what
+   [ADR 0013](0013-project-owned-namespace.md) publishes so `conformance` and the Testcontainers
+   suite resolve cleanly.
 7. The repositories version independently. A driver release states the `protocolVersion` it speaks
    and the base image it was tested against. The supervisor's supported range decides whether a
-   bundle loads.
+   bundle loads. The Helm chart in this repository defaults to the driver-free base image and the
+   loopback driver so its default `image.tag` stays aligned with `Chart.yaml`'s `appVersion`;
+   running against a broker selects an image from
+   `docker.io/mihkels/open-messaging-benchmark-drivers` with an explicit tag.
 8. Order: drivers are removed here only after the drivers repository builds, runs both e2e suites
    and publishes images and bundle tarballs for all fifteen, so a tarball install keeps a way to
    get its drivers.

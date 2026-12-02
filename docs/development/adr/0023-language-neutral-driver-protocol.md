@@ -16,7 +16,8 @@ limitations under the License.
 
 - **Status:** Proposed
 - **Date:** 2026-12-02
-- **Issue:** [#622](https://github.com/mihkels/open-messaging-benchmark/issues/622), part of the epic
+- **Issue:** [#622](https://github.com/mihkels/open-messaging-benchmark/issues/622), clarified in
+  [#651](https://github.com/mihkels/open-messaging-benchmark/issues/651), part of the epic
   [#621](https://github.com/mihkels/open-messaging-benchmark/issues/621)
 - **Scope:** `driver-api`, `benchmark-framework` (`worker` and `plugin` packages, `ResultMetadata`),
   every `driver-*` module, external plugins, `worker-rs`, new `worker-protocol`, `sdk/java`,
@@ -83,15 +84,31 @@ There is no worker without a supervisor.
   on the coordinator-to-supervisor leg.
 - The launch contract is unchanged in shape: an owner-only work directory with `port` and `token`
   files, the child deletes the token after reading it, binds `127.0.0.1` on a free port, writes the
-  port atomically and exits when stdin reaches EOF.
+  port atomically and exits when stdin reaches EOF. The supervisor validates `command[0]` as a
+  relative path inside the bundle without path or symlink traversal, spawns it with the working
+  directory set to the bundle directory, appends `--port-file <path> --token-file <path>` and
+  optional `--tag key=value` arguments, and passes language-neutral environment variables
+  (`OMB_LOG_DIR`, `OMB_LOG_FORMAT`, `OMB_JAVA_HOME`, and `OMB_DRIVER_JVM_OPTS` when set) so Java
+  bundle launchers honor JVM options and read-only container logging without host classpath
+  composition.
 - The driver configuration is sent as YAML in the request body. A driver that needs a file writes
-  it into its work directory. Paths inside a configuration are the driver's to resolve.
+  it into its work directory. Relative paths inside a configuration resolve against the driver
+  process working directory (the bundle directory).
 - Errors are JSON `{"kind": ..., "message": ...}` with `kind` one of `invalid_request`,
   `unsupported` (both status 400) and `internal` (status 500). No class names.
-- `GET /info` returns `protocolVersion`, the SDK language and version, the runtime, the client
-  library with its version, and the capabilities (headers, partition telemetry, shared
-  subscriptions). The coordinator reads capabilities from it before creating anything.
-- Histograms stay HdrHistogram V2 compressed, base64 encoded. `load.gc` becomes optional.
+- `GET /info` returns `protocolVersion`, `sdk` (language and version), `runtime`, `client` (the
+  client library with its version), and `capabilities` (`headers`, `partitionTelemetry`,
+  `sharedSubscriptions`). The supervisor queries `GET /info` right after startup (before
+  `POST /initialize-driver`) to check `protocolVersion`, and queries it again after
+  `POST /initialize-driver` so driver-specific `client` and `capabilities` reflect the initialized
+  driver and configuration. The supervisor also exposes `GET /info` additively on the public worker
+  API so remote coordinators (`DistributedWorkersEnsemble`) can read capabilities and stack metadata
+  before creating topics or consumers.
+- `GET /metrics` (Prometheus text exposition) and `--tag` are optional in protocol v1: the
+  supervisor attempts `GET /metrics` and tolerates `404` by serving supervisor metrics alone;
+  Rust and Go Prometheus metrics are a follow-up.
+- Histograms stay HdrHistogram V2 compressed, base64 encoded. `load.gc` becomes optional (nullable)
+  so runtimes without GC omit it and `generatorSaturation` checks GC only when present.
 
 ### Versioning
 
@@ -105,9 +122,14 @@ has its own semantic version for its programming interface.
 ### Bundles
 
 `plugin.yaml` gets `descriptorVersion: 2` with `id`, `version`, `protocolVersion`, `command` and
-`description`. `command` is an argument list with paths relative to the bundle. A bundle carries
-everything it needs to run; the supervisor composes nothing into it. Discovery does not change. The
-driver YAML selects a bundle with a required `driver: <bundle id>`.
+`description`. `command` is an argument list with paths relative to the bundle. `classpath`,
+`optionalClasspath`, `javaVersion`, `driverApiVersion`, `drivers`, and `classReferenceProperties` are
+dropped; a bundle carries everything it needs to run, and the supervisor composes nothing into it.
+`driver-jms` loads admin delegate jars (`delegateForAdminOperationsClassName`) from `driver-jms/ext/`
+so every bundle stays self-contained. Native (Rust and Go) driver bundles ship per-OS/architecture
+binaries. Discovery does not change; `--driver-location` accepts a descriptor v2 bundle directory
+only (bare `.jar` and unpackaged module directory overrides are dropped). The driver YAML selects a
+bundle with a required `driver: <bundle id>`.
 
 ### SDKs
 
@@ -129,12 +151,14 @@ driver YAML selects a bundle with a required `driver: <bundle id>`.
 
 ### Results
 
-Every result records the runtime and the client library with its version. ADR 0021 added
+Every result records the runtime and the client library with its version, for both local
+(`ProcessWorker`) and distributed (`DistributedWorkersEnsemble`) runs. ADR 0021 added
 `workerRuntime` and `workerClient` to `ResultMetadata` for this, fed from `/health`; they stay, are
 fed from `/info`, and Java drivers start reporting their client too. The SDK and its version are
-added beside them as an additive field ([ADR 0011](0011-versioned-result-format.md)). Reports and
-run checks treat results from different client stacks as separate series, never as a regression or
-an improvement. Both rules are kept from ADR 0021.
+added beside them as `workerSdk`, an additive field ([ADR 0011](0011-versioned-result-format.md)).
+Reports (`HtmlReport`, `ResultsToCsv`, and the `tool` comparison/diff commands) and run checks treat
+results from different client stacks as separate series, never as a regression or an improvement.
+Both rules are kept from ADR 0021.
 
 ### Conformance
 
@@ -155,8 +179,9 @@ reports and does not fail for that SDK.
 - **Driver YAML files** need `driver:` added. `driverClass` keeps working for Java drivers.
 - **Results:** the format changes only by addition. Java numbers must not move, because the hot loop
   is the same code in the same child JVM.
-- **Coordinator and supervisor** of different releases keep working as today; the worker API between
-  them is not part of this decision.
+- **Coordinator and supervisor** of different releases keep working as today; `GET /info` is added
+  to the public worker API additively, with a graceful `404` fallback when a coordinator talks to an
+  older supervisor that does not serve it.
 - **`worker-rs` users** switch from pointing `--workers` at a Rust worker to installing a Rust
   driver bundle on a Java-supervised worker. Their Kafka numbers must not move, because the send
   loop and librdkafka stay the same. The planned `worker-rs` image and Helm option

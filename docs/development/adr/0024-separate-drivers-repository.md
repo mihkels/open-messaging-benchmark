@@ -29,9 +29,10 @@ suites. A change to the coordinator builds and scans every broker client, and a 
 release without the whole benchmark.
 
 [ADR 0023](0023-language-neutral-driver-protocol.md) makes a driver an executable in any language
-that depends on the benchmark only through a protocol version and an SDK. Rust and Go drivers would
-add two more toolchains to every build here. With that coupling gone, drivers no longer need to live
-next to the framework.
+that depends on the benchmark only through a protocol version and an SDK. The Kafka driver of
+`worker-rs` already builds librdkafka from source here, and more Rust and Go drivers would add their
+client stacks the same way. With that coupling gone, drivers no longer need to live next to the
+framework.
 
 ## Decision drivers
 
@@ -59,7 +60,8 @@ next to the framework.
    and cases ([ADR 0008](0008-e2e-test-suites.md)), driver YAML files, the pages under
    `docs/drivers`, the frozen-client pins with their Dependabot rules
    ([ADR 0005](0005-frozen-legacy-clients.md)) and the driver entries of the static analysis
-   exclusions. ADRs 0005 and 0008 are restated in the drivers repository and marked superseded here
+   exclusions. The Kafka driver of `worker-rs` moves to `rust/` with its `kafka-rs` stack and cases
+   once it is a bundle on the Rust SDK. ADRs 0005 and 0008 are restated in the drivers repository and marked superseded here
    when the drivers are removed.
 4. This repository publishes a base image `docker.io/mihkels/open-messaging-benchmark` and a tarball without broker drivers.
    The drivers repository publishes `docker.io/mihkels/open-messaging-benchmark-drivers:<version>-<driver>` and an `all`

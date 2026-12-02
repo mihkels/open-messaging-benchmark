@@ -176,6 +176,10 @@ which is mounted as a whole, so older versions are removed when a new one is dow
 The Compose matrix includes an MQTT 5 stack backed by Mosquitto and a RocketMQ 5 stack that adds
 the gRPC proxy to the existing RocketMQ broker services. `kafka-size-distribution` exercises
 weighted message sizes through the worker's isolated plugin process and serialized command path.
+The `kafka-rs` stack replaces both Java workers with [worker-rs](../../docs/guides/rust-worker.md)
+built with its Kafka driver. Compose builds the `omb-e2e-worker-rs:local` image from the checkout
+on every run and never pushes it. Its cases also check that the result records `workerRuntime: rust`
+with a `workerClient`, and that the run is not invalid.
 
 Stacks run one after another, and every case gets freshly recreated workers. A failing case or stack never
 stops the run.

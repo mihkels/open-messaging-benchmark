@@ -51,6 +51,17 @@ class ResultValidationTest(unittest.TestCase):
     def test_valid_result_passes(self):
         self.assertTrue(all(check["passed"] for check in self.validate()))
 
+    def test_rust_worker_stacks_need_the_rust_runtime_and_a_valid_run(self):
+        props = {"coordinator_exit_code": "0", "stack": "kafka-rs"}
+        failed = [c["name"] for c in self.validate(props) if not c["passed"]]
+        self.assertEqual(failed, ["Rust worker recorded", "Run valid"])
+        self.result["metadata"] = {"workerRuntime": "rust", "workerClient": "librdkafka 2.16.0"}
+        self.result["validity"] = {"status": "warning", "findings": []}
+        self.assertTrue(all(check["passed"] for check in self.validate(props)))
+        self.result["validity"] = {"status": "invalid", "findings": []}
+        failed = [c["name"] for c in self.validate(props) if not c["passed"]]
+        self.assertEqual(failed, ["Run valid"])
+
     def test_missing_exit_code_fails(self):
         checks = self.validate({})
         exit_check = next(check for check in checks if check["name"] == "Coordinator exit code")

@@ -529,7 +529,9 @@ class RunChecksTest {
                 2,
                 new Workload(),
                 Map.of(),
-                List.of(clocks));
+                List.of(clocks),
+                null,
+                null);
     }
 
     private static Workload workload() {

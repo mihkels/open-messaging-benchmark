@@ -19,11 +19,13 @@ limitations under the License.
 - **Issue:** [#622](https://github.com/mihkels/open-messaging-benchmark/issues/622), part of the epic
   [#621](https://github.com/mihkels/open-messaging-benchmark/issues/621)
 - **Scope:** `driver-api`, `benchmark-framework` (`worker` and `plugin` packages, `ResultMetadata`),
-  every `driver-*` module, external plugins, new `worker-protocol`, `sdk/java`, `sdk/rust`, `sdk/go`
-  and `conformance`
-- **Supersedes:** [ADR 0021](0021-rust-worker-behind-worker-api.md). Replaces the bundle format and
-  the version gate of [ADR 0004](0004-driver-plugin-bundles.md) once
-  [#630](https://github.com/mihkels/open-messaging-benchmark/issues/630) is implemented.
+  every `driver-*` module, external plugins, `worker-rs`, new `worker-protocol`, `sdk/java`,
+  `sdk/rust`, `sdk/go` and `conformance`
+- **Supersedes:** [ADR 0021](0021-rust-worker-behind-worker-api.md) once the Rust SDK passes the
+  conformance kit ([#635](https://github.com/mihkels/open-messaging-benchmark/issues/635)), and the
+  bundle format and version gate of [ADR 0004](0004-driver-plugin-bundles.md) once
+  [#630](https://github.com/mihkels/open-messaging-benchmark/issues/630) is implemented. Both stay
+  in force until then.
 
 ## Context
 
@@ -31,10 +33,14 @@ A driver is a Java class in a plugin bundle ([ADR 0004](0004-driver-plugin-bundl
 whose best client is not a Java one can only be measured through its Java client, and a user cannot
 measure the client stack they run in production.
 
-[ADR 0021](0021-rust-worker-behind-worker-api.md) proposed a Rust worker that implements the whole
-worker HTTP API, gated on first measuring Java harness overhead, with Rust drivers compiled in and
-external plugins staying Java-only. Its motive was harness overhead. The motive here is client
-coverage, so that gate does not apply, and a design that only adds Rust does not reach the goal.
+[ADR 0021](0021-rust-worker-behind-worker-api.md) added `worker-rs`, a Rust worker that implements
+the whole worker HTTP API with its security defaults, with drivers compiled in behind cargo features
+and external plugins staying Java-only. It passed its overhead gate and ships a loopback and a Kafka
+driver. Its motive was harness overhead. The motive here is client coverage, and repeating that
+design per language does not reach it: every language would reimplement auth, the Origin and Host
+checks, TLS and HTTP/2, and a driver could only ship by being compiled into that language's worker.
+`worker-rs` already shows the cost, with TLS and delivery checks still open in
+[#607](https://github.com/mihkels/open-messaging-benchmark/issues/607).
 
 The seam for any language already exists one level lower. Every run goes through a child process:
 the coordinator only creates `ProcessWorker` or `DistributedWorkersEnsemble`, and `LocalWorker`
@@ -115,12 +121,18 @@ driver YAML selects a bundle with a required `driver: <bundle id>`.
   the Java SDK reads.
 - Rust and Go SDKs are built together as the first non-Java SDKs, so the specification is checked by
   two independent implementations.
+- The Rust SDK is made from `worker-rs`: its send loop, statistics, key distribution and drivers
+  move to `sdk/rust` and serve the driver process protocol. Its loopback and Kafka drivers become
+  bundles. The standalone worker mode, with its own auth and Host checks, is removed when the Rust
+  SDK passes the conformance kit; until then `worker-rs` keeps working as ADR 0021 describes.
 - A non-Java driver is added only when its client is official or actively maintained.
 
 ### Results
 
-Every result records the SDK, the runtime and the client library with its version in
-`ResultMetadata`, as an additive field ([ADR 0011](0011-versioned-result-format.md)). Reports and
+Every result records the runtime and the client library with its version. ADR 0021 added
+`workerRuntime` and `workerClient` to `ResultMetadata` for this, fed from `/health`; they stay, are
+fed from `/info`, and Java drivers start reporting their client too. The SDK and its version are
+added beside them as an additive field ([ADR 0011](0011-versioned-result-format.md)). Reports and
 run checks treat results from different client stacks as separate series, never as a regression or
 an improvement. Both rules are kept from ADR 0021.
 
@@ -129,10 +141,11 @@ an improvement. Both rules are kept from ADR 0021.
 A `conformance` kit takes a bundle directory and checks the protocol (shapes, status codes, launch
 and shutdown), the semantics (achieved rate, schedule-corrected latency under an injected stall,
 delivery counters with injected duplicates and reordering) and, across SDKs, that each SDK's
-loopback driver stays within a set tolerance of the Java SDK's. The tolerance is set in this ADR
-after the first Rust and Go loopback runs
-([#634](https://github.com/mihkels/open-messaging-benchmark/issues/634)); until then the cross-SDK
-check reports and does not fail.
+loopback driver stays within a set tolerance of the Java SDK's. The cross-SDK layer grows out of
+`CrossWorkerContractTest` in `performance-harness`, which compares the Java worker and `worker-rs`
+today. The tolerance for a new SDK is set in this ADR after its first loopback runs
+([#634](https://github.com/mihkels/open-messaging-benchmark/issues/634)); until then the check
+reports and does not fail for that SDK.
 
 ## Compatibility
 
@@ -144,12 +157,22 @@ check reports and does not fail.
   is the same code in the same child JVM.
 - **Coordinator and supervisor** of different releases keep working as today; the worker API between
   them is not part of this decision.
+- **`worker-rs` users** switch from pointing `--workers` at a Rust worker to installing a Rust
+  driver bundle on a Java-supervised worker. Their Kafka numbers must not move, because the send
+  loop and librdkafka stay the same. The planned `worker-rs` image and Helm option
+  ([#606](https://github.com/mihkels/open-messaging-benchmark/issues/606)) are replaced by driver
+  images, and more Rust drivers
+  ([#605](https://github.com/mihkels/open-messaging-benchmark/issues/605)) are written against the
+  SDK.
 
 ## Alternatives considered
 
-- **A worker per language that implements the whole worker API** (ADR 0021). Every language would
-  reimplement auth, TLS, the Origin and Host checks and HTTP/2, and the security defaults would have
-  to be kept identical in each.
+- **A worker per language that implements the whole worker API** (ADR 0021, `worker-rs`). Every
+  language would reimplement auth, TLS, the Origin and Host checks and HTTP/2, and the security
+  defaults would have to be kept identical in each.
+- **Keep `worker-rs` standalone and add the driver process protocol beside it.** Rust workers keep
+  running without a JVM, at the price of two ways to attach a driver and two network-facing
+  implementations to keep in step.
 - **Keep the Java plugin model and add other languages beside it.** No break for Java plugins, but
   two packaging models, two compatibility gates and the host classpath coupling stay.
 - **A Java worker that calls a driver sidecar per message.** It puts an IPC hop on every send and
@@ -167,9 +190,11 @@ check reports and does not fail.
   per client stack.
 - Three hot loops must stay equivalent. The conformance kit is the only guard.
 - A JVM stays on every worker for the supervisor, also for Rust and Go drivers. It is off the hot
-  path.
-- Rust and Go toolchains become build dependencies of their SDKs, with their own gates in the spirit
-  of [ADR 0007](0007-static-analysis-gates.md). The Java build does not need them.
+  path, so the per-worker ceiling that decided ADR 0021's gate is kept, but its smaller image and
+  JVM-free worker are given up.
+- The Rust gates of `worker-rs` (rustfmt, clippy, cargo-deny, cargo-audit) carry over to `sdk/rust`,
+  and Go gets equivalent ones in the spirit of [ADR 0007](0007-static-analysis-gates.md). The Java
+  build needs neither toolchain.
 - A full rewrite of the coordinator or supervisor in another language is not part of this decision.
 - **Enforced by:** descriptor validation in `PluginDescriptor`, the `protocolVersion` check at
   startup, the fixtures test for the protocol records, the conformance kit in CI and the

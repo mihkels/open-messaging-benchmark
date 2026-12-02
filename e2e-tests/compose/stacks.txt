@@ -17,6 +17,7 @@
 # architecture: "native" (multi-arch images) or "emulated-amd64" (linux/amd64 only images, emulated on arm64)
 # prerequisite: "-" or "kop-nar" or "jms:<provider>"; a missing prerequisite fails the stack's cases.
 kafka          | kafka.yaml          | native         | -          | Apache Kafka 4.4.0 (KRaft)
+kafka-rs       | kafka.yaml kafka-rs.yaml | native    | -          | Apache Kafka 4.4.0 (KRaft) with worker-rs workers (librdkafka)
 pulsar         | pulsar.yaml         | native         | -          | Apache Pulsar 4.0.6 standalone
 rabbitmq       | rabbitmq.yaml       | native         | -          | RabbitMQ 4.1
 redis          | redis.yaml          | native         | -          | Redis 7.4

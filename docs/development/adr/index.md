@@ -40,7 +40,7 @@ supersedes the old one.
 | [0018](0018-supply-chain-attestations.md)        | Attach SBOM and SLSA provenance to images and provenance to the chart and tarball | Accepted, implemented |
 | [0019](0019-accepted-issue-gate.md)              | Close outside pull requests that do not link an accepted issue                    | Accepted, implemented |
 | [0020](0020-java-html-report.md)                 | Render reports as interactive HTML from Java                                      | Accepted, implemented |
-| [0021](0021-rust-worker-behind-worker-api.md)    | Add an optional Rust worker behind the existing worker API                        | Superseded by 0023    |
+| [0021](0021-rust-worker-behind-worker-api.md)    | Add an optional Rust worker behind the existing worker API                        | Accepted              |
 | [0022](0022-invalid-on-schedule-lag.md)          | Mark runs that fall behind their schedule as invalid                              | Accepted, implemented |
 | [0023](0023-language-neutral-driver-protocol.md) | Run drivers in any language behind a driver process protocol and language SDKs    | Proposed              |
 | [0024](0024-separate-drivers-repository.md)      | Move broker drivers to a separate repository                                      | Proposed              |

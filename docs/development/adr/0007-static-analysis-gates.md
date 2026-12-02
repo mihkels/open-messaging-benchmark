@@ -47,7 +47,8 @@ had seven NullPointerException fixes.
 with NullAway in JSpecify mode, SpotBugs, the ArchUnit tests and the JaCoCo floors. Each tool was
 checked on the project JDK before it became required ([#177](https://github.com/mihkels/open-messaging-benchmark/issues/177)). Error Prone checks were promoted
 to errors one by one after measuring their findings. Coverage floors sit about two points below the
-measured coverage of each module and only move up. Findings are fixed, not suppressed.
+measured coverage of each module and only move up. Findings are fixed; verified false positives may
+be suppressed at the smallest scope with an explanatory comment.
 
 ## Consequences
 

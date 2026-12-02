@@ -74,7 +74,8 @@ framework.
    and the base image it was tested against. The supervisor's supported range decides whether a
    bundle loads.
 7. Order: drivers are removed here only after the drivers repository builds, runs both e2e suites
-   and publishes images for all fifteen.
+   and publishes images and bundle tarballs for all fifteen, so a tarball install keeps a way to
+   get its drivers.
 8. The drivers repository gets its own intake gate ([ADR 0019](0019-accepted-issue-gate.md)),
    contributor guide and agent rules.
 

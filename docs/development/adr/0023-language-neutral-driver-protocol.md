@@ -1,0 +1,179 @@
+<!--
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
+# ADR 0023: Run drivers in any language behind a driver process protocol and language SDKs
+
+- **Status:** Proposed
+- **Date:** 2026-12-02
+- **Issue:** [#622](https://github.com/mihkels/open-messaging-benchmark/issues/622), part of the epic
+  [#621](https://github.com/mihkels/open-messaging-benchmark/issues/621)
+- **Scope:** `driver-api`, `benchmark-framework` (`worker` and `plugin` packages, `ResultMetadata`),
+  every `driver-*` module, external plugins, new `worker-protocol`, `sdk/java`, `sdk/rust`, `sdk/go`
+  and `conformance`
+- **Supersedes:** [ADR 0021](0021-rust-worker-behind-worker-api.md). Replaces the bundle format and
+  the version gate of [ADR 0004](0004-driver-plugin-bundles.md) once
+  [#630](https://github.com/mihkels/open-messaging-benchmark/issues/630) is implemented.
+
+## Context
+
+A driver is a Java class in a plugin bundle ([ADR 0004](0004-driver-plugin-bundles.md)). A broker
+whose best client is not a Java one can only be measured through its Java client, and a user cannot
+measure the client stack they run in production.
+
+[ADR 0021](0021-rust-worker-behind-worker-api.md) proposed a Rust worker that implements the whole
+worker HTTP API, gated on first measuring Java harness overhead, with Rust drivers compiled in and
+external plugins staying Java-only. Its motive was harness overhead. The motive here is client
+coverage, so that gate does not apply, and a design that only adds Rust does not reach the goal.
+
+The seam for any language already exists one level lower. Every run goes through a child process:
+the coordinator only creates `ProcessWorker` or `DistributedWorkersEnsemble`, and `LocalWorker`
+exists only inside the child that `DriverProcess` starts. The supervisor talks to that child over
+loopback HTTP with a port file, a token file and a stdin pipe that ends the child on EOF. Three
+things tie this seam to the JVM:
+
+- the launch command is `java @java.args` with a classpath composed from the host runtime and the
+  bundle (`RuntimeClasspath`, `HostRuntime`), which also ties an external driver to the framework's
+  whole runtime dependency list, not just to `driver-api`;
+- the driver YAML selects a bundle by `driverClass`;
+- compatibility is an exact `DriverApiVersion` match on the Java interface.
+
+## Decision
+
+A driver is an executable that speaks the **driver process protocol**. It is built from a language
+SDK plus driver code.
+
+```
+coordinator ──worker API──> worker supervisor (Java, this repository)
+                               │ runs `command` from the driver bundle
+                               ▼ loopback HTTP, driver process protocol
+                    driver executable = language SDK + driver code
+```
+
+### Supervisor
+
+The worker supervisor stays Java and stays the only network-facing part of a worker. It keeps the
+[security defaults](0012-worker-api-secure-by-default.md), TLS, the watchdog and bundle discovery.
+There is no worker without a supervisor.
+
+### Driver process protocol
+
+- The protocol is the set of endpoints the child serves today, specified as OpenAPI in
+  `docs/reference` with golden JSON fixtures, plus a normative document for what the endpoints
+  measure ([#624](https://github.com/mihkels/open-messaging-benchmark/issues/624),
+  [#625](https://github.com/mihkels/open-messaging-benchmark/issues/625)). The Java code stops being
+  the specification.
+- Transport is HTTP/1.1 on loopback with the bearer token from the token file. HTTP/2 and TLS stay
+  on the coordinator-to-supervisor leg.
+- The launch contract is unchanged in shape: an owner-only work directory with `port` and `token`
+  files, the child deletes the token after reading it, binds `127.0.0.1` on a free port, writes the
+  port atomically and exits when stdin reaches EOF.
+- The driver configuration is sent as YAML in the request body. A driver that needs a file writes
+  it into its work directory. Paths inside a configuration are the driver's to resolve.
+- Errors are JSON `{"kind": ..., "message": ...}` with `kind` one of `invalid_request`,
+  `unsupported` (both status 400) and `internal` (status 500). No class names.
+- `GET /info` returns `protocolVersion`, the SDK language and version, the runtime, the client
+  library with its version, and the capabilities (headers, partition telemetry, shared
+  subscriptions). The coordinator reads capabilities from it before creating anything.
+- Histograms stay HdrHistogram V2 compressed, base64 encoded. `load.gc` becomes optional.
+
+### Versioning
+
+`protocolVersion` is one integer, starting at 1. The supervisor accepts a range
+`MIN_SUPPORTED..CURRENT` and refuses anything else before the run starts. An additive change (a new
+optional field, a new endpoint a driver may not serve) keeps the version. A change an existing
+driver cannot ignore bumps it. This replaces `DriverApiVersion` and the exact match that
+[#220](https://github.com/mihkels/open-messaging-benchmark/issues/220) set out to soften. Each SDK
+has its own semantic version for its programming interface.
+
+### Bundles
+
+`plugin.yaml` gets `descriptorVersion: 2` with `id`, `version`, `protocolVersion`, `command` and
+`description`. `command` is an argument list with paths relative to the bundle. A bundle carries
+everything it needs to run; the supervisor composes nothing into it. Discovery does not change. The
+driver YAML selects a bundle with a required `driver: <bundle id>`.
+
+### SDKs
+
+- An SDK owns everything that shapes a number: the rate limiter and intended send time
+  ([ADR 0009](0009-schedule-corrected-latency.md)), the four latency histograms, payload sampling,
+  keys, headers, delivery stamps and verification, partition telemetry and counters. Driver code
+  only initializes a client, creates topics, sends, receives and closes.
+- A driver that does not use an SDK must still pass the conformance kit.
+- The Java SDK is today's `driver-api` plus the child side of the worker, moved to `sdk/java`. The
+  `BenchmarkDriver` interface stays its programming interface and `driverClass` becomes a field only
+  the Java SDK reads.
+- Rust and Go SDKs are built together as the first non-Java SDKs, so the specification is checked by
+  two independent implementations.
+- A non-Java driver is added only when its client is official or actively maintained.
+
+### Results
+
+Every result records the SDK, the runtime and the client library with its version in
+`ResultMetadata`, as an additive field ([ADR 0011](0011-versioned-result-format.md)). Reports and
+run checks treat results from different client stacks as separate series, never as a regression or
+an improvement. Both rules are kept from ADR 0021.
+
+### Conformance
+
+A `conformance` kit takes a bundle directory and checks the protocol (shapes, status codes, launch
+and shutdown), the semantics (achieved rate, schedule-corrected latency under an injected stall,
+delivery counters with injected duplicates and reordering) and, across SDKs, that each SDK's
+loopback driver stays within a set tolerance of the Java SDK's. The tolerance is set in this ADR
+after the first Rust and Go loopback runs
+([#634](https://github.com/mihkels/open-messaging-benchmark/issues/634)); until then the cross-SDK
+check reports and does not fail.
+
+## Compatibility
+
+- **External Java plugins** break once: they rebuild against `sdk/java`, switch to descriptor
+  version 2 and ship a self-contained `lib/`. Afterwards they depend on `protocolVersion` only, which
+  is a looser coupling than the host runtime list.
+- **Driver YAML files** need `driver:` added. `driverClass` keeps working for Java drivers.
+- **Results:** the format changes only by addition. Java numbers must not move, because the hot loop
+  is the same code in the same child JVM.
+- **Coordinator and supervisor** of different releases keep working as today; the worker API between
+  them is not part of this decision.
+
+## Alternatives considered
+
+- **A worker per language that implements the whole worker API** (ADR 0021). Every language would
+  reimplement auth, TLS, the Origin and Host checks and HTTP/2, and the security defaults would have
+  to be kept identical in each.
+- **Keep the Java plugin model and add other languages beside it.** No break for Java plugins, but
+  two packaging models, two compatibility gates and the host classpath coupling stay.
+- **A Java worker that calls a driver sidecar per message.** It puts an IPC hop on every send and
+  receive, so the result measures the hop.
+- **In-process native drivers through the foreign function interface.** Fast, but limited to
+  languages with a C ABI, and a native crash takes the worker with it.
+- **Wrap each client's own performance tool and parse its output.** No shared rate control,
+  schedule-corrected latency or delivery verification.
+- **gRPC for the protocol.** A schema for free, but a second transport next to the worker API and a
+  larger dependency in every SDK for a handful of calls per run.
+
+## Consequences
+
+- A broker can be measured with the client of any language, and the same broker can have a number
+  per client stack.
+- Three hot loops must stay equivalent. The conformance kit is the only guard.
+- A JVM stays on every worker for the supervisor, also for Rust and Go drivers. It is off the hot
+  path.
+- Rust and Go toolchains become build dependencies of their SDKs, with their own gates in the spirit
+  of [ADR 0007](0007-static-analysis-gates.md). The Java build does not need them.
+- A full rewrite of the coordinator or supervisor in another language is not part of this decision.
+- **Enforced by:** descriptor validation in `PluginDescriptor`, the `protocolVersion` check at
+  startup, the fixtures test for the protocol records, the conformance kit in CI and the
+  `ResultMetadata` tests. None exist yet; the epic
+  [#621](https://github.com/mihkels/open-messaging-benchmark/issues/621) lists the issues that add
+  them.
+

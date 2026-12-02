@@ -14,7 +14,7 @@ limitations under the License.
 
 # ADR 0021: Add an optional Rust worker behind the existing worker API
 
-- **Status:** Proposed
+- **Status:** Superseded by [0023](0023-language-neutral-driver-protocol.md)
 - **Date:** 2026-11-25
 - **Issue:** [#588](https://github.com/mihkels/open-messaging-benchmark/issues/588)
 - **Scope:** new `worker-rs` directory, `benchmark-framework` (`worker` package, `ResultMetadata`),

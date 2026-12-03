@@ -19,6 +19,14 @@ a driver executable ([ADR 0023](../development/adr/0023-language-neutral-driver-
 machine-readable schema is the [OpenAPI 3.1 specification](driver-protocol.yaml), backed by golden
 JSON fixtures in `benchmark-framework/src/test/resources/golden/driver-protocol/`.
 
+!!! note "Implementation status"
+This page specifies the target protocol v1 contract from
+[ADR 0023](../development/adr/0023-language-neutral-driver-protocol.md) (currently `Proposed`).
+The current Java worker supervisor (`DriverProcess.start`) still launches a classpath JVM
+running `DriverProcessMain` and authorizes a local configuration file path without querying
+`GET /info`; migrating the supervisor to spawn bundle `command` executables, send driver YAML
+inline, and check `GET /info` before initialization is tracked in follow-up issues.
+
 ```text
 coordinator ──worker API (HTTP/2 / TLS)──> worker supervisor (Java)
                                               │ spawns `command` from bundle
@@ -79,9 +87,13 @@ bundle directory, and invokes `command` with the following appended flags:
 - **Stdin EOF means exit:** the supervisor keeps standard input connected as a pipe (`PIPE`) and
   never writes to it. When standard input reaches `EOF` (because the supervisor closed it or died),
   the driver process must run an orderly shutdown (closing its HTTP server and driver resources) and
-  exit with status `0` within `10` seconds.
-- **Supervisor escalation:** if the child does not exit within `10` seconds after stdin closes, the
-  supervisor sends `SIGTERM`, waits `5` seconds, and sends `SIGKILL` if it is still alive.
+  exit with status `0` promptly.
+- **Supervisor escalation:** during an ordinary stop (`DriverProcess.stop`), the supervisor waits up
+  to `10` seconds after closing stdin, sends `SIGTERM`, waits `5` seconds, and sends `SIGKILL` if
+  the child is still alive (or force-kills it immediately if the stop wait is interrupted). During
+  best-effort supervisor JVM shutdown (`DriverProcess.stopOnShutdown`), the supervisor waits `5`
+  seconds after closing stdin before sending `SIGKILL`, so drivers should keep cleanup well under
+  `5` seconds when possible.
 - **Exit codes:** `0` for normal exit (including stdin EOF), `2` for invalid or missing CLI launch
   flags, and non-zero for fatal startup failures.
 

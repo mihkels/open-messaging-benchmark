@@ -33,7 +33,10 @@ class ProducerWorkAssignmentTest {
     void roundTripsGoldenFixtures() throws Exception {
         ObjectMapper mapper = ObjectMappers.DEFAULT.mapper();
         for (String name :
-                List.of("producer-work-assignment.json", "producer-work-assignment-uniform.json")) {
+                List.of(
+                        "producer-work-assignment.json",
+                        "producer-work-assignment-uniform.json",
+                        "producer-work-assignment-zero-weight.json")) {
             try (InputStream input =
                     ProducerWorkAssignmentTest.class.getResourceAsStream("/golden/driver-protocol/" + name)) {
                 String expected = new String(input.readAllBytes(), StandardCharsets.UTF_8);

@@ -598,7 +598,13 @@ components:
           minItems: 1
           items:
             type: integer
+            minimum: 0
+          contains:
+            type: integer
             minimum: 1
+          description: >
+            Optional non-negative payload selection weights (same length as payloadData) whose sum
+            must be positive.
         keyDistribution:
           anyOf:
             - $ref: "#/components/schemas/KeyDistribution"

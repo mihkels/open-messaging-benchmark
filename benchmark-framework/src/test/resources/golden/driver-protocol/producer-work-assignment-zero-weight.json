@@ -1,0 +1,6 @@
+{
+  "payloadData" : [ "aGVsbG8=", "YmVuY2htYXJrIQ==" ],
+  "publishRate" : 1000.0,
+  "keyDistributorType" : "NO_KEY",
+  "payloadWeights" : [ 0, 1 ]
+}

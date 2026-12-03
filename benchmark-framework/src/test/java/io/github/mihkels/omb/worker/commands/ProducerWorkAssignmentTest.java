@@ -21,11 +21,29 @@ import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.utils.payload.MessageHeaders;
 import io.github.mihkels.omb.utils.payload.PayloadTemplates;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 class ProducerWorkAssignmentTest {
+
+    @Test
+    void roundTripsGoldenFixtures() throws Exception {
+        ObjectMapper mapper = ObjectMappers.DEFAULT.mapper();
+        for (String name :
+                List.of("producer-work-assignment.json", "producer-work-assignment-uniform.json")) {
+            try (InputStream input =
+                    ProducerWorkAssignmentTest.class.getResourceAsStream("/golden/driver-protocol/" + name)) {
+                String expected = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                ProducerWorkAssignment assignment =
+                        mapper.readValue(expected, ProducerWorkAssignment.class);
+                assertThat(mapper.readTree(mapper.writeValueAsString(assignment)))
+                        .isEqualTo(mapper.readTree(expected));
+            }
+        }
+    }
 
     @Test
     void copiesPayloadWeightsAndPreservesThemWhenChangingPublishRate() {

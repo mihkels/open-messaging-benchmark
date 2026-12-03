@@ -1,0 +1,202 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.mihkels.omb.worker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
+import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
+import io.github.mihkels.omb.worker.commands.CountersStats;
+import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.PeriodStats;
+import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
+import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.TopicsInfo;
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+
+/**
+ * Checks that docs/reference/driver-protocol.yaml is valid OpenAPI 3.1, documents every child
+ * endpoint, and matches both the golden JSON fixtures and the Java protocol records.
+ */
+class DriverProtocolSpecTest {
+    private static final Path SPEC_PATH = Path.of("..", "docs", "reference", "driver-protocol.yaml");
+    private static final String GOLDEN_DIR = "/golden/driver-protocol/";
+    private static final ObjectMapper YAML = YAMLMapper.builder().build();
+    private static final ObjectMapper JSON = ObjectMappers.DEFAULT.mapper();
+    private static final SchemaRegistry REGISTRY =
+            SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
+
+    private static JsonNode spec;
+    private static JsonNode schemas;
+
+    @BeforeAll
+    static void loadSpec() throws IOException {
+        try (InputStream input = Files.newInputStream(SPEC_PATH)) {
+            spec = YAML.readTree(input);
+        }
+        schemas = spec.path("components").path("schemas");
+    }
+
+    @Test
+    void specDocumentsOpenApiVersionAndEveryChildEndpoint() {
+        assertThat(spec.path("openapi").asString()).isEqualTo("3.1.0");
+        assertThat(spec.path("jsonSchemaDialect").asString())
+                .isEqualTo("https://json-schema.org/draft/2020-12/schema");
+
+        Map<String, String> expectedEndpoints =
+                Map.ofEntries(
+                        Map.entry("/info", "get"),
+                        Map.entry("/initialize-driver", "post"),
+                        Map.entry("/set-phase", "post"),
+                        Map.entry("/create-topics", "post"),
+                        Map.entry("/create-producers", "post"),
+                        Map.entry("/probe-producers", "post"),
+                        Map.entry("/create-consumers", "post"),
+                        Map.entry("/pause-consumers", "post"),
+                        Map.entry("/resume-consumers", "post"),
+                        Map.entry("/start-load", "post"),
+                        Map.entry("/adjust-publish-rate", "post"),
+                        Map.entry("/stop-all", "post"),
+                        Map.entry("/period-stats", "get"),
+                        Map.entry("/cumulative-latencies", "get"),
+                        Map.entry("/counters-stats", "get"),
+                        Map.entry("/reset-stats", "post"),
+                        Map.entry("/metrics", "get"));
+
+        JsonNode paths = spec.path("paths");
+        assertThat(paths.propertyNames())
+                .containsExactlyInAnyOrderElementsOf(expectedEndpoints.keySet());
+        expectedEndpoints.forEach((path, method) ->
+                assertThat(paths.path(path).has(method)).as("endpoint %s %s", method, path).isTrue());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "driver-info-pre-init.json, DriverInfo",
+        "driver-info-post-init.json, DriverInfo",
+        "error-response.json, ErrorResponse",
+        "topics-info.json, TopicsInfo",
+        "topics-response.json, TopicList",
+        "create-producers.json, TopicList",
+        "consumer-assignment.json, ConsumerAssignment",
+        "producer-work-assignment.json, ProducerWorkAssignment",
+        "producer-work-assignment-uniform.json, ProducerWorkAssignment",
+        "adjust-publish-rate.json, PublishRate",
+        "run-phase.json, RunPhase",
+        "counters-stats.json, CountersStats",
+        "histogram-v2.json, HdrHistogramBase64",
+        "period-stats.json, PeriodStats",
+        "period-stats-minimal.json, PeriodStats",
+        "period-stats-no-gc.json, PeriodStats",
+        "cumulative-latencies.json, CumulativeLatencies"
+    })
+    void goldenFixtureMatchesOpenApiSchema(String fixture, String schemaName) throws IOException {
+        JsonNode document = loadFixture(fixture);
+        List<String> violations = validate(schemaName, document);
+        assertThat(violations).as("schema %s violations for %s", schemaName, fixture).isEmpty();
+    }
+
+    @Test
+    void javaRecordsRoundTripGoldenFixtures() throws IOException {
+        assertRoundTrip("topics-info.json", TopicsInfo.class);
+        assertRoundTrip("topics-response.json", new TypeReference<List<String>>() {});
+        assertRoundTrip("create-producers.json", new TypeReference<List<String>>() {});
+        assertRoundTrip("consumer-assignment.json", ConsumerAssignment.class);
+        assertRoundTrip("producer-work-assignment.json", ProducerWorkAssignment.class);
+        assertRoundTrip("producer-work-assignment-uniform.json", ProducerWorkAssignment.class);
+        assertRoundTrip("adjust-publish-rate.json", Double.class);
+        assertRoundTrip("run-phase.json", RunPhase.class);
+        assertRoundTrip("counters-stats.json", CountersStats.class);
+        assertRoundTrip("period-stats.json", PeriodStats.class);
+        assertRoundTrip("period-stats-minimal.json", PeriodStats.class);
+        assertRoundTrip("cumulative-latencies.json", CumulativeLatencies.class);
+    }
+
+    @Test
+    void schemasRejectMalformedPayloads() throws IOException {
+        ObjectNode badError = (ObjectNode) loadFixture("error-response.json");
+        badError.put("kind", "unknown");
+        assertThat(validate("ErrorResponse", badError)).isNotEmpty();
+
+        ObjectNode badTopics = (ObjectNode) loadFixture("topics-info.json");
+        badTopics.put("unexpected", 1);
+        assertThat(validate("TopicsInfo", badTopics)).isNotEmpty();
+
+        ObjectNode badInfo = (ObjectNode) loadFixture("driver-info-pre-init.json");
+        badInfo.remove("protocolVersion");
+        assertThat(validate("DriverInfo", badInfo)).isNotEmpty();
+
+        assertThat(validate("RunPhase", JSON.readTree("\"LUNCH\""))).isNotEmpty();
+
+        ObjectNode badCounters = (ObjectNode) loadFixture("counters-stats.json");
+        badCounters.put("messagesSent", -1);
+        assertThat(validate("CountersStats", badCounters)).isNotEmpty();
+
+        assertThat(validate("HdrHistogramBase64", JSON.readTree("\"not base64!\""))).isNotEmpty();
+
+        ObjectNode badLoad = (ObjectNode) loadFixture("period-stats.json");
+        ((ObjectNode) badLoad.get("load")).put("cpu", 1.5);
+        assertThat(validate("PeriodStats", badLoad)).isNotEmpty();
+    }
+
+    private static <T> void assertRoundTrip(String fixture, Class<T> type) throws IOException {
+        JsonNode expected = loadFixture(fixture);
+        T value = JSON.readValue(expected.toString(), type);
+        JsonNode reserialized = JSON.readTree(JSON.writeValueAsString(value));
+        assertThat(reserialized).as("round-trip for %s", fixture).isEqualTo(expected);
+    }
+
+    private static <T> void assertRoundTrip(String fixture, TypeReference<T> type)
+            throws IOException {
+        JsonNode expected = loadFixture(fixture);
+        T value = JSON.readValue(expected.toString(), type);
+        JsonNode reserialized = JSON.readTree(JSON.writeValueAsString(value));
+        assertThat(reserialized).as("round-trip for %s", fixture).isEqualTo(expected);
+    }
+
+    private static JsonNode loadFixture(String name) throws IOException {
+        try (InputStream input = DriverProtocolSpecTest.class.getResourceAsStream(GOLDEN_DIR + name)) {
+            assertThat(input).as("missing fixture %s", name).isNotNull();
+            return JSON.readTree(input);
+        }
+    }
+
+    private static List<String> validate(String schemaName, JsonNode document) throws IOException {
+        String defsJson = schemas.toString().replace("#/components/schemas/", "#/$defs/");
+        ObjectNode root = JSON.createObjectNode();
+        root.put("$schema", "https://json-schema.org/draft/2020-12/schema");
+        root.put("$ref", "#/$defs/" + schemaName);
+        root.set("$defs", JSON.readTree(defsJson));
+        Schema schema = REGISTRY.getSchema(root);
+        return schema.validate(document).stream().map(Error::getMessage).toList();
+    }
+}

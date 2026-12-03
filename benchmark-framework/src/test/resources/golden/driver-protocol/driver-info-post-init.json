@@ -1,0 +1,14 @@
+{
+  "protocolVersion" : 1,
+  "sdk" : {
+    "language" : "java",
+    "version" : "0.7.0"
+  },
+  "runtime" : "java",
+  "client" : "kafka-clients 4.0.0",
+  "capabilities" : {
+    "headers" : true,
+    "partitionTelemetry" : true,
+    "sharedSubscriptions" : true
+  }
+}

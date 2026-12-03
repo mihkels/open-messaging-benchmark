@@ -1,0 +1,14 @@
+{
+  "messagesSent" : 100,
+  "messageSendErrors" : 0,
+  "bytesSent" : 102400,
+  "messagesReceived" : 100,
+  "bytesReceived" : 102400,
+  "totalMessagesSent" : 100,
+  "totalMessageSendErrors" : 0,
+  "totalMessagesReceived" : 100,
+  "publishLatency" : "HISTFAAAAB94nJNpmSzMwMDAyAABLFAazGee3M5g/wEqAgBJpwOZ",
+  "publishDelayLatency" : "HISTFAAAAB94nJNpmSzMwMDAyAABLFAazGee3M5g/wEqAgBJpwOZ",
+  "endToEndLatency" : "HISTFAAAACB4nJNpmSzMwMDAyAABLFAaxOfie72Bwf4DVAQAUKUELw==",
+  "publishScheduleLatency" : "HISTFAAAAB94nJNpmSzMwMDAyAABLFAazGee3M5g/wEqAgBJpwOZ"
+}

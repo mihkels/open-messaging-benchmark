@@ -1,0 +1,4 @@
+{
+  "numberOfPartitionsPerTopic" : 4,
+  "numberOfTopics" : 2
+}

@@ -180,6 +180,7 @@ nav:
         - Latency and backlog: methodology/latency-and-backlog.md
     - Reference:
         - CLI: reference/cli.md
+        - Driver protocol: reference/driver-protocol.md
         - Workload schema: reference/workload-schema.md
         - Runtime and plugins: reference/runtime-and-plugins.md
         - Results schema: reference/results-schema.md

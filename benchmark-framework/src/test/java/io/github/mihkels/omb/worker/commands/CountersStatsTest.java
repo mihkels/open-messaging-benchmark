@@ -15,9 +15,26 @@ package io.github.mihkels.omb.worker.commands;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.io.InputStream;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 class CountersStatsTest {
+
+    @Test
+    void roundTripsGoldenFixture() throws Exception {
+        ObjectMapper mapper = ObjectMappers.DEFAULT.mapper();
+        try (InputStream input =
+                CountersStatsTest.class.getResourceAsStream(
+                        "/golden/driver-protocol/counters-stats.json")) {
+            String expected = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            CountersStats stats = mapper.readValue(expected, CountersStats.class);
+            assertThat(stats).isEqualTo(new CountersStats(5000, 3, 4990, 4995, 4985, 2, 1));
+            assertThat(mapper.readTree(mapper.writeValueAsString(stats)))
+                    .isEqualTo(mapper.readTree(expected));
+        }
+    }
 
     @Test
     void plus() {

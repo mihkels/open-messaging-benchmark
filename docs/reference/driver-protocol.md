@@ -1,0 +1,144 @@
+<!--
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
+# Driver process protocol
+
+The driver process protocol is the HTTP/1.1 loopback contract between the Java worker supervisor and
+a driver executable ([ADR 0023](../development/adr/0023-language-neutral-driver-protocol.md)). Its
+machine-readable schema is the [OpenAPI 3.1 specification](driver-protocol.yaml), backed by golden
+JSON fixtures in `benchmark-framework/src/test/resources/golden/driver-protocol/`.
+
+```text
+coordinator ──worker API (HTTP/2 / TLS)──> worker supervisor (Java)
+                                              │ spawns `command` from bundle
+                                              ▼ loopback HTTP/1.1 + bearer token
+                                  driver executable (SDK + driver code)
+```
+
+- **Protocol version:** integer starting at `1`. The supervisor queries `GET /info` right after
+  startup and refuses an unsupported `protocolVersion` before initializing the driver.
+- **Public worker API vs. driver process protocol:** `GET /health` and `POST /set-run-id` belong to
+  the supervisor's public worker API and are not served by the driver child process.
+
+## Launch contract
+
+Before spawning a driver process, the supervisor creates an owner-only temporary work directory
+(`0700` on POSIX) containing the token file (`0600`).
+
+### Command and arguments
+
+The supervisor validates `command[0]` from the bundle's `plugin.yaml` as a relative path inside the
+bundle directory without path or symlink traversal, sets the child process working directory to the
+bundle directory, and invokes `command` with the following appended flags:
+
+|      Flag      | Required |                                         Description                                         |
+|----------------|----------|---------------------------------------------------------------------------------------------|
+| `--port-file`  | yes      | Path inside the work directory where the child writes its bound loopback port               |
+| `--token-file` | yes      | Path inside the work directory holding the 32-byte base64url bearer token                   |
+| `--tag`        | zero+    | Repeated `key=value` metric tags (`run_id`, `workload`, `driver`) when run tags are present |
+
+- `--port-file` and `--token-file` appear at most once; a missing or repeated flag must fail startup
+  with exit status `2`.
+- Every protocol v1 driver executable **must accept** repeated `--tag key=value` flags without
+  failing; acting on them (for example, attaching them to metrics) is optional in v1, so drivers
+  that omit metrics ignore them.
+
+### Work directory handshake
+
+1. **Read and delete the token:** the child reads the UTF-8 bearer token from `--token-file` (32
+   random bytes, base64url-encoded without padding), trims surrounding whitespace, rejects an empty
+   token, and **deletes `--token-file`** immediately after reading it so the secret does not stay on
+   disk.
+2. **Bind loopback:** the child opens an HTTP/1.1 server bound strictly to `127.0.0.1` on an
+   ephemeral port (`port 0`).
+3. **Write the port atomically:** the child writes the decimal ASCII port number to a sibling
+   temporary file (such as `port.tmp`) and atomically renames it onto `--port-file`. The supervisor
+   polls for `--port-file` up to the startup timeout (`120` seconds by default, configured via
+   `omb.driver.startupTimeoutSeconds`).
+
+### Environment variables
+
+- **Forwarded / provided:** `OMB_LOG_DIR`, `OMB_LOG_FORMAT`, `OMB_JAVA_HOME`, and
+  `OMB_DRIVER_JVM_OPTS` (when set).
+- **Removed:** `CLASSPATH` and `OMB_WORKER_TOKEN` are stripped from the child environment so the
+  driver cannot inherit host classpath entries or the public worker API token.
+
+### Lifetime and exit codes
+
+- **Stdin EOF means exit:** the supervisor keeps standard input connected as a pipe (`PIPE`) and
+  never writes to it. When standard input reaches `EOF` (because the supervisor closed it or died),
+  the driver process must run an orderly shutdown (closing its HTTP server and driver resources) and
+  exit with status `0` within `10` seconds.
+- **Supervisor escalation:** if the child does not exit within `10` seconds after stdin closes, the
+  supervisor sends `SIGTERM`, waits `5` seconds, and sends `SIGKILL` if it is still alive.
+- **Exit codes:** `0` for normal exit (including stdin EOF), `2` for invalid or missing CLI launch
+  flags, and non-zero for fatal startup failures.
+
+## Transport, auth, and errors
+
+- **Transport:** plain `HTTP/1.1` over `127.0.0.1:<port>`. TLS and HTTP/2 remain on the
+  coordinator-to-supervisor leg.
+- **Authentication:** every endpoint requires `Authorization: Bearer <token>` matching the token
+  from `--token-file` in constant time. Missing or invalid tokens return `401` with
+  `WWW-Authenticate: Bearer`.
+- **Content-Type on `POST`:** every `POST` request must use `Content-Type: application/json` (or
+  `application/yaml` for `POST /initialize-driver`); other media types return `415`.
+- **Error body:** `400` and `500` responses return JSON `{"kind": "<kind>", "message": "<text>"}`
+  without Java class names:
+  - `invalid_request` (`400`): malformed JSON/YAML, missing required fields, or invalid driver
+    configuration.
+  - `unsupported` (`400`): workload requests a capability the driver does not support (for example
+    headers, partition telemetry, or shared subscriptions).
+  - `internal` (`500`): operational broker failure or unexpected driver error.
+
+## Endpoints
+
+| Method |          Path           |       Request body       |   Response (`200`)    |                    Notes                    |
+|--------|-------------------------|--------------------------|-----------------------|---------------------------------------------|
+| `GET`  | `/info`                 | —                        | `DriverInfo` JSON     | Queried before and after init; kept on stop |
+| `POST` | `/initialize-driver`    | Driver YAML              | Empty                 | Relative paths resolve from bundle `cwd`    |
+| `POST` | `/set-phase`            | `RunPhase` JSON          | Empty                 | `WARMUP` .. `DELIVERY_DRAIN`                |
+| `POST` | `/create-topics`        | `TopicsInfo` JSON        | `string[]` JSON       | Returns created topic names                 |
+| `POST` | `/create-producers`     | `string[]` JSON          | Empty                 | One producer per topic entry                |
+| `POST` | `/probe-producers`      | Empty (`json`)           | Empty                 | Sends readiness probe per producer          |
+| `POST` | `/create-consumers`     | `ConsumerAssignment`     | Empty                 | Ready to receive upon `200`                 |
+| `POST` | `/pause-consumers`      | Empty (`json`)           | Empty                 | Pauses delivery on all consumers            |
+| `POST` | `/resume-consumers`     | Empty (`json`)           | Empty                 | Resumes delivery on all consumers           |
+| `POST` | `/start-load`           | `ProducerWorkAssignment` | Empty                 | Starts rate-controlled send loops           |
+| `POST` | `/adjust-publish-rate`  | Number JSON              | Empty                 | Updates aggregate driver publish rate       |
+| `POST` | `/stop-all`             | Empty (`json`)           | Empty                 | Closes producers, consumers, driver         |
+| `GET`  | `/period-stats`         | —                        | `PeriodStats` JSON    | Interval stats; resets interval window      |
+| `GET`  | `/cumulative-latencies` | —                        | `CumulativeLatencies` | Histograms since previous call or reset     |
+| `GET`  | `/counters-stats`       | —                        | `CountersStats` JSON  | Monotonic run totals                        |
+| `POST` | `/reset-stats`          | Empty (`json`)           | Empty                 | Resets interval and cumulative histograms   |
+| `GET`  | `/metrics`              | —                        | Prometheus text       | Optional in v1; `404` tolerated             |
+
+### `GET /info` lifecycle
+
+1. **Pre-init (right after startup):** `client` and `capabilities` are `null` or omitted;
+   `protocolVersion`, `sdk`, and `runtime` are populated so the supervisor can check protocol
+   compatibility before sending configuration.
+2. **Post-init (after `POST /initialize-driver`):** `client` (for example `"kafka-clients 4.0.0"` or
+   `"librdkafka 2.16.0"`) and `capabilities` (`headers`, `partitionTelemetry`,
+   `sharedSubscriptions`) reflect the initialized driver and configuration. Both remain available
+   after `POST /stop-all` until the process exits.
+
+### Histograms and `load.gc`
+
+- All latency histograms (`publishLatency`, `publishDelayLatency`, `publishScheduleLatency`,
+  `endToEndLatency`, and per-partition histograms) are serialized as base64-encoded **HdrHistogram V2
+  compressed** byte buffers (`Histogram.encodeIntoCompressedByteBuffer`).
+- `PeriodStats.load.gc` is optional and nullable so runtimes without stop-the-world garbage
+  collection omit it or send `null`.
+

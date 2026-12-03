@@ -1,0 +1,37 @@
+{
+  "messagesSent" : 1000,
+  "messageSendErrors" : 2,
+  "bytesSent" : 1024000,
+  "messagesReceived" : 998,
+  "bytesReceived" : 1021952,
+  "totalMessagesSent" : 5000,
+  "totalMessageSendErrors" : 3,
+  "totalMessagesReceived" : 4990,
+  "publishLatency" : "HISTFAAAACZ4nJNpmSzMwMDAxgABLFCaEUQwT25nsP8AEfjMzLSSiQkAZDEFQw==",
+  "publishDelayLatency" : "HISTFAAAACN4nJNpmSzMwMDAwgABMJoRRDBPbmew/wAREGaSZgIAVWsDzg==",
+  "endToEndLatency" : "HISTFAAAACd4nJNpmSzMwMDAxgABLFCaEYi5+F5vYLD/ABG4L8S0lpMJAG4KBd8=",
+  "publishScheduleLatency" : "HISTFAAAACZ4nJNpmSzMwMDAxgABLFCaEUQwT25nsP8AEWhnYTrOxAQAYggE9g==",
+  "sendErrorReasons" : {
+    "worker-1" : "broker timeout"
+  },
+  "load" : {
+    "cpu" : 0.42,
+    "gc" : 0.01
+  },
+  "partitions" : [ {
+    "topic" : "topic-0000001",
+    "partition" : 0,
+    "messagesSent" : 500,
+    "messagesReceived" : 499,
+    "publishLatency" : "HISTFAAAACB4nJNpmSzMwMDAzAABjMg08+R2BvsPEIHFjEwAUroEPg==",
+    "endToEndLatency" : "HISTFAAAACB4nJNpmSzMwMDAzAABjMg08+R2BvsPEIG3jEwAU5gEiA=="
+  } ],
+  "rebalances" : [ {
+    "timestampMillis" : 1733184000000,
+    "worker" : "worker-1",
+    "topic" : "topic-0000001",
+    "kind" : "ASSIGNED",
+    "partitions" : [ 0, 1 ]
+  } ],
+  "droppedRebalances" : 2
+}

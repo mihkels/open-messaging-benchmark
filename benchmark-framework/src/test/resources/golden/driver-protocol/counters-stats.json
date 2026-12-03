@@ -1,0 +1,9 @@
+{
+  "messagesSent" : 5000,
+  "messageSendErrors" : 3,
+  "messagesReceived" : 4990,
+  "verifiedSent" : 4995,
+  "delivered" : 4985,
+  "duplicated" : 2,
+  "outOfOrder" : 1
+}

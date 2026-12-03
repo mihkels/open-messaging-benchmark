@@ -15,9 +15,29 @@ package io.github.mihkels.omb.worker.commands;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.io.InputStream;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 class CumulativeLatenciesTest {
+
+    @Test
+    void roundTripsGoldenFixture() throws Exception {
+        ObjectMapper mapper = ObjectMappers.DEFAULT.mapper();
+        try (InputStream input =
+                CumulativeLatenciesTest.class.getResourceAsStream(
+                        "/golden/driver-protocol/cumulative-latencies.json")) {
+            String expected = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            CumulativeLatencies latencies = mapper.readValue(expected, CumulativeLatencies.class);
+            assertThat(latencies.publishLatency.getTotalCount()).isEqualTo(1);
+            assertThat(latencies.publishDelayLatency.getTotalCount()).isEqualTo(1);
+            assertThat(latencies.publishScheduleLatency.getTotalCount()).isEqualTo(1);
+            assertThat(latencies.endToEndLatency.getTotalCount()).isEqualTo(1);
+            assertThat(mapper.readTree(mapper.writeValueAsString(latencies)))
+                    .isEqualTo(mapper.readTree(expected));
+        }
+    }
 
     @Test
     void combinesCorrectedHistogramsWithoutChangingInputs() {

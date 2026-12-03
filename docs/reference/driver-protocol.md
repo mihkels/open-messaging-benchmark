@@ -144,7 +144,9 @@ bundle directory, and invokes `command` with the following appended flags:
 2. **Post-init (after `POST /initialize-driver`):** `client` (for example `"kafka-clients 4.0.0"` or
    `"librdkafka 2.16.0"`) and `capabilities` (`headers`, `partitionTelemetry`,
    `sharedSubscriptions`) reflect the initialized driver and configuration. Both remain available
-   after `POST /stop-all` until the process exits.
+   after `POST /stop-all` until the process exits. If `POST /stop-all` fails or times out, the
+   supervisor does not treat `GET /info` as proof of cleanup and retires the child process (closing
+   stdin, escalating if needed, and confirming exit) before starting another driver.
 
 ### Histograms and `load.gc`
 
@@ -153,4 +155,7 @@ bundle directory, and invokes `command` with the following appended flags:
   compressed** byte buffers (`Histogram.encodeIntoCompressedByteBuffer`).
 - `PeriodStats.load.gc` is optional and nullable so runtimes without stop-the-world garbage
   collection omit it or send `null`.
+- `GET /period-stats` and `GET /cumulative-latencies` consume and reset their respective measurement
+  window on read and are not replayable; if a response is lost in transit, the supervisor treats the
+  poll as failed rather than retrying for the same window.
 

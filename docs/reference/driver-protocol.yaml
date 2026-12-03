@@ -19,9 +19,10 @@ info:
   version: "1"
   description: >
     HTTP/1.1 loopback protocol between the Java worker supervisor and a language-neutral driver
-    process. The supervisor owns authentication, TLS, browser/Host guards, bundle discovery, and
-    the watchdog; the driver process owns client initialization, the benchmark hot loop, rate
-    control, histograms, and delivery verification.
+    process. The supervisor owns public worker API authentication, TLS, browser/Host guards, bundle
+    discovery, the watchdog, and minting the per-process loopback bearer token; the driver process
+    enforces that bearer token on every loopback request and owns client initialization, the
+    benchmark hot loop, rate control, histograms, and delivery verification.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -603,8 +604,10 @@ components:
             type: integer
             minimum: 1
           description: >
-            Optional non-negative payload selection weights (same length as payloadData) whose sum
-            must be positive.
+            Optional non-negative payload selection weights whose sum must be positive. Because JSON
+            Schema Draft 2020-12 cannot enforce equal length across sibling arrays, drivers must
+            validate after schema validation that payloadWeights has the same length as payloadData
+            and reject mismatches with HTTP 400 (`invalid_request`).
         keyDistribution:
           anyOf:
             - $ref: "#/components/schemas/KeyDistribution"

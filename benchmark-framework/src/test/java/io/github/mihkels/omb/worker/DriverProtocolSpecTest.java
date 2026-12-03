@@ -14,6 +14,7 @@
 package io.github.mihkels.omb.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
@@ -32,6 +33,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,45 +98,74 @@ class DriverProtocolSpecTest {
                         Map.entry("/reset-stats", "post"),
                         Map.entry("/metrics", "get"));
 
-        JsonNode paths = spec.path("paths");
-        assertThat(paths.propertyNames())
-                .containsExactlyInAnyOrderElementsOf(expectedEndpoints.keySet());
-        expectedEndpoints.forEach((path, method) ->
-                assertThat(paths.path(path).has(method)).as("endpoint %s %s", method, path).isTrue());
+        Set<Map.Entry<String, String>> actualOperations = new HashSet<>();
+        spec.path("paths")
+                .properties()
+                .forEach(pathEntry ->
+                        pathEntry
+                                .getValue()
+                                .propertyNames()
+                                .forEach(member -> {
+                                    if (HTTP_METHODS.contains(member)) {
+                                        actualOperations.add(Map.entry(pathEntry.getKey(), member));
+                                    }
+                                }));
+        assertThat(actualOperations).containsExactlyInAnyOrderElementsOf(expectedEndpoints.entrySet());
     }
 
     @Test
-    void openApiValidatorRejectsMissingInfo() {
-        ObjectNode invalidSpec = ((ObjectNode) spec).deepCopy();
-        invalidSpec.remove("info");
-        assertThat(validateOpenApiStructure(invalidSpec)).anyMatch(error -> error.contains("info"));
+    void openApiValidatorRejectsInvalidDocuments() {
+        ObjectNode missingInfo = ((ObjectNode) spec).deepCopy();
+        missingInfo.remove("info");
+        assertThat(validateOpenApiStructure(missingInfo)).anyMatch(error -> error.contains("info"));
+
+        ObjectNode numericVersion = ((ObjectNode) spec).deepCopy();
+        ((ObjectNode) numericVersion.path("info")).put("version", 1);
+        assertThat(validateOpenApiStructure(numericVersion)).anyMatch(error -> error.contains("info"));
+
+        ObjectNode disabledSecurity = ((ObjectNode) spec).deepCopy();
+        ((ObjectNode) disabledSecurity.at("/paths/~1start-load/post")).putArray("security");
+        assertThat(validateOpenApiStructure(disabledSecurity))
+                .anyMatch(error -> error.contains("/start-load"));
+
+        ObjectNode nonStringRef = ((ObjectNode) spec).deepCopy();
+        ((ObjectNode) nonStringRef.at("/paths/~1info/get/responses/401")).put("$ref", 42);
+        assertThat(validateOpenApiStructure(nonStringRef))
+                .anyMatch(error -> error.contains("non-string $ref"));
     }
 
     @ParameterizedTest
     @CsvSource({
-        "driver-info-pre-init.json, DriverInfo",
-        "driver-info-post-init.json, DriverInfo",
-        "error-response.json, ErrorResponse",
-        "topics-info.json, TopicsInfo",
-        "topics-response.json, TopicList",
-        "create-producers.json, TopicList",
-        "consumer-assignment.json, ConsumerAssignment",
-        "producer-work-assignment.json, ProducerWorkAssignment",
-        "producer-work-assignment-uniform.json, ProducerWorkAssignment",
-        "producer-work-assignment-zero-weight.json, ProducerWorkAssignment",
-        "adjust-publish-rate.json, PublishRate",
-        "run-phase.json, RunPhase",
-        "counters-stats.json, CountersStats",
-        "histogram-v2.json, HdrHistogramBase64",
-        "period-stats.json, PeriodStats",
-        "period-stats-minimal.json, PeriodStats",
-        "period-stats-no-gc.json, PeriodStats",
-        "cumulative-latencies.json, CumulativeLatencies"
+        "driver-info-pre-init.json, /info, get, 200",
+        "driver-info-post-init.json, /info, get, 200",
+        "error-response.json, /start-load, post, 400",
+        "topics-info.json, /create-topics, post, request",
+        "topics-response.json, /create-topics, post, 200",
+        "create-producers.json, /create-producers, post, request",
+        "consumer-assignment.json, /create-consumers, post, request",
+        "producer-work-assignment.json, /start-load, post, request",
+        "producer-work-assignment-uniform.json, /start-load, post, request",
+        "producer-work-assignment-zero-weight.json, /start-load, post, request",
+        "adjust-publish-rate.json, /adjust-publish-rate, post, request",
+        "run-phase.json, /set-phase, post, request",
+        "counters-stats.json, /counters-stats, get, 200",
+        "period-stats.json, /period-stats, get, 200",
+        "period-stats-minimal.json, /period-stats, get, 200",
+        "period-stats-no-gc.json, /period-stats, get, 200",
+        "cumulative-latencies.json, /cumulative-latencies, get, 200"
     })
-    void goldenFixtureMatchesOpenApiSchema(String fixture, String schemaName) throws IOException {
+    void goldenFixtureMatchesOperationSchema(
+            String fixture, String path, String method, String target) throws IOException {
+        String schemaName = resolveOperationSchemaName(path, method, target);
         JsonNode document = loadFixture(fixture);
         List<String> violations = validate(schemaName, document);
         assertThat(violations).as("schema %s violations for %s", schemaName, fixture).isEmpty();
+    }
+
+    @Test
+    void histogramFixtureMatchesSchema() throws IOException {
+        JsonNode document = loadFixture("histogram-v2.json");
+        assertThat(validate("HdrHistogramBase64", document)).isEmpty();
     }
 
     @Test
@@ -191,58 +222,101 @@ class DriverProtocolSpecTest {
         neg.add(-1);
         neg.add(2);
         assertThat(validate("ProducerWorkAssignment", negativeWeight)).isNotEmpty();
+
+        // Cross-property array length equality is a post-schema semantic check enforced by drivers
+        ObjectNode lengthMismatch = (ObjectNode) loadFixture("producer-work-assignment.json");
+        lengthMismatch.putArray("payloadWeights").add(1);
+        assertThatThrownBy(
+                        () -> JSON.readValue(lengthMismatch.toString(), ProducerWorkAssignment.class))
+                .isInstanceOf(Exception.class);
+    }
+
+    private static String resolveOperationSchemaName(String path, String method, String target) {
+        JsonNode operation = spec.path("paths").path(path).path(method);
+        JsonNode container =
+                "request".equals(target)
+                        ? operation.path("requestBody")
+                        : resolveResponse(operation.path("responses").path(target));
+        String ref =
+                container.path("content").path("application/json").path("schema").path("$ref").asString();
+        String prefix = "#/components/schemas/";
+        assertThat(ref).as("schema $ref for %s %s (%s)", method, path, target).startsWith(prefix);
+        return ref.substring(prefix.length());
+    }
+
+    private static JsonNode resolveResponse(JsonNode response) {
+        JsonNode ref = response.get("$ref");
+        if (ref != null && ref.isString() && ref.asString().startsWith("#/")) {
+            return spec.at(ref.asString().substring(1));
+        }
+        return response;
     }
 
     private static List<String> validateOpenApiStructure(JsonNode document) {
         List<String> errors = new ArrayList<>();
-        if (!"3.1.0".equals(document.path("openapi").asString())) {
+        if (!document.path("openapi").isString()
+                || !"3.1.0".equals(document.path("openapi").asString())) {
             errors.add("openapi must be 3.1.0");
         }
-        if (!DRAFT_2020_12.equals(document.path("jsonSchemaDialect").asString())) {
+        if (!document.path("jsonSchemaDialect").isString()
+                || !DRAFT_2020_12.equals(document.path("jsonSchemaDialect").asString())) {
             errors.add("jsonSchemaDialect must be " + DRAFT_2020_12);
         }
         JsonNode info = document.path("info");
         if (!info.isObject()
-                || info.path("title").asString().isBlank()
-                || info.path("version").asString().isBlank()) {
-            errors.add("info.title and info.version are required");
+                || !isNonBlankString(info.path("title"))
+                || !isNonBlankString(info.path("version"))) {
+            errors.add("info.title and info.version must be non-blank strings");
         }
-        validateServersAndSecurity(document, errors);
-        validatePaths(document.path("paths"), errors);
+        JsonNode schemes = document.path("components").path("securitySchemes");
+        validateServersAndSecurity(document, schemes, errors);
+        validatePaths(document.path("paths"), schemes, errors);
         validateRefs(document, document, "", errors);
         validateComponentSchemas(document.path("components").path("schemas"), errors);
         return errors;
     }
 
-    private static void validateServersAndSecurity(JsonNode document, List<String> errors) {
+    private static boolean isNonBlankString(JsonNode node) {
+        return node.isString() && !node.asString().isBlank();
+    }
+
+    private static void validateServersAndSecurity(
+            JsonNode document, JsonNode schemes, List<String> errors) {
         JsonNode servers = document.path("servers");
         if (!servers.isArray() || servers.isEmpty()) {
             errors.add("servers must be a non-empty array");
         } else {
             for (JsonNode server : servers) {
-                if (server.path("url").asString().isBlank()) {
-                    errors.add("every server entry requires url");
+                if (!isNonBlankString(server.path("url"))) {
+                    errors.add("every server entry requires a non-blank string url");
                 }
             }
         }
-        JsonNode schemes = document.path("components").path("securitySchemes");
-        JsonNode security = document.path("security");
+        validateSecurityRequirements(document.path("security"), schemes, "top-level", errors);
+    }
+
+    private static void validateSecurityRequirements(
+            JsonNode security, JsonNode schemes, String context, List<String> errors) {
         if (!security.isArray() || security.isEmpty()) {
-            errors.add("security must be a non-empty array");
-        } else {
-            for (JsonNode requirement : security) {
-                requirement
-                        .propertyNames()
-                        .forEach(name -> {
-                            if (!schemes.has(name)) {
-                                errors.add("security references undefined scheme " + name);
-                            }
-                        });
+            errors.add(context + " security must be a non-empty array");
+            return;
+        }
+        for (JsonNode requirement : security) {
+            if (!requirement.isObject() || requirement.isEmpty()) {
+                errors.add(context + " security entry must require at least one scheme");
+                continue;
             }
+            requirement
+                    .propertyNames()
+                    .forEach(name -> {
+                        if (!schemes.has(name)) {
+                            errors.add(context + " security references undefined scheme " + name);
+                        }
+                    });
         }
     }
 
-    private static void validatePaths(JsonNode paths, List<String> errors) {
+    private static void validatePaths(JsonNode paths, JsonNode schemes, List<String> errors) {
         if (!paths.isObject() || paths.isEmpty()) {
             errors.add("paths must be a non-empty object");
             return;
@@ -256,7 +330,12 @@ class DriverProtocolSpecTest {
                     for (Map.Entry<String, JsonNode> member : pathItem.properties()) {
                         if (HTTP_METHODS.contains(member.getKey())) {
                             operations++;
-                            JsonNode responses = member.getValue().path("responses");
+                            JsonNode operation = member.getValue();
+                            if (operation.has("security")) {
+                                validateSecurityRequirements(
+                                        operation.get("security"), schemes, member.getKey() + " " + path, errors);
+                            }
+                            JsonNode responses = operation.path("responses");
                             if (!responses.isObject() || responses.isEmpty()) {
                                 errors.add(member.getKey() + " " + path + " must define responses");
                             }
@@ -272,12 +351,16 @@ class DriverProtocolSpecTest {
             JsonNode root, JsonNode node, String location, List<String> errors) {
         if (node.isObject()) {
             JsonNode ref = node.get("$ref");
-            if (ref != null && ref.isString()) {
-                String pointer = ref.asString();
-                if (!pointer.startsWith("#/")) {
-                    errors.add("non-local $ref at " + location + ": " + pointer);
-                } else if (root.at(pointer.substring(1)).isMissingNode()) {
-                    errors.add("unresolved $ref at " + location + ": " + pointer);
+            if (ref != null) {
+                if (!ref.isString()) {
+                    errors.add("non-string $ref at " + location + ": " + ref);
+                } else {
+                    String pointer = ref.asString();
+                    if (!pointer.startsWith("#/")) {
+                        errors.add("non-local $ref at " + location + ": " + pointer);
+                    } else if (root.at(pointer.substring(1)).isMissingNode()) {
+                        errors.add("unresolved $ref at " + location + ": " + pointer);
+                    }
                 }
             }
             node.properties()

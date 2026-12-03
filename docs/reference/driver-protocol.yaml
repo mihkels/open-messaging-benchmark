@@ -1,0 +1,840 @@
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: OpenMessaging Benchmark Driver Process Protocol
+  version: "1"
+  description: >
+    HTTP/1.1 loopback protocol between the Java worker supervisor and a language-neutral driver
+    process. The supervisor owns public worker API authentication, TLS, browser/Host guards, bundle
+    discovery, the watchdog, and minting the per-process loopback bearer token; the driver process
+    enforces that bearer token on every loopback request and owns client initialization, the
+    benchmark hot loop, rate control, histograms, and delivery verification.
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: http://127.0.0.1:{port}
+    description: Loopback endpoint bound by the driver process on an ephemeral port
+    variables:
+      port:
+        default: "8080"
+
+security:
+  - bearerAuth: []
+
+paths:
+  /info:
+    get:
+      summary: Describe driver protocol version, stack metadata, and capabilities
+      description: >
+        Queried by the supervisor after startup to verify protocolVersion compatibility, and queried
+        again after POST /initialize-driver so driver-specific client and capabilities reflect the
+        initialized driver and configuration. Values remain available after POST /stop-all until
+        the process exits.
+      responses:
+        "200":
+          description: Driver stack and capability metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DriverInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /initialize-driver:
+    post:
+      summary: Initialize the driver from its YAML configuration
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              type: string
+              description: Raw driver configuration YAML
+      responses:
+        "200":
+          description: Driver initialized
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /set-phase:
+    post:
+      summary: Set the current workload execution phase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunPhase"
+      responses:
+        "200":
+          description: Phase updated
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /create-topics:
+    post:
+      summary: Create topics and partitions for the run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TopicsInfo"
+      responses:
+        "200":
+          description: Created topic names
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopicList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /create-producers:
+    post:
+      summary: Create one producer per entry in the topic list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TopicList"
+      responses:
+        "200":
+          description: Producers created
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /probe-producers:
+    post:
+      summary: Send one readiness probe message per producer before starting load
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+      responses:
+        "200":
+          description: Readiness probes acknowledged
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /create-consumers:
+    post:
+      summary: Create consumers for the assigned topic subscriptions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsumerAssignment"
+      responses:
+        "200":
+          description: Consumers created and subscribed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /pause-consumers:
+    post:
+      summary: Pause message consumption across all consumers on this driver
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+      responses:
+        "200":
+          description: Consumers paused
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /resume-consumers:
+    post:
+      summary: Resume message consumption across all consumers on this driver
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+      responses:
+        "200":
+          description: Consumers resumed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /start-load:
+    post:
+      summary: Start publishing at the assigned rate with payload templates and distribution rules
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProducerWorkAssignment"
+      responses:
+        "200":
+          description: Load started
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /adjust-publish-rate:
+    post:
+      summary: Adjust the aggregate publish rate across this driver's producers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishRate"
+      responses:
+        "200":
+          description: Publish rate updated
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /stop-all:
+    post:
+      summary: Stop load generation and close producers, consumers, and the driver
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+      responses:
+        "200":
+          description: Driver stopped
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /period-stats:
+    get:
+      summary: Read and reset the current reporting interval statistics
+      responses:
+        "200":
+          description: Interval statistics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodStats"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /cumulative-latencies:
+    get:
+      summary: Read and reset cumulative latency histograms since the previous call or reset
+      responses:
+        "200":
+          description: Cumulative latency histograms
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CumulativeLatencies"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /counters-stats:
+    get:
+      summary: Read cumulative message and delivery verification counters
+      responses:
+        "200":
+          description: Run counters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountersStats"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /reset-stats:
+    post:
+      summary: Reset interval and cumulative latency statistics after warmup
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+      responses:
+        "200":
+          description: Statistics reset
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /metrics:
+    get:
+      summary: Optional Prometheus metrics scrape endpoint in protocol v1
+      description: >
+        Optional in protocol v1. When implemented, returns metrics in Prometheus text exposition
+        format for the supervisor to merge into its /metrics output. Drivers that omit it return
+        404, which the supervisor tolerates.
+      responses:
+        "200":
+          description: Prometheus text exposition metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Metrics endpoint not implemented by this driver in protocol v1
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Per-process random 32-byte base64url token read from the --token-file path
+
+  responses:
+    BadRequest:
+      description: Invalid request, configuration, or unsupported workload capability
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        text/plain:
+          schema:
+            type: string
+    UnsupportedMediaType:
+      description: POST request did not specify application/json or application/yaml
+      content:
+        text/plain:
+          schema:
+            type: string
+    InternalError:
+      description: Internal or broker operational failure
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    DriverInfo:
+      type: object
+      additionalProperties: false
+      required:
+        - protocolVersion
+        - sdk
+        - runtime
+      properties:
+        protocolVersion:
+          type: integer
+          minimum: 1
+          description: Driver process protocol version implemented by the executable
+        sdk:
+          $ref: "#/components/schemas/SdkInfo"
+        runtime:
+          type: string
+          minLength: 1
+          description: Runtime family name, such as java, rust, or go
+        client:
+          type:
+            - string
+            - "null"
+          minLength: 1
+          description: >
+            Client library name and version (for example "kafka-clients 4.0.0" or
+            "librdkafka 2.16.0"), or null/omitted before initialization or when none applies
+        capabilities:
+          anyOf:
+            - $ref: "#/components/schemas/DriverCapabilities"
+            - type: "null"
+          description: Driver capabilities once initialized, or null/omitted before initialization
+
+    SdkInfo:
+      type: object
+      additionalProperties: false
+      required:
+        - language
+        - version
+      properties:
+        language:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+
+    DriverCapabilities:
+      type: object
+      additionalProperties: false
+      required:
+        - headers
+        - partitionTelemetry
+        - sharedSubscriptions
+      properties:
+        headers:
+          type: boolean
+        partitionTelemetry:
+          type: boolean
+        sharedSubscriptions:
+          type: boolean
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - message
+      properties:
+        kind:
+          type: string
+          enum:
+            - invalid_request
+            - unsupported
+            - internal
+        message:
+          type: string
+          minLength: 1
+
+    RunPhase:
+      type: string
+      enum:
+        - WARMUP
+        - BACKLOG_BUILD
+        - BACKLOG_DRAIN
+        - MEASURE
+        - DELIVERY_DRAIN
+
+    TopicsInfo:
+      type: object
+      additionalProperties: false
+      required:
+        - numberOfTopics
+        - numberOfPartitionsPerTopic
+      properties:
+        numberOfTopics:
+          type: integer
+          minimum: 0
+        numberOfPartitionsPerTopic:
+          type: integer
+          minimum: 1
+
+    TopicList:
+      type: array
+      items:
+        type: string
+        minLength: 1
+
+    TopicSubscription:
+      type: object
+      additionalProperties: false
+      required:
+        - topic
+        - subscription
+      properties:
+        topic:
+          type: string
+          minLength: 1
+        subscription:
+          type: string
+          minLength: 1
+
+    ConsumerAssignment:
+      type: object
+      additionalProperties: false
+      required:
+        - topicsSubscriptions
+      properties:
+        topicsSubscriptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopicSubscription"
+        verifyDelivery:
+          type: boolean
+        partitionTelemetry:
+          type: boolean
+        sharedSubscriptions:
+          type: boolean
+
+    KeyDistributorType:
+      type: string
+      enum:
+        - NO_KEY
+        - KEY_ROUND_ROBIN
+        - RANDOM_NANO
+        - ZIPFIAN
+
+    KeyDistribution:
+      type: object
+      additionalProperties: false
+      required:
+        - keys
+        - exponent
+      properties:
+        keys:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        exponent:
+          type: number
+          minimum: 0
+
+    MessageHeaders:
+      type: object
+      additionalProperties: false
+      required:
+        - count
+        - valueSize
+      properties:
+        count:
+          type: integer
+          minimum: 1
+        valueSize:
+          type: integer
+          minimum: 0
+
+    ProducerWorkAssignment:
+      type: object
+      additionalProperties: false
+      required:
+        - payloadData
+        - publishRate
+        - keyDistributorType
+      properties:
+        payloadData:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            pattern: "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"
+            description: Base64-encoded message payload template bytes
+        publishRate:
+          $ref: "#/components/schemas/PublishRate"
+        keyDistributorType:
+          $ref: "#/components/schemas/KeyDistributorType"
+        payloadWeights:
+          type:
+            - array
+            - "null"
+          minItems: 1
+          items:
+            type: integer
+            minimum: 0
+          contains:
+            type: integer
+            minimum: 1
+          description: >
+            Optional non-negative payload selection weights whose sum must be positive. Because JSON
+            Schema Draft 2020-12 cannot enforce equal length across sibling arrays, drivers must
+            validate after schema validation that payloadWeights has the same length as payloadData
+            and reject mismatches with HTTP 400 (`invalid_request`).
+        keyDistribution:
+          anyOf:
+            - $ref: "#/components/schemas/KeyDistribution"
+            - type: "null"
+        verifyDelivery:
+          type: boolean
+        headers:
+          anyOf:
+            - $ref: "#/components/schemas/MessageHeaders"
+            - type: "null"
+        partitionTelemetry:
+          type: boolean
+
+    PublishRate:
+      type: number
+      exclusiveMinimum: 0
+
+    HdrHistogramBase64:
+      type: string
+      minLength: 1
+      pattern: "^[A-Za-z0-9+/]+={0,2}$"
+      description: Base64-encoded HdrHistogram V2 compressed byte buffer
+
+    CountersStats:
+      type: object
+      additionalProperties: false
+      required:
+        - messagesSent
+        - messageSendErrors
+        - messagesReceived
+        - verifiedSent
+        - delivered
+        - duplicated
+        - outOfOrder
+      properties:
+        messagesSent:
+          type: integer
+          minimum: 0
+        messageSendErrors:
+          type: integer
+          minimum: 0
+        messagesReceived:
+          type: integer
+          minimum: 0
+        verifiedSent:
+          type: integer
+          minimum: 0
+        delivered:
+          type: integer
+          minimum: 0
+        duplicated:
+          type: integer
+          minimum: 0
+        outOfOrder:
+          type: integer
+          minimum: 0
+
+    WorkerLoad:
+      type: object
+      additionalProperties: false
+      required:
+        - cpu
+      properties:
+        cpu:
+          type: number
+          minimum: 0
+          maximum: 1
+        gc:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          maximum: 1
+          description: >
+            GC pause time as a fraction of the reporting interval; optional/nullable for runtimes
+            without stop-the-world garbage collection.
+
+    PartitionPeriod:
+      type: object
+      additionalProperties: false
+      required:
+        - topic
+        - partition
+        - messagesSent
+        - messagesReceived
+        - publishLatency
+        - endToEndLatency
+      properties:
+        topic:
+          type: string
+          minLength: 1
+        partition:
+          type: integer
+          minimum: 0
+        messagesSent:
+          type: integer
+          minimum: 0
+        messagesReceived:
+          type: integer
+          minimum: 0
+        publishLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+        endToEndLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+
+    RebalanceKind:
+      type: string
+      enum:
+        - ASSIGNED
+        - REVOKED
+        - LOST
+
+    RebalanceRecord:
+      type: object
+      additionalProperties: false
+      required:
+        - timestampMillis
+        - topic
+        - kind
+        - partitions
+      properties:
+        period:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+        timestampMillis:
+          type: integer
+          minimum: 0
+        worker:
+          type:
+            - string
+            - "null"
+        topic:
+          type: string
+          minLength: 1
+        kind:
+          $ref: "#/components/schemas/RebalanceKind"
+        partitions:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+
+    PeriodStats:
+      type: object
+      additionalProperties: false
+      required:
+        - messagesSent
+        - messageSendErrors
+        - bytesSent
+        - messagesReceived
+        - bytesReceived
+        - totalMessagesSent
+        - totalMessageSendErrors
+        - totalMessagesReceived
+        - publishLatency
+        - publishDelayLatency
+        - endToEndLatency
+        - publishScheduleLatency
+      properties:
+        messagesSent:
+          type: integer
+          minimum: 0
+        messageSendErrors:
+          type: integer
+          minimum: 0
+        bytesSent:
+          type: integer
+          minimum: 0
+        messagesReceived:
+          type: integer
+          minimum: 0
+        bytesReceived:
+          type: integer
+          minimum: 0
+        totalMessagesSent:
+          type: integer
+          minimum: 0
+        totalMessageSendErrors:
+          type: integer
+          minimum: 0
+        totalMessagesReceived:
+          type: integer
+          minimum: 0
+        publishLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+        publishDelayLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+        endToEndLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+        publishScheduleLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+        sendErrorReasons:
+          type: object
+          additionalProperties:
+            type: string
+        load:
+          anyOf:
+            - $ref: "#/components/schemas/WorkerLoad"
+            - type: "null"
+        partitions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PartitionPeriod"
+        rebalances:
+          type: array
+          items:
+            $ref: "#/components/schemas/RebalanceRecord"
+        droppedRebalances:
+          type: integer
+          minimum: 0
+
+    CumulativeLatencies:
+      type: object
+      additionalProperties: false
+      required:
+        - publishLatency
+        - publishDelayLatency
+        - publishScheduleLatency
+        - endToEndLatency
+      properties:
+        publishLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+        publishDelayLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+        publishScheduleLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"
+        endToEndLatency:
+          $ref: "#/components/schemas/HdrHistogramBase64"

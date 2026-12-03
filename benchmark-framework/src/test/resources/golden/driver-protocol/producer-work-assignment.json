@@ -1,0 +1,16 @@
+{
+  "payloadData" : [ "aGVsbG8=", "YmVuY2htYXJrIQ==" ],
+  "publishRate" : 25000.5,
+  "keyDistributorType" : "ZIPFIAN",
+  "payloadWeights" : [ 3, 1 ],
+  "keyDistribution" : {
+    "keys" : 10000,
+    "exponent" : 0.99
+  },
+  "verifyDelivery" : true,
+  "headers" : {
+    "count" : 2,
+    "valueSize" : 16
+  },
+  "partitionTelemetry" : true
+}

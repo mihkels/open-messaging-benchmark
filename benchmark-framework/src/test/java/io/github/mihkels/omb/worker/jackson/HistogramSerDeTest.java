@@ -16,7 +16,9 @@ package io.github.mihkels.omb.worker.jackson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Random;
@@ -27,6 +29,24 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 
 class HistogramSerDeTest {
+
+    @Test
+    void decodesAndReencodesGoldenCompressedV2Sample() throws Exception {
+        ObjectMapper mapper = mapper();
+        try (InputStream input =
+                HistogramSerDeTest.class.getResourceAsStream("/golden/driver-protocol/histogram-v2.json")) {
+            String expected = new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
+            Histogram decoded = mapper.readValue(expected, Histogram.class);
+            Histogram reference = new Histogram(100_000, 3);
+            reference.recordValue(1);
+            reference.recordValue(100);
+            reference.recordValue(10_000);
+
+            assertThat(decoded).isEqualTo(reference);
+            assertThat(decoded.getTotalCount()).isEqualTo(3);
+            assertThat(mapper.writeValueAsString(decoded)).isEqualTo(expected);
+        }
+    }
 
     @Test
     void deserialize() {

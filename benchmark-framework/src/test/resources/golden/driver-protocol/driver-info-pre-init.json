@@ -1,0 +1,8 @@
+{
+  "protocolVersion" : 1,
+  "sdk" : {
+    "language" : "java",
+    "version" : "0.7.0"
+  },
+  "runtime" : "java"
+}

@@ -1,0 +1,9 @@
+{
+  "partitionTelemetry" : true,
+  "sharedSubscriptions" : true,
+  "topicsSubscriptions" : [ {
+    "subscription" : "sub-0000001",
+    "topic" : "topic-0000001"
+  } ],
+  "verifyDelivery" : true
+}

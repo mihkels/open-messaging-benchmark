@@ -16,12 +16,28 @@ package io.github.mihkels.omb.worker.commands;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.HdrHistogram.Histogram;
 import org.junit.jupiter.api.Test;
 
 class PeriodStatsTest {
+
+    @Test
+    void roundTripsGoldenFixtures() throws Exception {
+        var mapper = ObjectMappers.DEFAULT.mapper();
+        for (String name : List.of("period-stats.json", "period-stats-minimal.json")) {
+            try (InputStream input =
+                    PeriodStatsTest.class.getResourceAsStream("/golden/driver-protocol/" + name)) {
+                String expected = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                PeriodStats stats = mapper.readValue(expected, PeriodStats.class);
+                assertThat(mapper.readTree(mapper.writeValueAsString(stats)))
+                        .isEqualTo(mapper.readTree(expected));
+            }
+        }
+    }
 
     @Test
     void plus() {

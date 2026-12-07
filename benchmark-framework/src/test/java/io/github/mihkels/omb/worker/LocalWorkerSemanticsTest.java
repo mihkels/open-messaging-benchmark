@@ -17,10 +17,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -74,7 +74,7 @@ class LocalWorkerSemanticsTest {
 
     // SEM-RATE-06: adjustPublishRate clamps rates < 1.0 to 1.0; startLoad allows < 1.0
     @Test
-    @Timeout(10)
+    @Timeout(20)
     void semRate06AdjustPublishRateClampsBelowOneWhileStartLoadRejectsNonPositive() throws Exception {
         BenchmarkProducer producer = mock(BenchmarkProducer.class);
         List<Long> sendTimesNs = new CopyOnWriteArrayList<>();
@@ -97,20 +97,25 @@ class LocalWorkerSemanticsTest {
             waitUntil(() -> !sendTimesNs.isEmpty());
 
             // adjustPublishRate clamps rates < 1.0 (even <= 0) to 1.0 instead of rejecting or spacing >
-            // 1s
-            worker.adjustPublishRate(-5.0);
-            worker.adjustPublishRate(0.0);
-            worker.adjustPublishRate(0.2);
-            long afterAdjustNs = System.nanoTime();
-            // Slot 0 of the adjusted 1.0/s schedule fires immediately; slot 1 fires at ~1s (vs 5s if 0.2)
-            waitUntil(() -> sendTimesNs.stream().anyMatch(t -> t - afterAdjustNs >= 900_000_000L));
-            long secondSlotElapsedNs =
-                    sendTimesNs.stream()
-                                    .filter(t -> t - afterAdjustNs >= 900_000_000L)
-                                    .findFirst()
-                                    .orElseThrow()
-                            - afterAdjustNs;
-            assertThat(secondSlotElapsedNs).isLessThan(TimeUnit.SECONDS.toNanos(3));
+            // 1s; each input is measured from a fast schedule so the 1.0/s spacing is observable
+            for (double rate : new double[] {-5.0, 0.0, 0.2}) {
+                worker.adjustPublishRate(1_000.0);
+                int base = sendTimesNs.size();
+                waitUntil(() -> sendTimesNs.size() >= base + 2);
+
+                long adjustNs = System.nanoTime();
+                worker.adjustPublishRate(rate);
+                // Slot 0 of the 1.0/s schedule fires immediately; slot 1 fires at ~1s (vs 5s if 0.2)
+                waitUntil(() -> sendTimesNs.stream().anyMatch(t -> t - adjustNs >= 900_000_000L));
+                // At most an in-flight fast send, the kept slot and slot 0 precede slot 1
+                assertThat(sendTimesNs.stream().filter(t -> t >= adjustNs && t - adjustNs < 700_000_000L))
+                        .as("sends within 700 ms of adjustPublishRate(%s)", rate)
+                        .hasSizeLessThanOrEqualTo(3);
+                long secondSlotElapsedNs =
+                        sendTimesNs.stream().filter(t -> t - adjustNs >= 900_000_000L).findFirst().orElseThrow()
+                                - adjustNs;
+                assertThat(secondSlotElapsedNs).isLessThan(TimeUnit.SECONDS.toNanos(3));
+            }
         }
     }
 
@@ -234,8 +239,8 @@ class LocalWorkerSemanticsTest {
                     new ProducerWorkAssignment(List.of(new byte[8]), 10_000, KeyDistributorType.NO_KEY);
             worker.startLoad(load);
             waitUntil(() -> worker.getCountersStats().messagesSent() >= 2);
-            verify(first, atLeastOnce()).sendAsync(any(), any());
-            verify(second, atLeastOnce()).sendAsync(any(), any());
+            verify(first, timeout(1_000).atLeastOnce()).sendAsync(any(), any());
+            verify(second, timeout(1_000).atLeastOnce()).sendAsync(any(), any());
 
             assertThatThrownBy(() -> worker.startLoad(load))
                     .isInstanceOf(IllegalStateException.class)

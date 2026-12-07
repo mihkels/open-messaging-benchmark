@@ -119,7 +119,8 @@ class MessageProducerRateLimiterTest {
                             failure -> {
                                 throw new AssertionError(failure);
                             });
-            UniformRateLimiter limiter = new UniformRateLimiter(10.0); // 100 ms interval
+            // 1 s interval leaves the new-schedule send a wide margin ahead of the kept slot
+            UniformRateLimiter limiter = new UniformRateLimiter(1.0);
             MessageProducer messageProducer = new MessageProducer(limiter, callbacks);
 
             CountDownLatch slot0Sent = new CountDownLatch(1);
@@ -151,12 +152,12 @@ class MessageProducerRateLimiterTest {
                         return CompletableFuture.completedFuture(null);
                     });
 
-            // Acquire slot 0 so the initial 10 ops/s schedule is active
+            // Acquire slot 0 so the initial 1 op/s schedule is active
             long beforeSlot0 = System.nanoTime();
             messageProducer.sendMessage(slot0Producer, Optional.empty(), new byte[8]);
             assertThat(slot0Sent.await(1, TimeUnit.SECONDS)).isTrue();
 
-            // Thread 1 acquires slot 1 (~beforeSlot0 + 100ms) and blocks in interruptibleSleepNs
+            // Thread 1 acquires slot 1 (~beforeSlot0 + 1s) and blocks in interruptibleSleepNs
             Thread waiter =
                     Thread.ofVirtual()
                             .start(() -> {
@@ -184,7 +185,7 @@ class MessageProducerRateLimiterTest {
             assertThat(keptSlotSent.await(2, TimeUnit.SECONDS)).isTrue();
             waiter.join(1_000);
             assertThat(keptSlotSendTimeNs.get() - beforeSlot0)
-                    .isGreaterThanOrEqualTo(TimeUnit.MILLISECONDS.toNanos(100));
+                    .isGreaterThanOrEqualTo(TimeUnit.SECONDS.toNanos(1));
             assertThat(secondScheduleSendTimeNs.get()).isLessThan(keptSlotSendTimeNs.get());
         } finally {
             registry.close();

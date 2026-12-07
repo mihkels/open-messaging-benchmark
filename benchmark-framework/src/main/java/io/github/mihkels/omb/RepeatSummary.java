@@ -128,10 +128,10 @@ public record RepeatSummary(
         List<Finding> findings = new ArrayList<>();
         Thresholds.Result evaluated = null;
         if (!successes.isEmpty()) {
-            TRACKED_METRICS.forEach((name, metric) ->
-                    metrics.put(name, stats(successes.stream().mapToDouble(metric).toArray())));
+            metrics = trackedMetrics(successes);
             findings.addAll(
-                    Objects.requireNonNullElseGet(workload.checks, RunChecks::new).runToRunVariance(metrics));
+                    Objects.requireNonNullElseGet(workload.checks, RunChecks::new)
+                            .runToRunVariance(successes));
             Thresholds thresholds = workload.thresholds;
             if (thresholds != null) {
                 evaluated =
@@ -187,6 +187,13 @@ public record RepeatSummary(
                 evaluated,
                 findings,
                 Validity.of(verdictFindings));
+    }
+
+    static Map<String, Stats> trackedMetrics(List<TestResult> successes) {
+        Map<String, Stats> metrics = new LinkedHashMap<>();
+        TRACKED_METRICS.forEach((name, metric) ->
+                metrics.put(name, stats(successes.stream().mapToDouble(metric).toArray())));
+        return metrics;
     }
 
     static Stats stats(double[] values) {

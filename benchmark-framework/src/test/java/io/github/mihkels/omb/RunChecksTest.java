@@ -524,6 +524,60 @@ class RunChecksTest {
         assertThat(disabled.evaluate(workload(), lossy)).isEmpty();
     }
 
+    @Test
+    void runToRunVarianceSeparatesDifferingClientStacksIntoSeparateSeries() {
+        TestResult java1 = resultWithStack(1000, "java", "java 0.6.0", null);
+        TestResult java2 = resultWithStack(1010, "java", "java 0.6.0", null);
+        TestResult rust1 = resultWithStack(5000, "rust", "rust 0.1.0", "librdkafka 2.16.0");
+        TestResult rust2 = resultWithStack(5050, "rust", "rust 0.1.0", "librdkafka 2.16.0");
+        TestResult legacy = resultWithStack(9000, "rust", null, "librdkafka 2.16.0");
+
+        RunChecks checks = new RunChecks();
+        // Cross-stack rate differences (1000 vs 5000 vs 9000) are not variance within any series
+        assertThat(checks.runToRunVariance(List.of(java1, java2, rust1, rust2, legacy))).isEmpty();
+
+        // Variance within one stack series is still flagged and names the stack
+        TestResult noisyRust = resultWithStack(500, "rust", "rust 0.1.0", "librdkafka 2.16.0");
+        List<Finding> findings = checks.runToRunVariance(List.of(java1, java2, rust1, noisyRust));
+        assertThat(findings)
+                .anySatisfy(finding -> {
+                    assertThat(finding.check()).isEqualTo("runToRunVariance");
+                    assertThat(finding.message())
+                            .startsWith("[rust / rust 0.1.0 / librdkafka 2.16.0] publishRateAvg varies");
+                });
+
+        RunChecks disabled = new RunChecks();
+        disabled.disabled = List.of("runToRunVariance");
+        assertThat(disabled.runToRunVariance(List.of(rust1, noisyRust))).isEmpty();
+        assertThat(checks.runToRunVariance(List.of(rust1))).isEmpty();
+    }
+
+    private static TestResult resultWithStack(
+            double publishRate,
+            @org.jspecify.annotations.Nullable String runtime,
+            @org.jspecify.annotations.Nullable String sdk,
+            @org.jspecify.annotations.Nullable String client) {
+        TestResult result = healthy();
+        result.summary = summary(publishRate, 1_000_000, 0);
+        result.metadata =
+                new ResultMetadata(
+                        "run",
+                        "start",
+                        "end",
+                        "1.2.3",
+                        "abc",
+                        "25",
+                        "",
+                        1,
+                        new Workload(),
+                        Map.of(),
+                        List.of(),
+                        runtime,
+                        client,
+                        sdk);
+        return result;
+    }
+
     private static Finding only(List<Finding> findings) {
         assertThat(findings).hasSize(1);
         return findings.get(0);

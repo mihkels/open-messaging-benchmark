@@ -24,22 +24,23 @@ and version 1 files, which also have no `schemaVersion`, `metadata`, or `summary
 
 ## Version and run metadata
 
-|          Field           |  Type   |                                                                     Description                                                                      |
-|--------------------------|---------|------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `schemaVersion`          | integer | Result schema version; currently `3`                                                                                                                 |
-| `metadata.runId`         | string  | UUID version 7 created by the coordinator and propagated to workers                                                                                  |
-| `metadata.startedAtUtc`  | string  | Run start time in UTC, ISO 8601 format                                                                                                               |
-| `metadata.finishedAtUtc` | string  | Run finish time in UTC, ISO 8601 format                                                                                                              |
-| `metadata.ombVersion`    | string  | OMB version, or `unknown` when unavailable                                                                                                           |
-| `metadata.gitCommit`     | string  | Commit from `omb.gitCommit`, `GIT_COMMIT`, `GITHUB_SHA`, or the current Git checkout; `unknown` when unavailable                                     |
-| `metadata.jdk`           | string  | Java version                                                                                                                                         |
-| `metadata.jvmOptions`    | string  | JVM input options; credential-like `-D` properties are redacted                                                                                      |
-| `metadata.workerCount`   | integer | Number of workers used                                                                                                                               |
-| `metadata.workload`      | object  | Resolved workload configuration                                                                                                                      |
-| `metadata.driverConfig`  | object  | Driver YAML parsed as JSON; password-, token- and secret-like keys are replaced with `[REDACTED]`                                                    |
-| `metadata.clockOffsets`  | array   | Optional. Per-worker `worker`, `role`, `offsetMs`, `rttMs` and `driftMs`; see [Clock offset](../methodology/latency-and-backlog.md#clock-offset)     |
-| `metadata.workerRuntime` | string  | Optional. Worker implementations, sorted and comma-separated: `java`, `rust` or `java,rust`; see [Rust worker](../guides/rust-worker.md)             |
-| `metadata.workerClient`  | string  | Optional. Client libraries that the workers report, with versions, sorted and comma-separated, such as `librdkafka 2.16.0`; Java workers report none |
+|          Field           |  Type   |                                                                      Description                                                                      |
+|--------------------------|---------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `schemaVersion`          | integer | Result schema version; currently `3`                                                                                                                  |
+| `metadata.runId`         | string  | UUID version 7 created by the coordinator and propagated to workers                                                                                   |
+| `metadata.startedAtUtc`  | string  | Run start time in UTC, ISO 8601 format                                                                                                                |
+| `metadata.finishedAtUtc` | string  | Run finish time in UTC, ISO 8601 format                                                                                                               |
+| `metadata.ombVersion`    | string  | OMB version, or `unknown` when unavailable                                                                                                            |
+| `metadata.gitCommit`     | string  | Commit from `omb.gitCommit`, `GIT_COMMIT`, `GITHUB_SHA`, or the current Git checkout; `unknown` when unavailable                                      |
+| `metadata.jdk`           | string  | Java version                                                                                                                                          |
+| `metadata.jvmOptions`    | string  | JVM input options; credential-like `-D` properties are redacted                                                                                       |
+| `metadata.workerCount`   | integer | Number of workers used                                                                                                                                |
+| `metadata.workload`      | object  | Resolved workload configuration                                                                                                                       |
+| `metadata.driverConfig`  | object  | Driver YAML parsed as JSON; password-, token- and secret-like keys are replaced with `[REDACTED]`                                                     |
+| `metadata.clockOffsets`  | array   | Optional. Per-worker `worker`, `role`, `offsetMs`, `rttMs` and `driftMs`; see [Clock offset](../methodology/latency-and-backlog.md#clock-offset)      |
+| `metadata.workerRuntime` | string  | Optional. Worker implementations, sorted and comma-separated: `java`, `rust` or `java,rust`; see [Rust worker](../guides/rust-worker.md)              |
+| `metadata.workerSdk`     | string  | Optional. Language SDKs that the workers report, with versions, sorted and comma-separated, such as `java 0.6.0`; absent before `/info`               |
+| `metadata.workerClient`  | string  | Optional. Client libraries that the workers report, with versions, sorted and comma-separated, such as `librdkafka 2.16.0`; absent when none reported |
 
 Set the `omb.gitCommit` system property, `GIT_COMMIT` environment variable or `GITHUB_SHA`
 environment variable to preserve the source commit in result files.

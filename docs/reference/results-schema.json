@@ -90,8 +90,12 @@
           "description": "Worker implementations of the run, sorted and comma-separated, such as java or java,rust. Absent in older results.",
           "type": "string"
         },
+        "workerSdk": {
+          "description": "Language SDKs with their versions that the run's workers report, sorted and comma-separated, such as java 0.6.0 or java 0.6.0,rust 0.1.0. Absent in older results and when workers do not serve /info.",
+          "type": "string"
+        },
         "workerClient": {
-          "description": "Client libraries with their versions that the run's workers report, sorted and comma-separated, such as librdkafka 2.16.0. Absent when no worker reports one, which includes Java workers and older results.",
+          "description": "Client libraries with their versions that the run's workers report, sorted and comma-separated, such as librdkafka 2.16.0. Absent when no worker reports one or in older results.",
           "type": "string"
         }
       },

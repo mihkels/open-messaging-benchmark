@@ -36,8 +36,8 @@ The report starts with a header:
 - whether latencies come from raw histograms or the aggregated quantiles (see below);
 - a count of rows per status;
 - a table of the settings that differ between the sides. These are the driver, the worker count,
-  the JDK, the OMB version, the git commit and each key of the driver configuration, from the run
-  metadata.
+  the JDK, the OMB version, the git commit, the client stack (`workerRuntime`, `workerSdk` and
+  `workerClient`) and each key of the driver configuration, from the run metadata.
 
 Each table row compares one metric:
 
@@ -56,6 +56,8 @@ The status of a row is one of:
   better or worse direction.
 - `unchanged`: the change is smaller than `--min-change`.
 - `within noise`: both sides have repeated runs and their ranges overlap; see below.
+- `separate stack`: baseline and candidate used different client stacks (`workerRuntime`,
+  `workerSdk`, `workerClient`), so they are not judged as regressions or improvements.
 - `n/a`: a side does not have the metric. For example, version 1 result files have no error count.
 
 A change from a zero baseline, such as new publish errors, has no relative delta. It is reported as
@@ -101,6 +103,14 @@ the files with each value: `name`, `producerRate`, `stages`, `consumerBacklogSiz
 `verifyDelivery` or `partitionTelemetry`. Pass `--allow-workload-mismatch` to compare anyway; the
 differences are then printed as warnings in the report. Version 1 result files carry no workload
 definition, so only their name, message size and partition count are checked.
+
+## Client stacks as separate series
+
+Results record their client stack in `metadata.workerRuntime`, `metadata.workerSdk` and
+`metadata.workerClient`. Runs with differing client stacks are treated as separate series and never
+compared as regressions or improvements (`--fail-on-regression` ignores cross-stack differences).
+When one side or both sides mix multiple client stacks, `diff` reports each stack as its own
+series instead of pooling numbers across stacks.
 
 ## Output formats
 

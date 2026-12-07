@@ -134,4 +134,20 @@ class ComparisonTest {
         assertThat(Comparison.regressions(List.of(small, large, fromZero, improved), 10))
                 .containsExactly(large, fromZero);
     }
+
+    @Test
+    void separateStacksReportValuesWithoutRegressionsOrImprovements() {
+        List<Row> rows =
+                Comparison.compareSeparateStacks(
+                        List.of(Map.of(LATENCY, 5.0, RATE, 1000.0)), List.of(Map.of(LATENCY, 25.0)));
+
+        Row latency = row(rows, LATENCY);
+        assertThat(latency.status()).isEqualTo(Status.SEPARATE_STACK);
+        assertThat(latency.baseline()).isEqualTo(single(5.0));
+        assertThat(latency.candidate()).isEqualTo(single(25.0));
+        assertThat(latency.delta()).isNaN();
+        assertThat(latency.deltaPercent()).isNaN();
+        assertThat(row(rows, RATE).status()).isEqualTo(Status.NOT_AVAILABLE);
+        assertThat(Comparison.regressions(rows, 0)).isEmpty();
+    }
 }

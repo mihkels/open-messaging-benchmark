@@ -41,11 +41,12 @@ The page embeds the results as JSON and loads [Apache ECharts](https://echarts.a
 | Throughput and backlog over time | Publish and consume rate per 10-second period, with the target rate as a dashed line; MB/s lines are in the legend, off by default. Below: backlog and publish errors per second.            |
 | Latency over time                | Publish p50, p99, p99.9 and max per period, schedule-corrected publish latency, and publish delay on a second axis. More series are in the legend.                                           |
 | Load generator                   | Shown when a result has `workerHealth` or `rateProbe`: worker CPU and GC per period, and the rate each max-rate probe step chose, to spot a saturated load generator.                        |
-| Throughput vs p99 latency        | Shown with two or more runs: one point per run, ordered by publish rate, to show where latency bends upward.                                                                                 |
+| Throughput vs p99 latency        | Shown with two or more runs: one point per run, ordered by publish rate, to show where latency bends upward; grouped into separate curves when runs use differing client stacks.             |
 
 Click legend entries to hide or show series, drag on a chart or use the slider to zoom, and use the
 toolbox to reset or save a chart as an image. The page follows the system light or dark theme.
 
 The header lists each run's workload, driver and, for results written by this version, the run
-metadata: version, Git commit, JDK, JVM options, worker count and the driver configuration with
-secrets masked. Older result files without metadata still render.
+metadata: version, Git commit, JDK, JVM options, worker count, client stack (`workerRuntime`,
+`workerSdk`, `workerClient`) and the driver configuration with secrets masked. Older result files
+without metadata still render.

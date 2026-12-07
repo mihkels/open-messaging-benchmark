@@ -13,6 +13,7 @@
  */
 package io.github.mihkels.omb.tool.report;
 
+import io.github.mihkels.omb.ClientStack;
 import io.github.mihkels.omb.TestResult;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import java.nio.file.Path;
@@ -54,5 +55,10 @@ record Run(String name, TestResult result) {
      */
     boolean hasMetadata() {
         return result.metadata != null;
+    }
+
+    /** Returns the run's client stack, or {@link ClientStack#UNKNOWN} for legacy results. */
+    ClientStack clientStack() {
+        return ClientStack.of(result);
     }
 }

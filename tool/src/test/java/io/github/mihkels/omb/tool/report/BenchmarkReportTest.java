@@ -326,4 +326,118 @@ class BenchmarkReportTest {
         assertThat(run("html", "--help")).isZero();
         assertThat(out()).contains("Usage: html", "--output");
     }
+
+    @Test
+    void diffTreatsDifferingClientStacksAsSeparateSeriesWithoutFailingRegressionGate()
+            throws IOException {
+        Path java =
+                Fixtures.withClientStack(
+                        "baseline-1.json",
+                        Files.createDirectory(tempDir.resolve("java")),
+                        "java",
+                        "java 0.6.0",
+                        null);
+        Path rust =
+                Fixtures.withClientStack(
+                        "candidate-regression-1.json",
+                        Files.createDirectory(tempDir.resolve("rust")),
+                        "rust",
+                        "rust 0.1.0",
+                        "librdkafka 2.16.0");
+
+        int exit = run("diff", java.toString(), rust.toString(), "--fail-on-regression", "1%");
+        assertThat(exit).isZero();
+        assertThat(out())
+                .contains("Client stacks differ")
+                .contains("separate stack")
+                .doesNotContain("regressed");
+        assertThat(err()).isEmpty();
+    }
+
+    @Test
+    void diffComparesLegacyResultsLackingSdkWhenRuntimeAndClientMatch() throws IOException {
+        Path base =
+                Fixtures.withClientStack(
+                        "baseline-1.json",
+                        Files.createDirectory(tempDir.resolve("legacy-a")),
+                        "rust",
+                        null,
+                        "librdkafka 2.16.0");
+        Path cand =
+                Fixtures.withClientStack(
+                        "candidate-regression-1.json",
+                        Files.createDirectory(tempDir.resolve("legacy-b")),
+                        "rust",
+                        null,
+                        "librdkafka 2.16.0");
+
+        int exit = run("diff", base.toString(), cand.toString(), "--fail-on-regression", "10%");
+        assertThat(exit).isEqualTo(DiffCommand.EXIT_REGRESSION);
+        assertThat(out()).contains("18 regressed");
+    }
+
+    @Test
+    void diffChecksRegressionsPerClientStackWhenSidesMixMultipleStacks() throws IOException {
+        Path dir = Files.createDirectory(tempDir.resolve("mixed"));
+        Path javaBase =
+                Fixtures.withClientStack(
+                        "baseline-1.json",
+                        Files.createDirectory(dir.resolve("jb")),
+                        "java",
+                        "java 0.6.0",
+                        "kafka-clients 4.0.0");
+        Path javaCand =
+                Fixtures.withClientStack(
+                        "candidate-improvement-1.json",
+                        Files.createDirectory(dir.resolve("jc")),
+                        "java",
+                        "java 0.6.0",
+                        "kafka-clients 4.0.0");
+        Path rustBase =
+                Fixtures.withClientStack(
+                        "baseline-1.json",
+                        Files.createDirectory(dir.resolve("rb")),
+                        "rust",
+                        "rust 0.1.0",
+                        "librdkafka 2.16.0");
+        Path rustCand =
+                Fixtures.withClientStack(
+                        "candidate-regression-1.json",
+                        Files.createDirectory(dir.resolve("rc")),
+                        "rust",
+                        "rust 0.1.0",
+                        "librdkafka 2.16.0");
+
+        int exit =
+                run(
+                        "diff",
+                        "--baseline",
+                        javaBase.toString(),
+                        rustBase.toString(),
+                        "--candidate",
+                        javaCand.toString(),
+                        rustCand.toString(),
+                        "--fail-on-regression",
+                        "10%");
+        assertThat(exit).isEqualTo(DiffCommand.EXIT_REGRESSION);
+        assertThat(out())
+                .contains("Client stack: java / java 0.6.0 / kafka-clients 4.0.0")
+                .contains("Client stack: rust / rust 0.1.0 / librdkafka 2.16.0");
+        assertThat(err()).contains("Regression [rust / rust 0.1.0 / librdkafka 2.16.0]:");
+
+        out.reset();
+        err.reset();
+        assertThat(
+                        run(
+                                "diff",
+                                "--baseline",
+                                javaBase.toString(),
+                                rustBase.toString(),
+                                "--candidate",
+                                javaCand.toString(),
+                                "--fail-on-regression",
+                                "10%"))
+                .isZero();
+        assertThat(err()).isEmpty();
+    }
 }

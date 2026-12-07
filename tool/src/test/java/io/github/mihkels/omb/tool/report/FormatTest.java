@@ -15,6 +15,7 @@ package io.github.mihkels.omb.tool.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mihkels.omb.ResultMetadata;
 import io.github.mihkels.omb.tool.report.Comparison.Row;
 import io.github.mihkels.omb.tool.report.MetricExtractor.LatencySource;
 import io.github.mihkels.omb.tool.report.RunContext.SettingDifference;
@@ -156,5 +157,86 @@ class FormatTest {
                         Metric.PUBLISH_LATENCY_P99, Spread.of(List.of(2.0)), Spread.of(List.of(1.0)), 1);
         assertThat(DiffReport.delta(lower)).isEqualTo("-1.000");
         assertThat(DiffReport.deltaPercent(lower)).isEqualTo("-50.0%");
+    }
+
+    @Test
+    void rendersDifferingSingleStacksAsSeparateStackInTextMarkdownAndJson() {
+        Run java = withStack("baseline-1.json", "java", "java 0.6.0", null);
+        Run rust = withStack("candidate-regression-1.json", "rust", "rust 0.1.0", "librdkafka 2.16.0");
+
+        DiffReport report = DiffReport.of(List.of(java), List.of(rust), 1, List.of());
+
+        assertThat(Format.TEXT.render(report))
+                .contains("Warning: Client stacks differ")
+                .contains("19 separate stack")
+                .contains("separate stack")
+                .doesNotContain("regressed")
+                .doesNotContain("improved");
+        assertThat(Format.MARKDOWN.render(report))
+                .contains("> **Warning:** Client stacks differ")
+                .contains("| Publish latency p99 (ms) | 5.000 | 6.500 | n/a | n/a | separate stack |");
+
+        JsonNode json = Fixtures.MAPPER.readTree(Format.JSON.render(report));
+        assertThat(json.get("series")).hasSize(2);
+        JsonNode rate = row(json, "publish-rate");
+        assertThat(rate.get("status").asString()).isEqualTo("separate_stack");
+        assertThat(rate.get("delta").isNull()).isTrue();
+    }
+
+    @Test
+    void rendersMixedClientStacksAsSeparateSeries() {
+        Run javaBase = withStack("baseline-1.json", "java", "java 0.6.0", "kafka-clients 4.0.0");
+        Run javaCand =
+                withStack("candidate-improvement-1.json", "java", "java 0.6.0", "kafka-clients 4.0.0");
+        Run rustBase = withStack("baseline-1.json", "rust", "rust 0.1.0", "librdkafka 2.16.0");
+        Run rustCand =
+                withStack("candidate-regression-1.json", "rust", "rust 0.1.0", "librdkafka 2.16.0");
+
+        DiffReport report =
+                DiffReport.of(List.of(javaBase, rustBase), List.of(javaCand, rustCand), 1, List.of());
+
+        assertThat(report.rows()).isEmpty();
+        assertThat(report.series()).hasSize(2);
+        assertThat(Format.TEXT.render(report))
+                .contains("Client stack: java / java 0.6.0 / kafka-clients 4.0.0")
+                .contains("Client stack: rust / rust 0.1.0 / librdkafka 2.16.0")
+                .contains("17 improved, 2 unchanged")
+                .contains("18 regressed, 1 unchanged");
+        assertThat(Format.MARKDOWN.render(report))
+                .contains("### Client stack: java / java 0.6.0 / kafka-clients 4.0.0")
+                .contains("### Client stack: rust / rust 0.1.0 / librdkafka 2.16.0");
+
+        JsonNode json = Fixtures.MAPPER.readTree(Format.JSON.render(report));
+        assertThat(json.get("rows")).isEmpty();
+        assertThat(json.get("series")).hasSize(2);
+        assertThat(json.get("series").get(0).get("stack").get("runtime").asString()).isEqualTo("java");
+        assertThat(json.get("series").get(1).get("stack").get("client").asString())
+                .isEqualTo("librdkafka 2.16.0");
+    }
+
+    private static Run withStack(
+            String fixture,
+            String runtime,
+            String sdk,
+            @org.jspecify.annotations.Nullable String client) {
+        Run run = Fixtures.run(fixture);
+        ResultMetadata m = run.result().metadata;
+        run.result().metadata =
+                new ResultMetadata(
+                        m.runId(),
+                        m.startedAtUtc(),
+                        m.finishedAtUtc(),
+                        m.ombVersion(),
+                        m.gitCommit(),
+                        m.jdk(),
+                        m.jvmOptions(),
+                        m.workerCount(),
+                        m.workload(),
+                        m.driverConfig(),
+                        m.clockOffsets(),
+                        runtime,
+                        client,
+                        sdk);
+        return run;
     }
 }

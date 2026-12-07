@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import org.HdrHistogram.Histogram;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -96,6 +97,40 @@ final class Fixtures {
         Path file = dir.resolve("custom-" + name);
         MAPPER.writeValue(file.toFile(), tree);
         return file;
+    }
+
+    /**
+     * Writes a copy of a fixture with the given client stack metadata fields.
+     *
+     * @param name the fixture to copy
+     * @param dir the directory to write the copy to
+     * @param runtime workerRuntime value, or null to omit
+     * @param sdk workerSdk value, or null to omit
+     * @param client workerClient value, or null to omit
+     * @return the written copy
+     */
+    static Path withClientStack(
+            String name,
+            Path dir,
+            @Nullable String runtime,
+            @Nullable String sdk,
+            @Nullable String client) {
+        ObjectNode tree = (ObjectNode) MAPPER.readTree(path(name).toFile());
+        ObjectNode metadata = (ObjectNode) tree.get("metadata");
+        setOrRemove(metadata, "workerRuntime", runtime);
+        setOrRemove(metadata, "workerSdk", sdk);
+        setOrRemove(metadata, "workerClient", client);
+        Path file = dir.resolve("stack-" + name);
+        MAPPER.writeValue(file.toFile(), tree);
+        return file;
+    }
+
+    private static void setOrRemove(ObjectNode node, String field, @Nullable String value) {
+        if (value == null) {
+            node.remove(field);
+        } else {
+            node.put(field, value);
+        }
     }
 
     static String encode(Histogram histogram) {

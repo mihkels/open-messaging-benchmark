@@ -13,10 +13,13 @@
  */
 package io.github.mihkels.omb.tool.report;
 
+import io.github.mihkels.omb.ClientStack;
 import io.github.mihkels.omb.tool.report.Comparison.Row;
+import io.github.mihkels.omb.tool.report.DiffReport.StackSeries;
 import io.github.mihkels.omb.tool.report.RunContext.SettingDifference;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import java.util.Collection;
+import java.util.List;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
@@ -46,17 +49,54 @@ final class JsonReport {
         strings(root.putArray("candidateFiles"), report.candidateFiles());
         strings(root.putArray("warnings"), report.warnings());
 
-        ArrayNode settings = root.putArray("settingDifferences");
-        for (SettingDifference difference : report.settingDifferences()) {
+        writeSettingDifferences(root.putArray("settingDifferences"), report.settingDifferences());
+        writeRows(root.putArray("rows"), report.rows());
+
+        if (report.series().size() > 1) {
+            ArrayNode seriesArray = root.putArray("series");
+            for (StackSeries series : report.series()) {
+                ObjectNode seriesNode = seriesArray.addObject();
+                writeStack(seriesNode.putObject("stack"), series.stack());
+                strings(seriesNode.putArray("baselineFiles"), series.baselineFiles());
+                strings(seriesNode.putArray("candidateFiles"), series.candidateFiles());
+                writeSettingDifferences(
+                        seriesNode.putArray("settingDifferences"), series.settingDifferences());
+                writeRows(seriesNode.putArray("rows"), series.rows());
+            }
+        }
+
+        bencher(root.putObject(BASELINE), report, Row::baseline);
+        bencher(root.putObject(CANDIDATE), report, Row::candidate);
+        return ObjectMappers.DEFAULT.writer().writeValueAsString(root);
+    }
+
+    private static void writeStack(ObjectNode node, ClientStack stack) {
+        nullableString(node, "runtime", stack.runtime());
+        nullableString(node, "sdk", stack.sdk());
+        nullableString(node, "client", stack.client());
+    }
+
+    private static void nullableString(ObjectNode node, String field, @Nullable String value) {
+        if (value == null) {
+            node.putNull(field);
+        } else {
+            node.put(field, value);
+        }
+    }
+
+    private static void writeSettingDifferences(
+            ArrayNode settings, List<SettingDifference> settingDifferences) {
+        for (SettingDifference difference : settingDifferences) {
             ObjectNode setting = settings.addObject();
             setting.put("name", difference.name());
             strings(setting.putArray(BASELINE), difference.baseline());
             strings(setting.putArray(CANDIDATE), difference.candidate());
         }
+    }
 
-        ArrayNode rows = root.putArray("rows");
-        for (Row row : report.rows()) {
-            ObjectNode node = rows.addObject();
+    private static void writeRows(ArrayNode rowsArray, List<Row> rows) {
+        for (Row row : rows) {
+            ObjectNode node = rowsArray.addObject();
             node.put("metric", row.metric().id);
             node.put("unit", row.metric().unit.symbol);
             node.put(
@@ -68,10 +108,6 @@ final class JsonReport {
             number(node, "deltaPercent", row.deltaPercent());
             node.put("status", row.status().name().toLowerCase(java.util.Locale.ROOT));
         }
-
-        bencher(root.putObject(BASELINE), report, Row::baseline);
-        bencher(root.putObject(CANDIDATE), report, Row::candidate);
-        return ObjectMappers.DEFAULT.writer().writeValueAsString(root);
     }
 
     // Bencher Metric Format: per workload, one measure per metric id with value, lower_value and

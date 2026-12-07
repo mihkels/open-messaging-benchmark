@@ -17,6 +17,7 @@ import io.github.mihkels.omb.Finding.Severity;
 import io.github.mihkels.omb.worker.WorkerClock;
 import io.github.mihkels.omb.worker.commands.WorkerLoad;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -459,6 +460,41 @@ public class RunChecks {
                         limit * 100),
                 value,
                 limit);
+    }
+
+    /**
+     * Flags metrics that vary too much between repetitions to compare. Results with differing client
+     * stacks are grouped into separate series so cross-stack differences are never reported as
+     * variance.
+     *
+     * @param results the successful repetitions
+     * @return one finding per noisy metric within each client stack series
+     */
+    List<Finding> runToRunVariance(List<TestResult> results) {
+        if (!enabled(RUN_TO_RUN_VARIANCE) || results.size() < 2) {
+            return List.of();
+        }
+        Map<ClientStack, List<TestResult>> byStack = new LinkedHashMap<>();
+        for (TestResult result : results) {
+            byStack.computeIfAbsent(ClientStack.of(result), ignored -> new ArrayList<>()).add(result);
+        }
+        boolean multipleStacks = byStack.size() > 1;
+        List<Finding> findings = new ArrayList<>();
+        byStack.forEach((stack, stackResults) -> {
+            if (stackResults.size() < 2) {
+                return;
+            }
+            List<Finding> seriesFindings = runToRunVariance(RepeatSummary.trackedMetrics(stackResults));
+            if (!multipleStacks) {
+                findings.addAll(seriesFindings);
+            } else {
+                String prefix = "[" + stack.displayLabel() + "] ";
+                seriesFindings.forEach(f ->
+                        findings.add(
+                                new Finding(f.check(), f.severity(), prefix + f.message(), f.value(), f.limit())));
+            }
+        });
+        return findings;
     }
 
     /**

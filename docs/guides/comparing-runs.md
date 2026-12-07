@@ -128,7 +128,9 @@ entry in `rows` per metric. Each row has the `baseline` and `candidate` spreads 
 The `baseline` and `candidate` objects hold each side in
 [Bencher Metric Format](https://bencher.dev/docs/reference/bencher-metric-format/), keyed by
 workload and metric id, with the median as `value` and the range as `lower_value` and `upper_value`.
-A benchmark tracker can ingest them directly:
+When the runs span several client stacks, each stack gets its own benchmark key, such as
+`kafka-1-topic [rust / - / librdkafka 2.16.0]` (runtime, SDK and client, `-` when absent), so
+different stacks are never pooled. A benchmark tracker can ingest them directly:
 
 ```json
 {

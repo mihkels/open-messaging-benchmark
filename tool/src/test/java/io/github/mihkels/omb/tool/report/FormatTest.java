@@ -212,6 +212,12 @@ class FormatTest {
         assertThat(json.get("series").get(0).get("stack").get("runtime").asString()).isEqualTo("java");
         assertThat(json.get("series").get(1).get("stack").get("client").asString())
                 .isEqualTo("librdkafka 2.16.0");
+        assertThat(json.get("candidate").propertyNames())
+                .containsExactly(
+                        "kafka-1-topic [java / java 0.6.0 / kafka-clients 4.0.0]",
+                        "kafka-1-topic [rust / rust 0.1.0 / librdkafka 2.16.0]");
+        assertThat(json.get("candidate").get("kafka-1-topic [rust / rust 0.1.0 / librdkafka 2.16.0]"))
+                .isNotEmpty();
     }
 
     private static Run withStack(

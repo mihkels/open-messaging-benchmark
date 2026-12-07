@@ -21,6 +21,8 @@ import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -111,11 +113,36 @@ final class JsonReport {
     }
 
     // Bencher Metric Format: per workload, one measure per metric id with value, lower_value and
-    // upper_value
+    // upper_value. With several stacks each gets its own benchmark key, so stacks are never pooled.
     private static void bencher(
             ObjectNode side, DiffReport report, Function<Row, @Nullable Spread> spreadOfSide) {
-        ObjectNode measures = side.putObject(report.workload());
-        for (Row row : report.rows()) {
+        if (report.series().size() > 1) {
+            for (StackSeries series : report.series()) {
+                measures(
+                        side,
+                        report.workload() + " [" + stackKey(series.stack()) + "]",
+                        series.rows(),
+                        spreadOfSide);
+            }
+        } else {
+            measures(side, report.workload(), report.rows(), spreadOfSide);
+        }
+    }
+
+    // Positional, unlike displayLabel, so stacks missing different components stay distinct
+    private static String stackKey(ClientStack stack) {
+        return Stream.of(stack.runtime(), stack.sdk(), stack.client())
+                .map(part -> part == null ? "-" : part)
+                .collect(Collectors.joining(" / "));
+    }
+
+    private static void measures(
+            ObjectNode side,
+            String benchmark,
+            List<Row> rows,
+            Function<Row, @Nullable Spread> spreadOfSide) {
+        ObjectNode measures = side.putObject(benchmark);
+        for (Row row : rows) {
             Spread spread = spreadOfSide.apply(row);
             if (spread != null) {
                 ObjectNode measure = measures.putObject(row.metric().id);

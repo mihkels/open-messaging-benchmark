@@ -319,18 +319,21 @@
   // ---- 5. Capacity curve ----
   if (runs.length > 1) {
     draw("capacity", function () {
-      var groups = [], byStack = {};
+      // A Map keyed by the full stack tuple: labels drop absent parts, and plain objects inherit keys
+      var groups = [], byStack = new Map();
       runs.forEach(function (e) {
         var r = e[1];
         // Older files read back with a zeroed summary, so zero means unknown
         var rate = (r.summary && positive(r.summary.publishRateAvg)) || mean(r.publishRate);
         if (rate == null) { return; }
         var stack = stackLabel(r);
-        if (!byStack[stack]) {
-          byStack[stack] = [];
-          groups.push({ stack: stack, points: byStack[stack] });
+        var m = r.metadata || {};
+        var key = JSON.stringify([m.workerRuntime || null, m.workerSdk || null, m.workerClient || null]);
+        if (!byStack.has(key)) {
+          byStack.set(key, []);
+          groups.push({ stack: stack, points: byStack.get(key) });
         }
-        byStack[stack].push({ name: e[0], stack: stack, rate: rate, publish: positive(r.aggregatedPublishLatency99pct), e2e: positive(r.aggregatedEndToEndLatency99pct) });
+        byStack.get(key).push({ name: e[0], stack: stack, rate: rate, publish: positive(r.aggregatedPublishLatency99pct), e2e: positive(r.aggregatedEndToEndLatency99pct) });
       });
       var multipleStacks = groups.length > 1;
       var series = [];

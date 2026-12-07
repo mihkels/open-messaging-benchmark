@@ -115,8 +115,8 @@ Pages are grouped by audience:
 
 The Maven build checks Markdown files like source files, so pages must satisfy the same checks.
 
-**License header.** The license-maven-plugin requires the Apache license header on every `.md` file, as
-an HTML comment at the top of the file:
+**License header.** For Markdown files covered by the root `pom.xml` license check, place the Apache
+license header as an HTML comment at the top of the file:
 
 ```text
 <!--

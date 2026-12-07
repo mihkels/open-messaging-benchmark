@@ -24,11 +24,13 @@ import io.github.mihkels.omb.utils.payload.CompressiblePayloads;
 import io.github.mihkels.omb.utils.payload.PayloadGenerator;
 import io.github.mihkels.omb.utils.payload.PayloadTemplates;
 import io.github.mihkels.omb.worker.DistributedWorkersEnsemble;
+import io.github.mihkels.omb.worker.UnsupportedCapabilityException;
 import io.github.mihkels.omb.worker.Worker;
 import io.github.mihkels.omb.worker.WorkerTimeouts;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunPhase;
@@ -170,6 +172,7 @@ public final class WorkloadGenerator implements WorkloadRun {
 
     private TestResult runWorkload() throws IOException, InterruptedException {
         workload.validate();
+        validateCapabilities();
 
         var timer = new Timer();
         List<String> topics =
@@ -651,6 +654,18 @@ public final class WorkloadGenerator implements WorkloadRun {
     @Override
     public boolean isQuiescentAfterClose() {
         return quiescentAfterClose;
+    }
+
+    private void validateCapabilities() {
+        worker
+                .info()
+                .map(DriverInfo::capabilities)
+                .ifPresent(capabilities ->
+                        UnsupportedCapabilityException.checkSupported(
+                                capabilities,
+                                workload.headers != null,
+                                workload.partitionTelemetry,
+                                workload.consumerPerSubscription > 1));
     }
 
     private void createConsumers(List<String> topics) {

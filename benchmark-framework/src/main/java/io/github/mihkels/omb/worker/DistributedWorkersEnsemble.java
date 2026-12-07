@@ -21,10 +21,14 @@ import io.github.mihkels.omb.utils.ListPartition;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
+import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
 import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import java.nio.file.Path;
@@ -32,6 +36,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -178,6 +185,75 @@ public final class DistributedWorkersEnsemble implements Worker {
         } catch (Exception | Error e) {
             throw new IllegalStateException("Failed to stop one or more workers", e);
         }
+    }
+
+    @Override
+    public Optional<DriverInfo> info() {
+        List<Optional<DriverInfo>> responses = mapAll(workers, Worker::info);
+        List<DriverInfo> infos = new ArrayList<>();
+        for (int i = 0; i < responses.size(); i++) {
+            Optional<DriverInfo> maybeInfo = responses.get(i);
+            if (maybeInfo.isEmpty()) {
+                continue;
+            }
+            DriverInfo info = maybeInfo.get();
+            if (!info.isProtocolSupported()) {
+                throw new WorkerRejectedException(
+                        "Worker "
+                                + workers.get(i).id()
+                                + " reported unsupported protocolVersion "
+                                + info.protocolVersion()
+                                + " (supported: "
+                                + DriverInfo.MIN_SUPPORTED_PROTOCOL_VERSION
+                                + ".."
+                                + DriverInfo.CURRENT_PROTOCOL_VERSION
+                                + ")",
+                        ErrorResponse.Kind.UNSUPPORTED);
+            }
+            infos.add(info);
+        }
+        if (infos.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(aggregateInfo(infos));
+    }
+
+    private static DriverInfo aggregateInfo(List<DriverInfo> infos) {
+        int protocolVersion = infos.getFirst().protocolVersion();
+        SortedSet<String> sdkLanguages = new TreeSet<>();
+        SortedSet<String> sdkVersions = new TreeSet<>();
+        SortedSet<String> runtimes = new TreeSet<>();
+        SortedSet<String> clients = new TreeSet<>();
+        boolean allHaveCapabilities = true;
+        boolean headers = true;
+        boolean partitionTelemetry = true;
+        boolean sharedSubscriptions = true;
+        for (DriverInfo info : infos) {
+            protocolVersion = Math.min(protocolVersion, info.protocolVersion());
+            sdkLanguages.add(info.sdk().language());
+            sdkVersions.add(info.sdk().version());
+            runtimes.add(info.runtime());
+            String client = info.client();
+            if (client != null) {
+                clients.add(client);
+            }
+            DriverCapabilities capabilities = info.capabilities();
+            if (capabilities == null) {
+                allHaveCapabilities = false;
+            } else {
+                headers &= capabilities.headers();
+                partitionTelemetry &= capabilities.partitionTelemetry();
+                sharedSubscriptions &= capabilities.sharedSubscriptions();
+            }
+        }
+        return new DriverInfo(
+                protocolVersion,
+                new SdkInfo(String.join(",", sdkLanguages), String.join(",", sdkVersions)),
+                String.join(",", runtimes),
+                clients.isEmpty() ? null : String.join(",", clients),
+                allHaveCapabilities
+                        ? new DriverCapabilities(headers, partitionTelemetry, sharedSubscriptions)
+                        : null);
     }
 
     @Override

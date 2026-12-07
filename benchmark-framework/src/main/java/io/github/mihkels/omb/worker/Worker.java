@@ -16,6 +16,7 @@ package io.github.mihkels.omb.worker;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
@@ -24,6 +25,7 @@ import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.commands.WorkerHealth;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 public interface Worker extends AutoCloseable {
 
@@ -85,6 +87,17 @@ public interface Worker extends AutoCloseable {
      */
     default WorkerHealth health() {
         return WorkerHealth.RUNNING;
+    }
+
+    /**
+     * Returns metadata about the worker's protocol version, SDK, runtime, client library, and driver
+     * capabilities.
+     *
+     * @return the driver metadata, or empty when unavailable (before initialization or on older
+     *     workers)
+     */
+    default Optional<DriverInfo> info() {
+        return Optional.empty();
     }
 
     String id();

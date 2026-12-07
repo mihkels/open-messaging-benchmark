@@ -28,11 +28,14 @@ import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
 import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
@@ -45,6 +48,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.HdrHistogram.Histogram;
 import org.junit.jupiter.api.AfterEach;
@@ -218,6 +222,49 @@ class WorkerHttpRoundTripTest {
         verify(worker).getCountersStats();
         verify(worker).getCumulativeLatencies();
         verifyNoMoreInteractions(worker);
+    }
+
+    @Test
+    void roundTripsInfoAndFallsBackCleanlyOn404AndRejectsInvalidPayloads() throws Exception {
+        DriverInfo preInit = new DriverInfo(1, new SdkInfo("java", "0.6.0"), "java");
+        DriverInfo postInit =
+                new DriverInfo(
+                        1,
+                        new SdkInfo("java", "0.6.0"),
+                        "java",
+                        "kafka-clients 4.0.0",
+                        new DriverCapabilities(true, false, true));
+        when(worker.info()).thenReturn(Optional.empty(), Optional.of(preInit), Optional.of(postInit));
+
+        assertThat(remote.info()).isEmpty();
+        assertThat(remote.info()).contains(preInit);
+        assertThat(remote.info()).contains(postInit);
+
+        AtomicReference<String> body = new AtomicReference<>("{not-json");
+        Javalin custom =
+                Javalin.create(config -> {
+                    config.startup.showJavalinBanner = false;
+                    config.routes.get(WorkerHandler.INFO, ctx -> ctx.status(200).result(body.get()));
+                });
+        try {
+            custom.start("127.0.0.1", 0);
+            String customHost = "http://127.0.0.1:" + custom.port();
+            try (HttpWorkerClient client = new HttpWorkerClient(customHost)) {
+                assertThatThrownBy(client::info)
+                        .isExactlyInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("Invalid /info response");
+
+                body.set(
+                        """
+                        {"protocolVersion":0,"sdk":{"language":"java","version":"0.6.0"},"runtime":"java"}
+                        """);
+                assertThatThrownBy(client::info)
+                        .isExactlyInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("Invalid /info response");
+            }
+        } finally {
+            custom.stop();
+        }
     }
 
     @ParameterizedTest

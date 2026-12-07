@@ -30,16 +30,21 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.mihkels.omb.utils.payload.MessageHeaders;
 import io.github.mihkels.omb.worker.DistributedWorkersEnsemble;
+import io.github.mihkels.omb.worker.UnsupportedCapabilityException;
 import io.github.mihkels.omb.worker.Worker;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.PartitionPeriod;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RebalanceKind;
 import io.github.mihkels.omb.worker.commands.RebalanceRecord;
 import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.WorkerLoad;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,6 +53,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -1196,6 +1202,71 @@ class WorkloadGeneratorLifecycleTest {
         }
         assertThat(run.isAlive()).isFalse();
         assertThat(runFailure.get()).isNotNull();
+    }
+
+    @Test
+    void rejectsUnsupportedCapabilitiesFromWorkerInfoBeforeCreatingTopics() throws Exception {
+        DriverInfo noHeaders = infoWithCapabilities(new DriverCapabilities(false, true, true));
+        Workload headersWorkload = workload();
+        headersWorkload.headers = new MessageHeaders(2, 8);
+        assertCapabilityRejectedBeforeCreateTopics(
+                noHeaders, headersWorkload, "does not support message headers");
+
+        DriverInfo noTelemetry = infoWithCapabilities(new DriverCapabilities(true, false, true));
+        Workload telemetryWorkload = workload();
+        telemetryWorkload.partitionTelemetry = true;
+        assertCapabilityRejectedBeforeCreateTopics(
+                noTelemetry, telemetryWorkload, "does not support partition telemetry");
+
+        DriverInfo noShared = infoWithCapabilities(new DriverCapabilities(true, true, false));
+        Workload sharedWorkload = workload();
+        sharedWorkload.subscriptionsPerTopic = 1;
+        sharedWorkload.consumerPerSubscription = 2;
+        assertCapabilityRejectedBeforeCreateTopics(
+                noShared, sharedWorkload, "does not support shared subscriptions");
+    }
+
+    @Test
+    void skipsPreflightCapabilityCheckWhenInfoOrCapabilitiesAreAbsent() throws Exception {
+        Worker oldWorker = worker();
+        when(oldWorker.info()).thenReturn(Optional.empty());
+        Workload headersWorkload = workload();
+        headersWorkload.headers = new MessageHeaders(2, 8);
+        when(oldWorker.getCountersStats()).thenReturn(new CountersStats(1, 0, 1));
+        try (WorkloadGenerator generator = fastGenerator(headersWorkload, oldWorker)) {
+            generator.run();
+        }
+        verify(oldWorker).createTopics(any());
+
+        Worker preInitWorker = worker();
+        when(preInitWorker.info())
+                .thenReturn(Optional.of(new DriverInfo(1, new SdkInfo("java", "0.6.0"), "java")));
+        when(preInitWorker.getCountersStats()).thenReturn(new CountersStats(1, 0, 1));
+        try (WorkloadGenerator generator = fastGenerator(headersWorkload, preInitWorker)) {
+            generator.run();
+        }
+        verify(preInitWorker).createTopics(any());
+    }
+
+    private static void assertCapabilityRejectedBeforeCreateTopics(
+            DriverInfo info, Workload workload, String expectedMessage) throws Exception {
+        Worker worker = worker();
+        when(worker.info()).thenReturn(Optional.of(info));
+        try (WorkloadGenerator generator = fastGenerator(workload, worker)) {
+            assertThatThrownBy(generator::run)
+                    .isInstanceOf(UnsupportedCapabilityException.class)
+                    .hasMessageContaining(expectedMessage)
+                    .satisfies(e -> assertThat(Benchmark.isRetryable(e)).isFalse());
+        }
+        verify(worker).info();
+        verify(worker, never()).createTopics(any());
+        verify(worker, never()).createConsumers(any());
+        verify(worker, never()).createProducers(any());
+        verify(worker, never()).startLoad(any());
+    }
+
+    private static DriverInfo infoWithCapabilities(DriverCapabilities capabilities) {
+        return new DriverInfo(1, new SdkInfo("java", "0.6.0"), "java", null, capabilities);
     }
 
     private static Worker worker() {

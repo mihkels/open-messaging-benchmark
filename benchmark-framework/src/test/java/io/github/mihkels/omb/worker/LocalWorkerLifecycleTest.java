@@ -42,6 +42,8 @@ import io.github.mihkels.omb.utils.payload.MessageHeaders;
 import io.github.mihkels.omb.utils.payload.PayloadTemplates;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.PartitionPeriod;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
@@ -1329,6 +1331,41 @@ class LocalWorkerLifecycleTest {
                     .hasMessageContaining("does not support shared subscriptions");
 
             assertThat(consumerCreations.get()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void reportsPreInitPostInitAndRetainedInfoAcrossStopAll() throws Exception {
+        try (LocalWorker worker = new LocalWorker()) {
+            DriverInfo preInit = worker.info().orElseThrow();
+            assertThat(preInit.protocolVersion()).isEqualTo(DriverInfo.CURRENT_PROTOCOL_VERSION);
+            assertThat(preInit.sdk().language()).isEqualTo("java");
+            assertThat(preInit.sdk().version()).isNotBlank();
+            assertThat(preInit.runtime()).isEqualTo("java");
+            assertThat(preInit.client()).isNull();
+            assertThat(preInit.capabilities()).isNull();
+
+            Scenario scenario = new Scenario(List.of());
+            scenario.supportsHeaders = true;
+            scenario.supportsPartitionTelemetry = false;
+            scenario.supportsSharedSubscriptions = false;
+            initialize(worker, scenario);
+
+            DriverInfo postInit = worker.info().orElseThrow();
+            assertThat(postInit.protocolVersion()).isEqualTo(DriverInfo.CURRENT_PROTOCOL_VERSION);
+            assertThat(postInit.sdk()).isEqualTo(preInit.sdk());
+            assertThat(postInit.runtime()).isEqualTo("java");
+            assertThat(postInit.client()).isNull();
+            assertThat(postInit.capabilities()).isEqualTo(new DriverCapabilities(true, false, false));
+
+            worker.stopAll();
+            assertThat(worker.info()).contains(postInit);
+
+            Path invalidConfig = directory.resolve("invalid-driver.yaml");
+            Files.writeString(invalidConfig, "name: missing-class\n");
+            assertThatThrownBy(() -> worker.initializeDriver(invalidConfig))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(worker.info()).contains(preInit);
         }
     }
 

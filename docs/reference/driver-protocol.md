@@ -24,10 +24,10 @@ hot-loop and measurement rules are defined in the normative
 !!! note "Implementation status"
 This page specifies the target protocol v1 contract from
 [ADR 0023](../development/adr/0023-language-neutral-driver-protocol.md) (currently `Proposed`).
-Inline YAML initialization (`POST /initialize-driver`), JSON `{kind, message}` error bodies,
-nullable `load.gc`, and `404` tolerance on `GET /metrics` are implemented; migrating
-`DriverProcess.start` to spawn bundle `command` executables and querying `GET /info` before and
-after driver initialization remain in follow-up issues.
+`GET /info` (pre-init, post-init, and retained after `POST /stop-all`), inline YAML initialization
+(`POST /initialize-driver`), JSON `{kind, message}` error bodies, nullable `load.gc`, and `404`
+tolerance on `GET /metrics` are implemented; migrating `DriverProcess.start` to spawn bundle
+`command` executables remains in follow-up issues.
 
 ```text
 coordinator ──worker API (HTTP/2 / TLS)──> worker supervisor (Java)

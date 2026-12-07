@@ -29,14 +29,18 @@ import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
@@ -567,5 +571,83 @@ class DistributedWorkersEnsembleTest {
                 Arguments.of(7, false, 3),
                 Arguments.of(8, false, 4),
                 Arguments.of(9, false, 4));
+    }
+
+    @Test
+    void aggregatesDriverInfoAndToleratesOlderWorkersReturningEmpty() throws Exception {
+        List<Worker> older = workers(2);
+        when(older.get(0).info()).thenReturn(Optional.empty());
+        when(older.get(1).info()).thenReturn(Optional.empty());
+        try (var ensemble = new DistributedWorkersEnsemble(older, false)) {
+            assertThat(ensemble.info()).isEmpty();
+        }
+
+        List<Worker> mixed = workers(3);
+        when(mixed.get(0).info()).thenReturn(Optional.empty());
+        when(mixed.get(1).info())
+                .thenReturn(
+                        Optional.of(
+                                new DriverInfo(
+                                        1,
+                                        new SdkInfo("java", "0.6.0"),
+                                        "java",
+                                        "kafka-clients 4.0.0",
+                                        new DriverCapabilities(true, true, true))));
+        when(mixed.get(2).info())
+                .thenReturn(
+                        Optional.of(
+                                new DriverInfo(
+                                        1,
+                                        new SdkInfo("rust", "0.2.0"),
+                                        "rust",
+                                        "librdkafka 2.16.0",
+                                        new DriverCapabilities(true, false, true))));
+        try (var ensemble = new DistributedWorkersEnsemble(mixed, false)) {
+            DriverInfo aggregated = ensemble.info().orElseThrow();
+            assertThat(aggregated.protocolVersion()).isEqualTo(1);
+            assertThat(aggregated.sdk()).isEqualTo(new SdkInfo("java,rust", "0.2.0,0.6.0"));
+            assertThat(aggregated.runtime()).isEqualTo("java,rust");
+            assertThat(aggregated.client()).isEqualTo("kafka-clients 4.0.0,librdkafka 2.16.0");
+            assertThat(aggregated.capabilities()).isEqualTo(new DriverCapabilities(true, false, true));
+        }
+
+        List<Worker> preInit = workers(2);
+        when(preInit.get(0).info())
+                .thenReturn(Optional.of(new DriverInfo(1, new SdkInfo("java", "0.6.0"), "java")));
+        when(preInit.get(1).info())
+                .thenReturn(
+                        Optional.of(
+                                new DriverInfo(
+                                        1,
+                                        new SdkInfo("java", "0.6.0"),
+                                        "java",
+                                        null,
+                                        new DriverCapabilities(true, true, true))));
+        try (var ensemble = new DistributedWorkersEnsemble(preInit, false)) {
+            DriverInfo info = ensemble.info().orElseThrow();
+            assertThat(info.client()).isNull();
+            assertThat(info.capabilities()).isNull();
+        }
+    }
+
+    @Test
+    void rejectsWorkersWithUnsupportedProtocolVersionInInfo() throws Exception {
+        List<Worker> workers = workers(2);
+        when(workers.get(0).id()).thenReturn("http://w0");
+        when(workers.get(0).info())
+                .thenReturn(
+                        Optional.of(
+                                new DriverInfo(
+                                        DriverInfo.CURRENT_PROTOCOL_VERSION + 1,
+                                        new SdkInfo("rust", "0.2.0"),
+                                        "rust")));
+        when(workers.get(1).info())
+                .thenReturn(Optional.of(new DriverInfo(1, new SdkInfo("java", "0.6.0"), "java")));
+        try (var ensemble = new DistributedWorkersEnsemble(workers, false)) {
+            assertThatThrownBy(ensemble::info)
+                    .isInstanceOf(WorkerRejectedException.class)
+                    .hasMessageContaining("http://w0")
+                    .hasMessageContaining("unsupported protocolVersion");
+        }
     }
 }

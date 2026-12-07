@@ -1248,6 +1248,33 @@ class WorkloadGeneratorLifecycleTest {
         verify(preInitWorker).createTopics(any());
     }
 
+    @Test
+    void skipsSharedSubscriptionsAndHeadersPreflightWhenRoleCountIsZero() throws Exception {
+        Worker producerOnlyWorker = worker();
+        when(producerOnlyWorker.info())
+                .thenReturn(Optional.of(infoWithCapabilities(new DriverCapabilities(true, true, false))));
+        when(producerOnlyWorker.getCountersStats()).thenReturn(new CountersStats(1, 0, 1));
+        Workload producerOnlyWorkload = workload();
+        producerOnlyWorkload.subscriptionsPerTopic = 0;
+        producerOnlyWorkload.consumerPerSubscription = 2;
+        try (WorkloadGenerator generator = fastGenerator(producerOnlyWorkload, producerOnlyWorker)) {
+            generator.run();
+        }
+        verify(producerOnlyWorker).createTopics(any());
+
+        Worker consumerOnlyWorker = worker();
+        when(consumerOnlyWorker.info())
+                .thenReturn(Optional.of(infoWithCapabilities(new DriverCapabilities(false, true, true))));
+        when(consumerOnlyWorker.getCountersStats()).thenReturn(new CountersStats(1, 0, 1));
+        Workload consumerOnlyWorkload = workload();
+        consumerOnlyWorkload.producersPerTopic = 0;
+        consumerOnlyWorkload.headers = new MessageHeaders(2, 8);
+        try (WorkloadGenerator generator = fastGenerator(consumerOnlyWorkload, consumerOnlyWorker)) {
+            generator.run();
+        }
+        verify(consumerOnlyWorker).createTopics(any());
+    }
+
     private static void assertCapabilityRejectedBeforeCreateTopics(
             DriverInfo info, Workload workload, String expectedMessage) throws Exception {
         Worker worker = worker();

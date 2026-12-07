@@ -190,17 +190,18 @@ public final class DistributedWorkersEnsemble implements Worker {
     @Override
     public Optional<DriverInfo> info() {
         List<Optional<DriverInfo>> responses = mapAll(workers, Worker::info);
-        List<DriverInfo> infos = new ArrayList<>();
+        Map<Worker, DriverInfo> infoByWorker = new LinkedHashMap<>();
         for (int i = 0; i < responses.size(); i++) {
             Optional<DriverInfo> maybeInfo = responses.get(i);
             if (maybeInfo.isEmpty()) {
                 continue;
             }
+            Worker worker = workers.get(i);
             DriverInfo info = maybeInfo.get();
             if (!info.isProtocolSupported()) {
                 throw new WorkerRejectedException(
                         "Worker "
-                                + workers.get(i).id()
+                                + worker.id()
                                 + " reported unsupported protocolVersion "
                                 + info.protocolVersion()
                                 + " (supported: "
@@ -210,16 +211,16 @@ public final class DistributedWorkersEnsemble implements Worker {
                                 + ")",
                         ErrorResponse.Kind.UNSUPPORTED);
             }
-            infos.add(info);
+            infoByWorker.put(worker, info);
         }
-        if (infos.isEmpty()) {
+        if (infoByWorker.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(aggregateInfo(infos));
+        return Optional.of(aggregateInfo(infoByWorker));
     }
 
-    private static DriverInfo aggregateInfo(List<DriverInfo> infos) {
-        int protocolVersion = infos.getFirst().protocolVersion();
+    private DriverInfo aggregateInfo(Map<Worker, DriverInfo> infoByWorker) {
+        int protocolVersion = infoByWorker.values().iterator().next().protocolVersion();
         SortedSet<String> sdkLanguages = new TreeSet<>();
         SortedSet<String> sdkVersions = new TreeSet<>();
         SortedSet<String> runtimes = new TreeSet<>();
@@ -228,7 +229,9 @@ public final class DistributedWorkersEnsemble implements Worker {
         boolean headers = true;
         boolean partitionTelemetry = true;
         boolean sharedSubscriptions = true;
-        for (DriverInfo info : infos) {
+        for (Map.Entry<Worker, DriverInfo> entry : infoByWorker.entrySet()) {
+            Worker worker = entry.getKey();
+            DriverInfo info = entry.getValue();
             protocolVersion = Math.min(protocolVersion, info.protocolVersion());
             sdkLanguages.add(info.sdk().language());
             sdkVersions.add(info.sdk().version());
@@ -241,9 +244,13 @@ public final class DistributedWorkersEnsemble implements Worker {
             if (capabilities == null) {
                 allHaveCapabilities = false;
             } else {
-                headers &= capabilities.headers();
+                if (producerWorkers.contains(worker)) {
+                    headers &= capabilities.headers();
+                }
+                if (consumerWorkers.contains(worker)) {
+                    sharedSubscriptions &= capabilities.sharedSubscriptions();
+                }
                 partitionTelemetry &= capabilities.partitionTelemetry();
-                sharedSubscriptions &= capabilities.sharedSubscriptions();
             }
         }
         return new DriverInfo(

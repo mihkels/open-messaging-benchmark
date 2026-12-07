@@ -650,4 +650,41 @@ class DistributedWorkersEnsembleTest {
                     .hasMessageContaining("unsupported protocolVersion");
         }
     }
+
+    @Test
+    void scopesHeadersToProducersAndSharedSubscriptionsToConsumers() throws Exception {
+        List<Worker> mixed = workers(2);
+        when(mixed.get(0).info()).thenReturn(Optional.of(info(true, true, false)));
+        when(mixed.get(1).info()).thenReturn(Optional.of(info(false, true, true)));
+        try (var ensemble = new DistributedWorkersEnsemble(mixed, false)) {
+            DriverCapabilities capabilities = ensemble.info().orElseThrow().capabilities();
+            assertThat(capabilities).isEqualTo(new DriverCapabilities(true, true, true));
+        }
+
+        List<Worker> producerMissingHeaders = workers(2);
+        when(producerMissingHeaders.get(0).info()).thenReturn(Optional.of(info(false, true, true)));
+        when(producerMissingHeaders.get(1).info()).thenReturn(Optional.of(info(true, true, true)));
+        try (var ensemble = new DistributedWorkersEnsemble(producerMissingHeaders, false)) {
+            DriverCapabilities capabilities = ensemble.info().orElseThrow().capabilities();
+            assertThat(capabilities).isEqualTo(new DriverCapabilities(false, true, true));
+        }
+
+        List<Worker> consumerMissingShared = workers(2);
+        when(consumerMissingShared.get(0).info()).thenReturn(Optional.of(info(true, true, true)));
+        when(consumerMissingShared.get(1).info()).thenReturn(Optional.of(info(true, true, false)));
+        try (var ensemble = new DistributedWorkersEnsemble(consumerMissingShared, false)) {
+            DriverCapabilities capabilities = ensemble.info().orElseThrow().capabilities();
+            assertThat(capabilities).isEqualTo(new DriverCapabilities(true, true, false));
+        }
+    }
+
+    private static DriverInfo info(
+            boolean headers, boolean partitionTelemetry, boolean sharedSubscriptions) {
+        return new DriverInfo(
+                1,
+                new SdkInfo("java", "0.6.0"),
+                "java",
+                null,
+                new DriverCapabilities(headers, partitionTelemetry, sharedSubscriptions));
+    }
 }

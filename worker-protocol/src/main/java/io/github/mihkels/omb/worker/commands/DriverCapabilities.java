@@ -24,6 +24,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * @param sharedSubscriptions whether multiple consumers may share a subscription
  */
 public record DriverCapabilities(
-        @JsonProperty("headers") boolean headers,
-        @JsonProperty("partitionTelemetry") boolean partitionTelemetry,
-        @JsonProperty("sharedSubscriptions") boolean sharedSubscriptions) {}
+        @JsonProperty(value = "headers", required = true) boolean headers,
+        @JsonProperty(value = "partitionTelemetry", required = true) boolean partitionTelemetry,
+        @JsonProperty(value = "sharedSubscriptions", required = true) boolean sharedSubscriptions) {}

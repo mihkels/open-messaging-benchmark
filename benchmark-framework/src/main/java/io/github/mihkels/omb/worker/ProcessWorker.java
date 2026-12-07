@@ -191,7 +191,15 @@ public class ProcessWorker implements Worker {
             }
             initAttempted = true;
             client.initializeDriver(driverConfigFile);
-            driverInfo = requireSupportedProtocol(client.info(), description);
+            DriverInfo postInit = requireSupportedProtocol(client.info(), description);
+            if (postInit.capabilities() == null) {
+                throw new WorkerRejectedException(
+                        "Driver process for "
+                                + description
+                                + " omitted capabilities in GET /info after initialization",
+                        ErrorResponse.Kind.INTERNAL);
+            }
+            driverInfo = postInit;
             lastError = null;
         } catch (Exception e) {
             String failure = starting.describeFailure(e);

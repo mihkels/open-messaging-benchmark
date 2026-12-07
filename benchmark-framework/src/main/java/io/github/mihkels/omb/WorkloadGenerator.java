@@ -663,9 +663,9 @@ public final class WorkloadGenerator implements WorkloadRun {
                 .ifPresent(capabilities ->
                         UnsupportedCapabilityException.checkSupported(
                                 capabilities,
-                                workload.headers != null,
+                                workload.headers != null && workload.producersPerTopic > 0,
                                 workload.partitionTelemetry,
-                                workload.consumerPerSubscription > 1));
+                                workload.subscriptionsPerTopic > 0 && workload.consumerPerSubscription > 1));
     }
 
     private void createConsumers(List<String> topics) {

@@ -513,7 +513,41 @@ class ProcessWorkerTest {
             assertThat(created.getLast().isStopped()).isTrue();
             assertThat(worker.info()).isEmpty();
 
-            // Case 3: supported protocolVersion -> initialize -> post-init /info retained across stopAll
+            // Case 3: post-init /info omitting capabilities is rejected and cleans up child
+            AtomicReference<DriverInfo> postInitResponse = new AtomicReference<>(preInit);
+            Javalin missingCapsChild =
+                    Javalin.create(config -> {
+                        config.startup.showJavalinBanner = false;
+                        config.routes.get(
+                                WorkerHandler.INFO,
+                                ctx ->
+                                        ctx.contentType("application/json")
+                                                .result(
+                                                        ObjectMappers.DEFAULT
+                                                                .writer()
+                                                                .writeValueAsString(postInitResponse.get())));
+                        config.routes.post(
+                                WorkerHandler.INITIALIZE_DRIVER, ctx -> postInitResponse.set(preInit));
+                        config.routes.post(WorkerHandler.STOP_ALL, ctx -> {});
+                    });
+            missingCapsChild.start("127.0.0.1", 0);
+            String missingCapsHost = "http://127.0.0.1:" + missingCapsChild.port();
+            try (ProcessWorker missingCapsWorker =
+                    new ProcessWorker(
+                            null,
+                            () -> PluginRegistry.discover(List.of(plugins)),
+                            HostRuntime::current,
+                            desc -> new StubDriverProcess(desc, missingCapsHost))) {
+                assertThatThrownBy(() -> missingCapsWorker.initializeDriver(alphaConfig))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasCauseInstanceOf(WorkerRejectedException.class)
+                        .hasMessageContaining("omitted capabilities in GET /info after initialization");
+                assertThat(missingCapsWorker.info()).isEmpty();
+            } finally {
+                missingCapsChild.stop();
+            }
+
+            // Case 4: supported protocolVersion -> initialize -> post-init /info retained across stopAll
             protocolVersion.set(DriverInfo.CURRENT_PROTOCOL_VERSION);
             worker.initializeDriver(alphaConfig);
             assertThat(initialized).isTrue();

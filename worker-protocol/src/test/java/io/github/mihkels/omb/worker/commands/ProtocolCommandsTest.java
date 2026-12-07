@@ -157,4 +157,39 @@ class ProtocolCommandsTest {
         assertThatThrownBy(() -> new DriverInfo(1, sdk, "java", "  ", capabilities))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void driverCapabilitiesRequiresAllBooleanFieldsInJson() {
+        ObjectMapper mapper = ObjectMappers.DEFAULT.mapper();
+        DriverCapabilities allTrue =
+                mapper.readValue(
+                        """
+                        {"headers":true,"partitionTelemetry":true,"sharedSubscriptions":true}
+                        """,
+                        DriverCapabilities.class);
+        assertThat(allTrue).isEqualTo(new DriverCapabilities(true, true, true));
+
+        DriverCapabilities allFalse =
+                mapper.readValue(
+                        """
+                        {"headers":false,"partitionTelemetry":false,"sharedSubscriptions":false}
+                        """,
+                        DriverCapabilities.class);
+        assertThat(allFalse).isEqualTo(new DriverCapabilities(false, false, false));
+
+        for (String incomplete :
+                List.of(
+                        """
+                        {"partitionTelemetry":true,"sharedSubscriptions":true}
+                        """,
+                        """
+                        {"headers":true,"sharedSubscriptions":true}
+                        """,
+                        """
+                        {"headers":true,"partitionTelemetry":true}
+                        """)) {
+            assertThatThrownBy(() -> mapper.readValue(incomplete, DriverCapabilities.class))
+                    .isInstanceOf(Exception.class);
+        }
+    }
 }

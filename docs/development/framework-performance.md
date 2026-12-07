@@ -143,15 +143,20 @@ bin/framework-performance run --topology process --rate 10000 --producers 4 \
   --payload-bytes 1024 --processors 2 --repetitions 3 --output /tmp/omb-resource-candidate
 bin/framework-performance compare /tmp/omb-resource-baseline \
   /tmp/omb-resource-candidate --output /tmp/omb-resource-comparison.json
+bin/framework-performance compare --check /tmp/omb-resource-baseline \
+  /tmp/omb-resource-candidate --output /tmp/omb-resource-comparison.json
 ```
 
 Use the same machine, JDK, scenario, sampling/profiling mode, and resource budget. Run without other
 heavy work. Where practical alternate fresh baseline and candidate runs to expose temperature
 and host drift. Start with at least three repetitions and increase them when spread is large.
-The comparison reports medians, min/max, relative changes, and a noise warning rather than a
-binary performance pass. It refuses incompatible environments, smoke checks, incomplete
-experiments, or invalid repetitions. Revision and deliberate JVM option changes are recorded
-differences; JDK changes require a separate experiment, not an automatic same-environment comparison.
+By default, `compare` prints medians, min/max, relative changes, and a noise warning and exits `0`.
+Add `--check` to enforce the pass/fail gate: it exits non-zero when either side has fewer than
+three repetitions, when any metric's relative median delta exceeds the larger relative range of the
+two runs, or when a metric shifts from zero to non-zero or is unavailable on only one side. It
+refuses incompatible environments, smoke checks, incomplete experiments, or invalid repetitions.
+Revision and deliberate JVM option changes are recorded differences; JDK changes require a separate
+experiment, not an automatic same-environment comparison.
 
 Inspect the raw per-role deltas and latency alongside CPU/message and RSS. Reduced CPU with worse
 scheduling delay, growing backlog, failed sends, or lost measurements is not a win. Shared GitHub
@@ -188,7 +193,8 @@ bin/framework-performance compare --micro /tmp/omb-resource-jmh-baseline \
 
 This checks machine/JDK, benchmark parameters, fork/iteration settings, units, and JVM arguments
 before reporting raw fork/iteration distributions. It does not impose a universal allocation or
-timing threshold.
+timing threshold, though `--check` applies the same three-fork minimum and spread gate when used
+with `--micro`.
 
 These benchmarks measure real statistics recording, callback gates/completions, rate-limiter
 acquisition, histogram snapshots/aggregation, and production serialization. They do not prove

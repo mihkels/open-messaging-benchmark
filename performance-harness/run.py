@@ -352,6 +352,9 @@ def load_run(directory):
     return manifest, results
 
 
+MIN_REPETITIONS = 3
+
+
 def distribution(values):
     if any(v is None or not math.isfinite(v) for v in values):
         return {"median": None, "min": None, "max": None, "relativeRange": None}
@@ -362,7 +365,84 @@ def distribution(values):
     }
 
 
-def print_comparison(report):
+def compare_distributions(baseline, candidate, unit=None):
+    base_median = baseline["median"]
+    cand_median = candidate["median"]
+    ranges = [d["relativeRange"] for d in (baseline, candidate) if d["relativeRange"] is not None]
+    max_relative_range = max(ranges) if ranges else None
+    if base_median not in (0, None) and cand_median is not None:
+        delta_percent = (cand_median / base_median - 1) * 100
+        relative_delta = abs(cand_median - base_median) / abs(base_median)
+        # Allow 1e-12 relative tolerance so IEEE-754 rounding at exact spread equality does not fail,
+        # while abs_tol=0.0 ensures any non-zero shift fails when max_relative_range == 0.0.
+        within_spread = (
+            relative_delta <= max_relative_range
+            or math.isclose(relative_delta, max_relative_range, rel_tol=1e-12, abs_tol=0.0)
+        )
+        passed = within_spread
+    elif base_median == 0 and cand_median == 0:
+        delta_percent = None
+        relative_delta = 0.0
+        within_spread = True
+        passed = True
+    elif base_median is None and cand_median is None:
+        delta_percent = None
+        relative_delta = None
+        within_spread = None
+        passed = True
+    else:
+        # One side is unavailable while the other is finite, or baseline is 0 while candidate is non-zero.
+        delta_percent = None
+        relative_delta = None
+        within_spread = False
+        passed = False
+    entry = {
+        "baseline": baseline,
+        "candidate": candidate,
+        "deltaPercent": delta_percent,
+        "relativeDelta": relative_delta,
+        "maxRelativeRange": max_relative_range,
+        "withinSpread": within_spread,
+        "passed": passed,
+        "noisy": any(d["relativeRange"] is not None and d["relativeRange"] > 0.10 for d in (baseline, candidate)),
+    }
+    if unit is not None:
+        entry["unit"] = unit
+    return entry
+
+
+def apply_gate(report, baseline_repetitions, candidate_repetitions, min_repetitions=MIN_REPETITIONS):
+    failed_metrics = [name for name, row in report["metrics"].items() if not row["passed"]]
+    insufficient = min(baseline_repetitions, candidate_repetitions) < min_repetitions
+    passed = not insufficient and not failed_metrics
+    report["insufficientRepetitions"] = insufficient
+    report["failedMetrics"] = failed_metrics
+    report["passed"] = passed
+    report["gate"] = {
+        "passed": passed,
+        "minRepetitions": min_repetitions,
+        "insufficientRepetitions": insufficient,
+        "failedMetrics": failed_metrics,
+    }
+    return report
+
+
+def emit_comparison(args, report):
+    check = getattr(args, "check", False)
+    text = json.dumps(report, indent=2, allow_nan=False)
+    if args.output:
+        args.output.write_text(text + "\n")
+    print_comparison(report, check=check)
+    if check and not report["passed"]:
+        reasons = []
+        if report.get("insufficientRepetitions"):
+            reasons.append(f"fewer than {MIN_REPETITIONS} repetitions")
+        if report.get("failedMetrics"):
+            reasons.append("median delta exceeded spread for " + ", ".join(report["failedMetrics"]))
+        raise ValueError("Comparison gate failed: " + "; ".join(reasons))
+
+
+def print_comparison(report, check=False):
     def number(value):
         return "unavailable" if value is None else f"{value:.5g}"
 
@@ -375,12 +455,32 @@ def print_comparison(report):
         ]
         delta = row["deltaPercent"]
         label = name + (" (" + row["unit"] + ")" if "unit" in row else "")
+        notes = []
+        if row.get("noisy"):
+            notes.append("noisy")
+        if not row.get("passed", True):
+            notes.append(
+                "exceeded spread"
+                if row.get("relativeDelta") is not None and row.get("maxRelativeRange") is not None
+                else "gate failed"
+            )
+        suffix = "; " + ", ".join(notes) if notes else ""
         print(f"{label} | {ranges[0]} | {ranges[1]} | "
               + ("n/a" if delta is None else f"{delta:+.1f}%")
-              + ("; noisy" if row.get("noisy") else ""))
+              + suffix)
     if report.get("insufficientRepetitions"):
         print("WARNING: fewer than three repetitions; exploratory evidence only.")
     print(report["interpretation"])
+    if check:
+        if report["passed"]:
+            print(f"PASS: all metrics within spread across at least {MIN_REPETITIONS} repetitions.")
+        else:
+            reasons = []
+            if report.get("insufficientRepetitions"):
+                reasons.append(f"fewer than {MIN_REPETITIONS} repetitions")
+            if report.get("failedMetrics"):
+                reasons.append("median delta exceeded spread for " + ", ".join(report["failedMetrics"]))
+            print("FAIL: " + "; ".join(reasons) + ".")
 
 
 def compare(args):
@@ -418,27 +518,22 @@ def compare(args):
                 [r["summary"]["perRole"][role][name] for r in after],
             )
     for name, (baseline_values, candidate_values) in summaries.items():
-        a = distribution(baseline_values)
-        b = distribution(candidate_values)
-        metrics[name] = {
-            "baseline": a, "candidate": b,
-            "deltaPercent": (b["median"] / a["median"] - 1) * 100
-            if a["median"] not in (0, None) and b["median"] is not None else None,
-            "noisy": any(d["relativeRange"] is not None and d["relativeRange"] > 0.10 for d in (a, b)),
-        }
-    report = {
-        "schemaVersion": SCHEMA, "baseline": str(args.baseline), "candidate": str(args.candidate),
-        "baselineRevision": base["environment"]["gitRevision"],
-        "candidateRevision": candidate["environment"]["gitRevision"],
-        "baselineRepetitions": len(before), "candidateRepetitions": len(after),
-        "insufficientRepetitions": min(len(before), len(after)) < 3,
-        "metrics": metrics,
-        "interpretation": "Descriptive comparison only; inspect spread, latency, role metrics, and raw artifacts.",
-    }
-    text = json.dumps(report, indent=2, allow_nan=False)
-    if args.output:
-        args.output.write_text(text + "\n")
-    print_comparison(report)
+        metrics[name] = compare_distributions(
+            distribution(baseline_values), distribution(candidate_values)
+        )
+    report = apply_gate(
+        {
+            "schemaVersion": SCHEMA, "baseline": str(args.baseline), "candidate": str(args.candidate),
+            "baselineRevision": base["environment"]["gitRevision"],
+            "candidateRevision": candidate["environment"]["gitRevision"],
+            "baselineRepetitions": len(before), "candidateRepetitions": len(after),
+            "metrics": metrics,
+            "interpretation": "Descriptive comparison only; inspect spread, latency, role metrics, and raw artifacts.",
+        },
+        len(before),
+        len(after),
+    )
+    emit_comparison(args, report)
 
 
 def compare_micro(args):
@@ -469,6 +564,8 @@ def compare_micro(args):
         "warmupIterations", "warmupTime", "warmupBatchSize", "measurementIterations",
         "measurementTime", "measurementBatchSize",
     )
+    baseline_forks = []
+    candidate_forks = []
     for name, a in tables[0].items():
         b = tables[1][name]
         if any(a.get(key) != b.get(key) for key in settings):
@@ -481,22 +578,22 @@ def compare_micro(args):
             candidate = after[metric]
             if baseline["scoreUnit"] != candidate["scoreUnit"]:
                 raise ValueError(f"Incompatible JMH units: {name}/{metric}")
+            baseline_forks.append(len(baseline["rawData"]))
+            candidate_forks.append(len(candidate["rawData"]))
             x = distribution([v for fork in baseline["rawData"] for v in fork])
             y = distribution([v for fork in candidate["rawData"] for v in fork])
-            metrics[f"{name}/{metric}"] = {
-                "unit": baseline["scoreUnit"], "baseline": x, "candidate": y,
-                "deltaPercent": (y["median"] / x["median"] - 1) * 100
-                if x["median"] not in (0, None) and y["median"] is not None else None,
-                "noisy": any(d["relativeRange"] is not None and d["relativeRange"] > 0.10 for d in (x, y)),
-            }
-    report = {
-        "schemaVersion": SCHEMA, "kind": "jmh", "metrics": metrics,
-        "interpretation": "Descriptive fork/iteration distributions; verify in whole-framework runs.",
-    }
-    text = json.dumps(report, indent=2, allow_nan=False)
-    if args.output:
-        args.output.write_text(text + "\n")
-    print_comparison(report)
+            metrics[f"{name}/{metric}"] = compare_distributions(x, y, unit=baseline["scoreUnit"])
+    report = apply_gate(
+        {
+            "schemaVersion": SCHEMA, "kind": "jmh",
+            "baselineRepetitions": min(baseline_forks), "candidateRepetitions": min(candidate_forks),
+            "metrics": metrics,
+            "interpretation": "Descriptive fork/iteration distributions; verify in whole-framework runs.",
+        },
+        min(baseline_forks),
+        min(candidate_forks),
+    )
+    emit_comparison(args, report)
 
 
 def micro(args):
@@ -560,6 +657,11 @@ def parser():
     comparison.add_argument("candidate", type=Path)
     comparison.add_argument("--output", type=Path)
     comparison.add_argument("--micro", action="store_true", help="Compare equivalent JMH experiments")
+    comparison.add_argument(
+        "--check",
+        action="store_true",
+        help="Exit non-zero if either side has fewer than 3 repetitions or any median delta exceeds the larger relative range",
+    )
     comparison.set_defaults(handler=compare)
     jmh = commands.add_parser("micro", help="Pass arguments after -- to JMH (e.g. -prof gc)")
     jmh.add_argument("--output", type=Path, required=True)

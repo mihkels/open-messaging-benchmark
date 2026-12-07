@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -1240,19 +1241,23 @@ class WorkloadGeneratorLifecycleTest {
         Workload producerOnlyWorkload = workload();
         producerOnlyWorkload.subscriptionsPerTopic = 0;
         producerOnlyWorkload.consumerPerSubscription = 2;
-        assertPreflightPasses(
-                Optional.of(infoWithCapabilities(new DriverCapabilities(true, true, false))),
-                producerOnlyWorkload);
+        Worker producerOnly =
+                assertPreflightPasses(
+                        Optional.of(infoWithCapabilities(new DriverCapabilities(true, true, false))),
+                        producerOnlyWorkload);
+        verify(producerOnly).createConsumers(argThat(a -> !a.sharedSubscriptions));
 
         Workload consumerOnlyWorkload = workload();
         consumerOnlyWorkload.producersPerTopic = 0;
         consumerOnlyWorkload.headers = new MessageHeaders(2, 8);
-        assertPreflightPasses(
-                Optional.of(infoWithCapabilities(new DriverCapabilities(false, true, true))),
-                consumerOnlyWorkload);
+        Worker consumerOnly =
+                assertPreflightPasses(
+                        Optional.of(infoWithCapabilities(new DriverCapabilities(false, true, true))),
+                        consumerOnlyWorkload);
+        verify(consumerOnly).startLoad(argThat(a -> a.headers() == null));
     }
 
-    private static void assertPreflightPasses(Optional<DriverInfo> info, Workload workload)
+    private static Worker assertPreflightPasses(Optional<DriverInfo> info, Workload workload)
             throws Exception {
         Worker worker = worker();
         when(worker.info()).thenReturn(info);
@@ -1263,6 +1268,7 @@ class WorkloadGeneratorLifecycleTest {
                     .hasMessage("stop-after-setup");
         }
         verify(worker).createTopics(any());
+        return worker;
     }
 
     private static void assertCapabilityRejectedBeforeCreateTopics(

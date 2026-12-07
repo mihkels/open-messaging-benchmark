@@ -204,7 +204,7 @@ public final class WorkloadGenerator implements WorkloadRun {
                         workload.keyDistributor,
                         workload.keyDistribution,
                         workload.verifyDelivery,
-                        workload.headers,
+                        sendsHeaders() ? workload.headers : null,
                         workload.partitionTelemetry);
         String source = payloadSource();
         log.info(
@@ -663,9 +663,18 @@ public final class WorkloadGenerator implements WorkloadRun {
                 .ifPresent(capabilities ->
                         UnsupportedCapabilityException.checkSupported(
                                 capabilities,
-                                workload.headers != null && workload.producersPerTopic > 0,
+                                sendsHeaders(),
                                 workload.partitionTelemetry,
-                                workload.subscriptionsPerTopic > 0 && workload.consumerPerSubscription > 1));
+                                usesSharedSubscriptions()));
+    }
+
+    // Role-scoped so preflight and the assignments sent to workers agree on what is required.
+    private boolean sendsHeaders() {
+        return workload.headers != null && workload.producersPerTopic > 0;
+    }
+
+    private boolean usesSharedSubscriptions() {
+        return workload.subscriptionsPerTopic > 0 && workload.consumerPerSubscription > 1;
     }
 
     private void createConsumers(List<String> topics) {
@@ -685,7 +694,7 @@ public final class WorkloadGenerator implements WorkloadRun {
         Collections.shuffle(consumerAssignment.topicsSubscriptions);
         consumerAssignment.verifyDelivery = workload.verifyDelivery;
         consumerAssignment.partitionTelemetry = workload.partitionTelemetry;
-        consumerAssignment.sharedSubscriptions = workload.consumerPerSubscription > 1;
+        consumerAssignment.sharedSubscriptions = usesSharedSubscriptions();
 
         Timer timer = new Timer();
 

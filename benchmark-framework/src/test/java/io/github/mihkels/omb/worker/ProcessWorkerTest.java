@@ -102,11 +102,14 @@ class ProcessWorkerTest {
         bundle(
                 "zone", "fixture.zone.ZoneDriver", "System.getProperty(\"zone.id\", \"unset\")", "", lib1);
         bundle(
-                "relative",
-                "fixture.relative.RelativeDriver",
-                "\"relative\"",
-                "if (!java.nio.file.Files.exists(config.toAbsolutePath().resolveSibling(\"driver-sibling\")))"
-                        + " throw new java.io.IOException(\"missing sibling of driver configuration\");",
+                "yamlcopy",
+                "fixture.yamlcopy.YamlCopyDriver",
+                "\"yamlcopy\"",
+                "String body = java.nio.file.Files.readString(config);"
+                        + " if (!body.contains(\"customSetting: transferred-over-http\"))"
+                        + " throw new java.io.IOException(\"missing yaml body\");"
+                        + " if (java.nio.file.Files.exists(config.toAbsolutePath().resolveSibling(\"driver-sibling\")))"
+                        + " throw new java.io.IOException(\"unexpected sibling access\");",
                 lib1);
         bundle(
                 "hung",
@@ -587,10 +590,14 @@ class ProcessWorkerTest {
     }
 
     @Test
-    void preservesLocalDriverConfigurationPath() throws Exception {
+    void sendsDriverConfigurationYamlOverHttp() throws Exception {
         Files.writeString(dir.resolve("driver-sibling"), "fixture");
+        Path file = Files.createTempFile(dir, "driver-yamlcopy", ".yaml");
+        Files.writeString(
+                file,
+                "name: test\ndriverClass: fixture.yamlcopy.YamlCopyDriver\ncustomSetting: transferred-over-http\n");
         try (ProcessWorker worker = newWorker()) {
-            worker.initializeDriver(config("fixture.relative.RelativeDriver"));
+            worker.initializeDriver(file);
             assertThat(worker.createTopics(new TopicsInfo(1, 1))).hasSize(1);
         }
     }

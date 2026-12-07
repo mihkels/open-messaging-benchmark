@@ -27,7 +27,6 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +42,6 @@ import org.slf4j.LoggerFactory;
 public final class DriverProcessMain {
 
     private static final Logger log = LoggerFactory.getLogger(DriverProcessMain.class);
-    static final String INITIALIZE_DRIVER_LOCAL = "/initialize-driver-local";
     private static final Duration SHUTDOWN_TIMEOUT = Duration.ofSeconds(10);
     static final String KAFKA_CONFIG_PROVIDERS = "org.apache.kafka.automatic.config.providers";
     static final String CONFIGURATION2_LOOKUPS =
@@ -114,10 +112,6 @@ public final class DriverProcessMain {
             return;
         }
         String token = DriverProcessServer.readToken(tokenFile);
-        // The supervisor's work directory, which holds the port file
-        Path workDir =
-                Objects.requireNonNull(
-                        portFile.toAbsolutePath().getParent(), "Port file has no parent directory");
 
         Thread supervisorMonitor =
                 Thread.ofPlatform()
@@ -131,8 +125,7 @@ public final class DriverProcessMain {
         registry.config().commonTags(commonTags(tags));
         new JvmResourceMetrics().bindTo(registry, "driver");
         LocalWorker worker = new LocalWorker(registry);
-        DriverProcessServer handler =
-                new DriverProcessServer(worker, prometheus::scrape, token, workDir);
+        DriverProcessServer handler = new DriverProcessServer(worker, prometheus::scrape, token);
         Javalin app =
                 Javalin.create(config -> {
                     config.startup.showJavalinBanner = false;

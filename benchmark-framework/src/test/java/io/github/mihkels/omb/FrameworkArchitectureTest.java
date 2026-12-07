@@ -89,6 +89,7 @@ class FrameworkArchitectureTest {
                     WORKER_PACKAGE + ".PayloadSampler",
                     WORKER_PACKAGE + ".RunCallbacks",
                     WORKER_PACKAGE + ".TrackedTask",
+                    WORKER_PACKAGE + ".UnsupportedCapabilityException",
                     WORKER_PACKAGE + ".WorkerClock",
                     WORKER_PACKAGE + ".Worker",
                     WORKER_PACKAGE + ".WorkerHandler",

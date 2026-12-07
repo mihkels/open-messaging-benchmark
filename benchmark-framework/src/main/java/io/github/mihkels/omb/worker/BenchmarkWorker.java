@@ -198,6 +198,9 @@ public final class BenchmarkWorker {
             log.debug("Driver metrics unavailable", e);
             return supervisor;
         }
+        if (driverMetrics.isEmpty()) {
+            return supervisor;
+        }
         return mergeMetrics(supervisor, driverMetrics);
     }
 

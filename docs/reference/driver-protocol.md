@@ -22,10 +22,10 @@ JSON fixtures in `benchmark-framework/src/test/resources/golden/driver-protocol/
 !!! note "Implementation status"
 This page specifies the target protocol v1 contract from
 [ADR 0023](../development/adr/0023-language-neutral-driver-protocol.md) (currently `Proposed`).
-The current Java worker supervisor (`DriverProcess.start`) still launches a classpath JVM
-running `DriverProcessMain` and authorizes a local configuration file path without querying
-`GET /info`; migrating the supervisor to spawn bundle `command` executables, send driver YAML
-inline, and check `GET /info` before initialization is tracked in follow-up issues.
+Inline YAML initialization (`POST /initialize-driver`), JSON `{kind, message}` error bodies,
+nullable `load.gc`, and `404` tolerance on `GET /metrics` are implemented; migrating
+`DriverProcess.start` to spawn bundle `command` executables and querying `GET /info` before and
+after driver initialization remain in follow-up issues.
 
 ```text
 coordinator ──worker API (HTTP/2 / TLS)──> worker supervisor (Java)

@@ -16,8 +16,8 @@ package io.github.mihkels.omb.worker;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -32,11 +32,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.util.Base64;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,17 +51,13 @@ class DriverProcessServerTest {
     @TempDir Path tempDir;
 
     private final Worker worker = mock(Worker.class);
-    private Path workDir;
-    private Path config;
     private DriverProcessServer server;
     private Javalin app;
     private String host;
 
     @BeforeEach
-    void startServer() throws IOException {
-        workDir = Files.createDirectory(tempDir.resolve("work"));
-        config = Files.writeString(tempDir.resolve("driver.yaml"), "driverClass: x\n");
-        server = new DriverProcessServer(worker, () -> "metric 1\n", TOKEN, workDir);
+    void startServer() {
+        server = new DriverProcessServer(worker, () -> "metric 1\n", TOKEN);
         app =
                 Javalin.create(c -> {
                     c.startup.showJavalinBanner = false;
@@ -78,11 +73,12 @@ class DriverProcessServerTest {
         server.close();
     }
 
-    private HttpResponse<String> send(String method, String path, String body, String authorization)
+    private HttpResponse<String> send(
+            String method, String path, String contentType, String body, String authorization)
             throws Exception {
         HttpRequest.Builder request =
                 HttpRequest.newBuilder(URI.create(host + path))
-                        .header("Content-Type", "application/json")
+                        .header("Content-Type", contentType)
                         .method(
                                 method,
                                 body == null
@@ -96,105 +92,70 @@ class DriverProcessServerTest {
         }
     }
 
-    private static String json(Path path) {
-        return "\"" + path.toString().replace("\\", "\\\\") + "\"";
-    }
-
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "Bearer ", "Bearer wrong-token", "Basic abc"})
     void rejectsRequestsWithoutTheProcessToken(String authorization) throws Exception {
-        DriverProcessServer.authorizeConfig(workDir, config);
-
-        assertThat(send("GET", HttpWorkerClient.METRICS_PATH, null, authorization).statusCode())
-                .isEqualTo(401);
-        assertThat(send("GET", WorkerHandler.PERIOD_STATS, null, authorization).statusCode())
+        assertThat(
+                        send("GET", HttpWorkerClient.METRICS_PATH, "application/json", null, authorization)
+                                .statusCode())
                 .isEqualTo(401);
         assertThat(
-                        send("POST", DriverProcessMain.INITIALIZE_DRIVER_LOCAL, json(config), authorization)
+                        send("GET", WorkerHandler.PERIOD_STATS, "application/json", null, authorization)
+                                .statusCode())
+                .isEqualTo(401);
+        assertThat(
+                        send(
+                                        "POST",
+                                        WorkerHandler.INITIALIZE_DRIVER,
+                                        "application/yaml",
+                                        "driverClass: x\n",
+                                        authorization)
                                 .statusCode())
                 .isEqualTo(401);
         // The token check runs ahead of the Content-Type check
-        assertThat(send("POST", WorkerHandler.STOP_ALL, null, authorization).statusCode())
+        assertThat(
+                        send("POST", WorkerHandler.STOP_ALL, "application/json", null, authorization)
+                                .statusCode())
                 .isEqualTo(401);
         verifyNoInteractions(worker);
     }
 
     @Test
-    void servesMetricsAndInitializesTheAuthorizedConfigurationWithTheToken() throws Exception {
+    void servesMetricsAndInitializesFromYamlWithTheTokenWithoutLocalPathRoute() throws Exception {
         String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
-        DriverProcessServer.authorizeConfig(workDir, config);
 
-        HttpResponse<String> metrics = send("GET", HttpWorkerClient.METRICS_PATH, null, bearer);
+        HttpResponse<String> metrics =
+                send("GET", HttpWorkerClient.METRICS_PATH, "application/json", null, bearer);
         assertThat(metrics.statusCode()).isEqualTo(200);
         assertThat(metrics.body()).isEqualTo("metric 1\n");
 
+        AtomicReference<String> receivedYaml = new AtomicReference<>();
+        doAnswer(
+                        invocation -> {
+                            Path configCopy = invocation.getArgument(0);
+                            receivedYaml.set(Files.readString(configCopy, StandardCharsets.UTF_8));
+                            return null;
+                        })
+                .when(worker)
+                .initializeDriver(any());
+
         assertThat(
-                        send("POST", DriverProcessMain.INITIALIZE_DRIVER_LOCAL, json(config), bearer)
+                        send(
+                                        "POST",
+                                        WorkerHandler.INITIALIZE_DRIVER,
+                                        "application/yaml",
+                                        "driverClass: x\n",
+                                        bearer)
                                 .statusCode())
                 .isEqualTo(200);
-        verify(worker).initializeDriver(config.toAbsolutePath());
-    }
+        verify(worker).initializeDriver(any());
+        assertThat(receivedYaml.get()).isEqualTo("driverClass: x\n");
 
-    @Test
-    void rejectsConfigurationPathsTheSupervisorDidNotAuthorize() throws Exception {
-        String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
-        Path other = Files.writeString(tempDir.resolve("other.yaml"), "driverClass: y\n");
-        Path missing = tempDir.resolve("missing.yaml");
-        Path escape = workDir.resolve("..").resolve("other.yaml");
-
-        // Nothing authorized yet
         assertThat(
-                        send("POST", DriverProcessMain.INITIALIZE_DRIVER_LOCAL, json(config), bearer)
+                        send("POST", "/initialize-driver-local", "application/json", "\"/tmp/d.yaml\"", bearer)
                                 .statusCode())
-                .isEqualTo(400);
-
-        DriverProcessServer.authorizeConfig(workDir, config);
-        for (String body : new String[] {json(other), json(missing), json(escape), "null", "{", "1"}) {
-            HttpResponse<String> response =
-                    send("POST", DriverProcessMain.INITIALIZE_DRIVER_LOCAL, body, bearer);
-            assertThat(response.statusCode()).as(body).isEqualTo(400);
-            assertThat(response.body()).contains("not authorized");
-        }
-        verify(worker, never()).initializeDriver(any());
-    }
-
-    @Test
-    void followsSymbolicLinksBeforeComparingWithTheAuthorizedPath() throws Exception {
-        Path link = tempDir.resolve("link.yaml");
-        Path outside = Files.writeString(tempDir.resolve("outside.yaml"), "driverClass: z\n");
-        Files.createSymbolicLink(link, outside);
-        DriverProcessServer.authorizeConfig(workDir, config);
-
-        assertThat(server.allowedConfig(json(link))).isEmpty();
-
-        DriverProcessServer.authorizeConfig(workDir, link);
-        assertThat(server.allowedConfig(json(link))).contains(link);
-        assertThat(server.allowedConfig(json(outside))).contains(outside);
-    }
-
-    @Test
-    void rejectsADirectoryEvenWhenAuthorized() throws IOException {
-        Path directory = Files.createDirectory(tempDir.resolve("dir"));
-        DriverProcessServer.authorizeConfig(workDir, directory);
-
-        assertThat(server.allowedConfig(json(directory))).isEmpty();
-    }
-
-    @Test
-    void recordsTheAuthorizedPathInAnOwnerOnlyFile() throws IOException {
-        DriverProcessServer.authorizeConfig(workDir, config);
-        DriverProcessServer.authorizeConfig(workDir, config);
-
-        Path record = workDir.resolve(DriverProcessServer.CONFIG_PATH_FILE);
-        assertThat(Files.readString(record, StandardCharsets.UTF_8))
-                .isEqualTo(config.toRealPath().toString());
-        if (Files.getFileStore(record).supportsFileAttributeView("posix")) {
-            assertThat(Files.getPosixFilePermissions(record))
-                    .isEqualTo(EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-        }
-        assertThatThrownBy(() -> DriverProcessServer.authorizeConfig(workDir, tempDir.resolve("none")))
-                .isInstanceOf(IOException.class);
+                .isEqualTo(404);
     }
 
     @Test

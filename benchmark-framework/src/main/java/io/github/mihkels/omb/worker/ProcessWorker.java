@@ -174,8 +174,7 @@ public class ProcessWorker implements Worker {
             if (currentPhase != null) {
                 client.setPhase(currentPhase);
             }
-            starting.authorizeConfig(driverConfigFile);
-            client.initializeDriverFromLocalPath(driverConfigFile);
+            client.initializeDriver(driverConfigFile);
             lastError = null;
         } catch (Exception e) {
             String failure = starting.describeFailure(e);

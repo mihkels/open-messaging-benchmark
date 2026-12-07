@@ -94,6 +94,19 @@ class HtmlReportTest {
     }
 
     @Test
+    void embedsWorkerHealthWithoutGcAndGuardsGcSeries() {
+        TestResult result = result("A", 1);
+        result.workerHealth = List.of(new WorkerLoad(0.7, null));
+
+        String html = HtmlReport.render(Map.of("r.json", result));
+
+        assertThat(html).contains("h.gc != null");
+        JsonNode entry = data(html).get("r.json").get("workerHealth").get(0);
+        assertThat(entry.get("cpu").doubleValue()).isEqualTo(0.7);
+        assertThat(entry.has("gc")).isFalse();
+    }
+
+    @Test
     void resultStringsCannotCloseTheDataElement() {
         TestResult result = result("A", 1);
         result.workload = "</script><script>alert(1)</script>";

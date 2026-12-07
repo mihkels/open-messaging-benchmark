@@ -454,6 +454,18 @@ class RunChecksTest {
     }
 
     @Test
+    void generatorSaturationHandlesNullGcLoad() {
+        TestResult result = healthy();
+        result.workerHealth = new ArrayList<>(Collections.nCopies(PERIODS, new WorkerLoad(0.5, null)));
+        assertThat(new RunChecks().evaluate(workload(), result)).isEmpty();
+
+        result.workerHealth.set(5, new WorkerLoad(0.93, null));
+        Finding cpu = only(new RunChecks().evaluate(workload(), result));
+        assertThat(cpu.check()).isEqualTo("generatorSaturation");
+        assertThat(cpu.value()).isEqualTo(0.93);
+    }
+
+    @Test
     void findingsRoundTripWithLowercaseSeverity() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         TestResult result = new TestResult();

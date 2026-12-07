@@ -61,6 +61,11 @@ class BenchmarkWorkerMetricsTest {
     }
 
     @Test
+    void servesSupervisorMetricsWhenDriverOmitsMetrics() {
+        assertThat(BenchmarkWorker.metrics("supervisor 1\n", () -> "")).isEqualTo("supervisor 1\n");
+    }
+
+    @Test
     void mergesMultipleSharedFamiliesContiguouslyInFirstSeenOrder() {
         String supervisor =
                 """

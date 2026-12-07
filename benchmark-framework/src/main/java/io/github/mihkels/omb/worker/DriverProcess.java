@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -191,18 +190,6 @@ final class DriverProcess {
 
     Optional<HttpWorkerClient> client() {
         return Optional.ofNullable(client);
-    }
-
-    /**
-     * Authorizes the driver process to read a driver configuration, which it then reads from its
-     * original location.
-     *
-     * @param driverConfigFile the configuration
-     * @throws IOException if the configuration does not exist or cannot be authorized
-     */
-    void authorizeConfig(Path driverConfigFile) throws IOException {
-        DriverProcessServer.authorizeConfig(
-                Objects.requireNonNull(workDir, "driver work directory after start"), driverConfigFile);
     }
 
     OptionalLong pid() {

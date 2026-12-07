@@ -256,7 +256,7 @@ class HttpWorkerClientLifecycleTest {
                 try (HttpWorkerClient remote = new HttpWorkerClient("http://127.0.0.1:" + app.port())) {
                     assertThatThrownBy(remote::stopAll)
                             .hasStackTraceContaining("primary close failure")
-                            .hasStackTraceContaining("suppressed: java.io.IOException: additional close failure");
+                            .hasStackTraceContaining("suppressed: additional close failure");
                 }
             } finally {
                 app.stop();

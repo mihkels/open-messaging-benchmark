@@ -355,10 +355,8 @@ public final class LocalWorker implements Worker {
         List<Map<String, byte[]>> headers = List.of();
         if (headerConfig != null) {
             if (!current.requireDriver().supportsHeaders()) {
-                throw new IllegalArgumentException(
-                        "Driver "
-                                + current.requireDriver().getClass().getName()
-                                + " does not support message headers; remove 'headers' from the workload");
+                throw new UnsupportedCapabilityException(
+                        "Driver does not support message headers; remove 'headers' from the workload");
             }
             // Generated once per load, so SecureRandom costs nothing on the send path
             headers = headerConfig.pool(new SecureRandom());
@@ -385,20 +383,16 @@ public final class LocalWorker implements Worker {
     // Refuses telemetry rather than reporting an empty summary for a driver that cannot supply it
     private static void requirePartitionTelemetry(Run current) {
         if (!current.requireDriver().supportsPartitionTelemetry()) {
-            throw new IllegalArgumentException(
-                    "Driver "
-                            + current.requireDriver().getClass().getName()
-                            + " does not support partition telemetry; remove 'partitionTelemetry' from the"
+            throw new UnsupportedCapabilityException(
+                    "Driver does not support partition telemetry; remove 'partitionTelemetry' from the"
                             + " workload");
         }
     }
 
     private static void requireSharedSubscriptions(Run current) {
         if (!current.requireDriver().supportsSharedSubscriptions()) {
-            throw new IllegalArgumentException(
-                    "Driver "
-                            + current.requireDriver().getClass().getName()
-                            + " does not support shared subscriptions; set 'consumerPerSubscription: 1'"
+            throw new UnsupportedCapabilityException(
+                    "Driver does not support shared subscriptions; set 'consumerPerSubscription: 1'"
                             + " in the workload");
         }
     }

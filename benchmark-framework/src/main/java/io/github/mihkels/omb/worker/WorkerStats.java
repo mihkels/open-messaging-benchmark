@@ -188,11 +188,11 @@ public class WorkerStats {
         long cpu = JvmResourceMetrics.processCpuNanos();
         long gc = JvmResourceMetrics.gcPauseMillis();
         WorkerLoad load =
-                cpu < 0 || gc < 0 || lastCpuNanos < 0 || lastGcMillis < 0
+                cpu < 0 || lastCpuNanos < 0
                         ? null
                         : WorkerLoad.of(
                                 cpu - lastCpuNanos,
-                                gc - lastGcMillis,
+                                gc < 0 || lastGcMillis < 0 ? -1 : gc - lastGcMillis,
                                 now - lastLoadNanos,
                                 Runtime.getRuntime().availableProcessors());
         lastLoadNanos = now;

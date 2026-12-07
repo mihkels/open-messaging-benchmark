@@ -96,11 +96,11 @@ The `clockOffset` check reads the per-worker offsets the coordinator measures in
 recorded in `metadata.clockOffsets`; [Clock offset](../methodology/latency-and-backlog.md#clock-offset)
 explains how to read them.
 
-The `generatorSaturation` check reads `workerHealth`, the highest worker CPU and GC load in each
-period; [Monitoring](monitoring.md#load-generator-saturation) explains it. For `producerRate: 0`
-runs, `rateProbe` records each step of the max-rate probe, so the rate it settled on can be
-explained; see the [results schema](../reference/results-schema.md#rate-probe). The
-[HTML report](html-report.md) charts both.
+The `generatorSaturation` check reads `workerHealth`, the highest worker CPU and optional
+runtime-specific GC load in each period; [Monitoring](monitoring.md#load-generator-saturation)
+explains it. For `producerRate: 0` runs, `rateProbe` records each step of the max-rate probe, so
+the rate it settled on can be explained; see the [results schema](../reference/results-schema.md#rate-probe).
+The [HTML report](html-report.md) charts both.
 
 Runs that stall or lose a worker fail outright instead of producing a finding. Tune or disable the
 checks with the workload's [`checks`](../reference/workload-schema.md#run-checks) block.

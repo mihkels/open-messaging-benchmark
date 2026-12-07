@@ -36,6 +36,7 @@ import static org.asynchttpclient.Dsl.asyncHttpClient;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
@@ -65,6 +66,7 @@ import org.asynchttpclient.Response;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectWriter;
 
@@ -83,6 +85,7 @@ public final class HttpWorkerClient implements Worker {
     private static final String CONTENT_TYPE = "Content-Type";
     private static final byte[] EMPTY_BODY = new byte[0];
     private static final int HTTP_OK = 200;
+    private static final int HTTP_NOT_FOUND = 404;
     private static final int HTTP_UNAVAILABLE = 503;
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(10);
     private static final ObjectMapper mapper = ObjectMappers.DEFAULT.mapper();
@@ -232,12 +235,6 @@ public final class HttpWorkerClient implements Worker {
         sendPost(SET_PHASE, writer.writeValueAsBytes(phase));
     }
 
-    void initializeDriverFromLocalPath(Path configurationFile) {
-        sendPost(
-                DriverProcessMain.INITIALIZE_DRIVER_LOCAL,
-                writer.writeValueAsBytes(configurationFile.toAbsolutePath().toString()));
-    }
-
     @SuppressWarnings("unchecked")
     @Override
     public List<String> createTopics(TopicsInfo topicsInfo) {
@@ -303,11 +300,22 @@ public final class HttpWorkerClient implements Worker {
     /**
      * Scrapes the Prometheus metrics at {@value #METRICS_PATH}, within {@link #SCRAPE_TIMEOUT}.
      *
-     * @return the metrics in the Prometheus text format
-     * @throws IllegalStateException if the response status is not 200
+     * @return the metrics in the Prometheus text format, or empty when the endpoint returns 404
+     * @throws IllegalStateException if the response status is neither 200 nor 404
      */
     public String scrapeMetrics() {
-        return getText(METRICS_PATH, SCRAPE_TIMEOUT);
+        CompletableFuture<String> request =
+                timed(authorized(httpClient.prepareGet(host + METRICS_PATH)), SCRAPE_TIMEOUT)
+                        .execute()
+                        .toCompletableFuture()
+                        .thenApply(response -> {
+                            if (response.getStatusCode() == HTTP_NOT_FOUND) {
+                                return "";
+                            }
+                            checkResponse("get", METRICS_PATH, response);
+                            return response.getResponseBody();
+                        });
+        return await("get", METRICS_PATH, SCRAPE_TIMEOUT, request);
     }
 
     /**
@@ -508,6 +516,11 @@ public final class HttpWorkerClient implements Worker {
                     path,
                     response.getStatusCode(),
                     body);
+            ErrorResponse error = parseErrorResponse(body);
+            String detail =
+                    error != null
+                            ? " (" + error.kind().wireValue() + "): " + error.message()
+                            : (body == null || body.isBlank() ? "" : ": " + body);
             String message =
                     "HTTP "
                             + method
@@ -516,11 +529,22 @@ public final class HttpWorkerClient implements Worker {
                             + path
                             + " failed with code "
                             + response.getStatusCode()
-                            + (body == null || body.isBlank() ? "" : ": " + body);
+                            + detail;
             if (isPermanentClientError(response.getStatusCode())) {
-                throw new WorkerRejectedException(message);
+                throw new WorkerRejectedException(message, error != null ? error.kind() : null);
             }
             throw new IllegalStateException(message);
+        }
+    }
+
+    private static @Nullable ErrorResponse parseErrorResponse(@Nullable String body) {
+        if (body == null || !body.stripLeading().startsWith("{")) {
+            return null;
+        }
+        try {
+            return mapper.readValue(body, ErrorResponse.class);
+        } catch (JacksonException | IllegalArgumentException _) {
+            return null;
         }
     }
 

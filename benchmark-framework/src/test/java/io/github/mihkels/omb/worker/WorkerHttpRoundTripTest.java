@@ -28,12 +28,14 @@ import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
 import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import io.javalin.Javalin;
 import java.io.IOException;
 import java.net.URI;
@@ -174,9 +176,9 @@ class WorkerHttpRoundTripTest {
 
         if (fail) {
             assertThatThrownBy(() -> remote.initializeDriver(config))
-                    .isInstanceOf(IllegalStateException.class)
+                    .isExactlyInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("HTTP post " + host + WorkerHandler.INITIALIZE_DRIVER)
-                    .hasMessageContaining("code 500: java.io.IOException: driver initialization rejected");
+                    .hasMessageContaining("code 500 (internal): driver initialization rejected");
         } else {
             remote.initializeDriver(config);
         }
@@ -263,9 +265,9 @@ class WorkerHttpRoundTripTest {
                                 + " "
                                 + host
                                 + path
-                                + " failed with code 500: java.lang.IllegalStateException: worker rejected request"
-                                + " | caused by: java.io.IOException: driver cause"
-                                + " | suppressed: java.io.IOException: cleanup failure")
+                                + " failed with code 500 (internal): worker rejected request"
+                                + " | caused by: driver cause"
+                                + " | suppressed: cleanup failure")
                 .hasNoCause();
     }
 
@@ -307,9 +309,65 @@ class WorkerHttpRoundTripTest {
         assertThatThrownBy(() ->
                         remote.startLoad(new ProducerWorkAssignment(List.of(), 10, KeyDistributorType.NO_KEY)))
                 .isInstanceOf(WorkerRejectedException.class)
-                .hasMessageContaining(
-                        "code 400: java.lang.IllegalArgumentException: payload list must not be empty");
+                .satisfies(e ->
+                        assertThat(((WorkerRejectedException) e).kind())
+                                .isEqualTo(ErrorResponse.Kind.INVALID_REQUEST))
+                .hasMessageContaining("code 400 (invalid_request): payload list must not be empty");
         verify(worker).startLoad(any());
+    }
+
+    @Test
+    void returnsJsonErrorResponsesWithoutJavaClassNamesForUnsupportedCapabilities() throws Exception {
+        doThrow(new UnsupportedCapabilityException("Driver does not support message headers"))
+                .when(worker)
+                .startLoad(any());
+        assertThatThrownBy(() ->
+                        remote.startLoad(
+                                new ProducerWorkAssignment(List.of(new byte[1]), 10, KeyDistributorType.NO_KEY)))
+                .isInstanceOf(WorkerRejectedException.class)
+                .satisfies(e ->
+                        assertThat(((WorkerRejectedException) e).kind())
+                                .isEqualTo(ErrorResponse.Kind.UNSUPPORTED))
+                .hasMessageContaining("code 400 (unsupported): Driver does not support message headers");
+
+        HttpResponse<String> raw =
+                rawPost(
+                        host + WorkerHandler.START_LOAD,
+                        "application/json",
+                        "{\"payloadData\":[\"AA==\"],\"publishRate\":10,\"keyDistributorType\":\"NO_KEY\"}");
+        assertThat(raw.statusCode()).isEqualTo(400);
+        assertThat(raw.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(t -> assertThat(t).contains("application/json"));
+        assertThat(raw.body()).doesNotContain("Exception", "io.github");
+        ErrorResponse error = ObjectMappers.DEFAULT.mapper().readValue(raw.body(), ErrorResponse.class);
+        assertThat(error)
+                .isEqualTo(
+                        new ErrorResponse(
+                                ErrorResponse.Kind.UNSUPPORTED, "Driver does not support message headers"));
+    }
+
+    @Test
+    void toleratesNotFoundOnMetricsScrapeAndFailsOnServerErrors() throws Exception {
+        // WorkerHandler does not register /metrics, so hitting it directly returns 404
+        assertThat(remote.scrapeMetrics()).isEmpty();
+
+        Javalin failingMetrics =
+                Javalin.create(config -> {
+                    config.startup.showJavalinBanner = false;
+                    config.routes.get(
+                            HttpWorkerClient.METRICS_PATH, ctx -> ctx.status(500).result("scrape failed"));
+                });
+        try {
+            failingMetrics.start("127.0.0.1", 0);
+            try (HttpWorkerClient client =
+                    new HttpWorkerClient("http://127.0.0.1:" + failingMetrics.port())) {
+                assertThatThrownBy(client::scrapeMetrics)
+                        .isExactlyInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("failed with code 500: scrape failed");
+            }
+        } finally {
+            failingMetrics.stop();
+        }
     }
 
     @Test

@@ -23,6 +23,7 @@ import com.networknt.schema.SpecificationVersion;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunPhase;
@@ -171,6 +172,7 @@ class DriverProtocolSpecTest {
     @Test
     void javaRecordsRoundTripGoldenFixtures() throws IOException {
         assertRoundTrip("topics-info.json", TopicsInfo.class);
+        assertRoundTrip("error-response.json", ErrorResponse.class);
         assertRoundTrip("topics-response.json", new TypeReference<List<String>>() {});
         assertRoundTrip("create-producers.json", new TypeReference<List<String>>() {});
         assertRoundTrip("consumer-assignment.json", ConsumerAssignment.class);
@@ -182,6 +184,7 @@ class DriverProtocolSpecTest {
         assertRoundTrip("counters-stats.json", CountersStats.class);
         assertRoundTrip("period-stats.json", PeriodStats.class);
         assertRoundTrip("period-stats-minimal.json", PeriodStats.class);
+        assertRoundTrip("period-stats-no-gc.json", PeriodStats.class);
         assertRoundTrip("cumulative-latencies.json", CumulativeLatencies.class);
     }
 

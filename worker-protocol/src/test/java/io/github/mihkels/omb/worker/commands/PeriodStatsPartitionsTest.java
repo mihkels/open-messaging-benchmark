@@ -15,7 +15,6 @@ package io.github.mihkels.omb.worker.commands;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mihkels.omb.driver.RebalanceEvent;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import java.util.List;
 import org.HdrHistogram.Histogram;
@@ -32,7 +31,7 @@ class PeriodStatsPartitionsTest {
         PeriodStats stats =
                 withTelemetry(
                         List.of(partition("t", 0, 5, 2_000)),
-                        List.of(rebalance(null, RebalanceEvent.Kind.ASSIGNED)),
+                        List.of(rebalance(null, RebalanceKind.ASSIGNED)),
                         4);
         String json = mapper.writeValueAsString(stats);
         assertThat(mapper.readValue(json, PeriodStats.class)).isEqualTo(stats);
@@ -43,12 +42,12 @@ class PeriodStatsPartitionsTest {
         PeriodStats first =
                 withTelemetry(
                         List.of(partition("t", 0, 5, 1_000), partition("t", 1, 1, 9_000)),
-                        List.of(rebalance("w1", RebalanceEvent.Kind.REVOKED)),
+                        List.of(rebalance("w1", RebalanceKind.REVOKED)),
                         1);
         PeriodStats second =
                 withTelemetry(
                         List.of(partition("t", 0, 3, 3_000)),
-                        List.of(rebalance("w2", RebalanceEvent.Kind.ASSIGNED)),
+                        List.of(rebalance("w2", RebalanceKind.ASSIGNED)),
                         2);
 
         PeriodStats merged = PeriodStats.aggregate(List.of(first, second, new PeriodStats()));
@@ -68,7 +67,7 @@ class PeriodStatsPartitionsTest {
     @Test
     void withWorkerIdTagsRebalances() {
         PeriodStats stats =
-                withTelemetry(List.of(), List.of(rebalance("local", RebalanceEvent.Kind.LOST)), 0);
+                withTelemetry(List.of(), List.of(rebalance("local", RebalanceKind.LOST)), 0);
 
         assertThat(stats.withWorkerId("worker-2").rebalances())
                 .extracting(RebalanceRecord::worker)
@@ -113,7 +112,7 @@ class PeriodStatsPartitionsTest {
                         PartitionPeriod.HIGHEST_TRACKABLE_MICROS, PartitionPeriod.SIGNIFICANT_DIGITS));
     }
 
-    private static RebalanceRecord rebalance(String worker, RebalanceEvent.Kind kind) {
+    private static RebalanceRecord rebalance(String worker, RebalanceKind kind) {
         return new RebalanceRecord(null, 1_000L, worker, "t", kind, List.of(0, 1));
     }
 }

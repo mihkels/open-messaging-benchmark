@@ -15,7 +15,6 @@ package io.github.mihkels.omb.worker.commands;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.github.mihkels.omb.driver.RebalanceEvent;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -35,26 +34,13 @@ public record RebalanceRecord(
         @JsonProperty("timestampMillis") long timestampMillis,
         @JsonProperty("worker") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String worker,
         @JsonProperty("topic") String topic,
-        @JsonProperty("kind") RebalanceEvent.Kind kind,
+        @JsonProperty("kind") RebalanceKind kind,
         @JsonProperty("partitions") List<Integer> partitions) {
 
     public RebalanceRecord {
         Objects.requireNonNull(topic, "topic");
         Objects.requireNonNull(kind, "kind");
         partitions = partitions == null ? List.of() : List.copyOf(partitions);
-    }
-
-    /**
-     * A worker-side record of a driver's event.
-     *
-     * @param worker the worker id
-     * @param topic the consumer's topic
-     * @param event the driver's event
-     * @return the record
-     */
-    public static RebalanceRecord of(String worker, String topic, RebalanceEvent event) {
-        return new RebalanceRecord(
-                null, event.timestampMillis(), worker, topic, event.kind(), event.partitions());
     }
 
     public RebalanceRecord withWorker(String workerId) {

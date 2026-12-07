@@ -17,11 +17,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.mihkels.omb.driver.RebalanceEvent;
 import io.github.mihkels.omb.worker.Worker;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
+import io.github.mihkels.omb.worker.commands.RebalanceKind;
 import io.github.mihkels.omb.worker.commands.RebalanceRecord;
 import io.github.mihkels.omb.worker.commands.WorkerLoad;
 import java.io.InputStream;
@@ -147,9 +147,7 @@ class TestResultJsonTest {
                                 List.of(new PartitionSkew.PartitionLatency("t", 3, 12.5)),
                                 List.of()));
         result.rebalanceEvents =
-                List.of(
-                        new RebalanceRecord(
-                                2, 1_000L, "local", "t", RebalanceEvent.Kind.REVOKED, List.of(1, 3)));
+                List.of(new RebalanceRecord(2, 1_000L, "local", "t", RebalanceKind.REVOKED, List.of(1, 3)));
         result.droppedRebalanceEvents = 7;
 
         ObjectNode json = toTree(result);

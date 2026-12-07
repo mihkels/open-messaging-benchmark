@@ -18,6 +18,7 @@ on:
     paths:
       - 'bin/**'
       - 'benchmark-framework/**'
+      - 'worker-protocol/**'
       - 'driver-*/**'
       - 'tool/**'
       - 'package/**'

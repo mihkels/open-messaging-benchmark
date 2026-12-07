@@ -21,7 +21,9 @@ benchmarks, start with the [Quickstart](../getting-started/quickstart.md) and
 
 The classes mentioned here are in
 [`benchmark-framework/src/main/java/io/github/mihkels/omb`](https://github.com/mihkels/open-messaging-benchmark/tree/main/benchmark-framework/src/main/java/io/github/mihkels/omb),
-mostly in the `worker` and `plugin` packages.
+mostly in the `worker` and `plugin` packages, while the shared wire DTOs and Jackson codecs
+(`worker.commands`, `worker.jackson`, and their wire config types) live in
+[`worker-protocol`](https://github.com/mihkels/open-messaging-benchmark/tree/main/worker-protocol).
 
 ## Components at a glance
 

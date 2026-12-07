@@ -33,6 +33,7 @@ jobs:
           filters: |
             framework:
               - 'benchmark-framework/**'
+              - 'worker-protocol/**'
               - 'driver-api/**'
               - 'metrics-otlp/**'
               - 'performance-harness/**'

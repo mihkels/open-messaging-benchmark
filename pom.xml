@@ -48,6 +48,7 @@
         <module>metrics-otlp</module>
         <module>package</module>
         <module>tool</module>
+        <module>worker-protocol</module>
     </modules>
     <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
         <connection>scm:git:https://github.com/mihkels/open-messaging-benchmark.git</connection>
@@ -132,7 +133,9 @@
             each is managed at an API-compatible patched release (#504)
         -->
         <grpc.version>1.86.0</grpc.version>
+        <hdrhistogram.version>2.2.2</hdrhistogram.version>
         <jackson2.core.version>2.23.0</jackson2.core.version>
+        <json.schema.validator.version>3.0.9</json.schema.validator.version>
         <lz4.version>1.15.0</lz4.version>
         <opentelemetry.version>1.68.0</opentelemetry.version>
         <snappy.version>1.1.10.12</snappy.version>
@@ -251,6 +254,16 @@
                 <artifactId>guava</artifactId>
                 <version>${guava.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.networknt</groupId>
+                <artifactId>json-schema-validator</artifactId>
+                <version>${json.schema.validator.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.mihkels.omb</groupId>
+                <artifactId>worker-protocol</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <!-- Nothing uses QUIC; its natives for five platforms add ~12 MB to every bundle with netty-all -->
             <dependency>
                 <groupId>io.netty</groupId>
@@ -277,6 +290,11 @@
                 <groupId>org.apache.logging.log4j</groupId>
                 <artifactId>log4j-slf4j2-impl</artifactId>
                 <version>${log4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.hdrhistogram</groupId>
+                <artifactId>HdrHistogram</artifactId>
+                <version>${hdrhistogram.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.jcommander</groupId>

@@ -44,7 +44,7 @@ class HostRuntimeTest {
 
         assertThat(runtime.entries())
                 .extracting(entry -> entry.coordinates().artifactId())
-                .contains("benchmark-framework", "driver-api");
+                .contains("benchmark-framework", "driver-api", "worker-protocol");
         assertThat(runtime.entries())
                 .anySatisfy(entry ->
                         assertThat(entry.path())

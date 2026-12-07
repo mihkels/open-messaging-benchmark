@@ -51,6 +51,7 @@ The launch and helper scripts (`bin/*`, `setup.sh`, `deployment/kubernetes/local
 |-------------------------------------|------------------------------------------------------------------------|
 | `architecture-rules/`               | Internal reusable ArchUnit rules (not published)                       |
 | `benchmark-framework/`              | Coordinator, worker and plugin runtime                                 |
+| `worker-protocol/`                  | Driver process protocol DTOs, Jackson codecs, and wire config types    |
 | `driver-api/`                       | Driver SPI that plugins compile against                                |
 | `driver-*/`                         | One driver plugin per messaging system, with example driver YAML files |
 | `workloads/`, `payload/`            | Example workloads and message payloads                                 |
@@ -236,10 +237,10 @@ PIT runs only in the opt-in `mutation` profile. It is not part of the default bu
 score is enforced. The profile is defined in `driver-api` and `benchmark-framework`, and only
 deterministic code is mutated:
 
-|        Module         |                                              Mutated                                              |
-|-----------------------|---------------------------------------------------------------------------------------------------|
-| `driver-api`          | The whole driver SPI                                                                              |
-| `benchmark-framework` | Stats and histogram math, workload and threshold parsing, plugin descriptors, rate control, utils |
+|        Module         |                                    Mutated                                     |
+|-----------------------|--------------------------------------------------------------------------------|
+| `driver-api`          | The whole driver SPI                                                           |
+| `benchmark-framework` | Workload and threshold parsing, plugin descriptors, rate control, stats, utils |
 
 Coordinator orchestration, worker processes, HTTP and process IPC, broker contracts and the wall-clock
 `Timer` are left out, together with their tests. Those are slow, need real processes, or turn timing

@@ -45,6 +45,7 @@ import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.PartitionPeriod;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
+import io.github.mihkels.omb.worker.commands.RebalanceKind;
 import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import java.io.IOException;
@@ -1275,7 +1276,7 @@ class LocalWorkerLifecycleTest {
                     .singleElement()
                     .satisfies(r -> {
                         assertThat(r.topic()).isEqualTo("topic");
-                        assertThat(r.kind()).isEqualTo(RebalanceEvent.Kind.ASSIGNED);
+                        assertThat(r.kind()).isEqualTo(RebalanceKind.ASSIGNED);
                         assertThat(r.partitions()).containsExactly(1);
                     });
             verify(producer, times(0)).sendAsync(any(), any());

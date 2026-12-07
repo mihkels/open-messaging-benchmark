@@ -19,7 +19,7 @@ import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
-import io.github.mihkels.omb.driver.RebalanceEvent;
+import io.github.mihkels.omb.worker.commands.RebalanceKind;
 import io.github.mihkels.omb.worker.commands.RebalanceRecord;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -116,8 +116,7 @@ class ResultsSchemaTest {
                                 List.of()));
         result.rebalanceEvents =
                 List.of(
-                        new RebalanceRecord(
-                                0, 1_000L, "local", "t", RebalanceEvent.Kind.ASSIGNED, List.of(0, 1)));
+                        new RebalanceRecord(0, 1_000L, "local", "t", RebalanceKind.ASSIGNED, List.of(0, 1)));
         result.droppedRebalanceEvents = 4;
         return result;
     }

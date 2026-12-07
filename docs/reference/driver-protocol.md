@@ -17,7 +17,7 @@ limitations under the License.
 The driver process protocol is the HTTP/1.1 loopback contract between the Java worker supervisor and
 a driver executable ([ADR 0023](../development/adr/0023-language-neutral-driver-protocol.md)). Its
 machine-readable schema is the [OpenAPI 3.1 specification](driver-protocol.yaml), backed by golden
-JSON fixtures in `benchmark-framework/src/test/resources/golden/driver-protocol/`, and its
+JSON fixtures in `worker-protocol/src/test/resources/golden/driver-protocol/`, and its
 hot-loop and measurement rules are defined in the normative
 [driver protocol semantics](driver-protocol-semantics.md).
 

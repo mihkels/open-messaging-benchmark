@@ -31,12 +31,10 @@
         <jacoco.min.method>0.89</jacoco.min.method>
         <jacoco.min.line>0.87</jacoco.min.line>
         <jacoco.min.branch>0.81</jacoco.min.branch>
-        <hdrhistogram.version>2.2.2</hdrhistogram.version>
         <async.client.version>3.0.15</async.client.version>
         <javalin.version>7.3.0</javalin.version>
         <!-- Keep at the Jetty version Javalin is built against -->
         <jetty.version>12.1.15</jetty.version>
-        <json.schema.validator.version>3.0.9</json.schema.validator.version>
         <victools.version>5.0.0</victools.version>
     </properties>
 
@@ -55,12 +53,15 @@
             <!-- Validates workload and driver YAML against docs/reference schemas; coordinator only -->
             <groupId>com.networknt</groupId>
             <artifactId>json-schema-validator</artifactId>
-            <version>${json.schema.validator.version}</version>
         </dependency>
         <dependency>
             <groupId>io.github.mihkels.omb</groupId>
             <artifactId>metrics-otlp</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.mihkels.omb</groupId>
+            <artifactId>worker-protocol</artifactId>
         </dependency>
         <dependency>
             <groupId>io.javalin</groupId>
@@ -118,7 +119,6 @@
         <dependency>
             <groupId>org.hdrhistogram</groupId>
             <artifactId>HdrHistogram</artifactId>
-            <version>${hdrhistogram.version}</version>
         </dependency>
         <dependency>
             <groupId>org.jcommander</groupId>
@@ -279,8 +279,6 @@
                                 <param>io.github.mihkels.omb.plugin.ArtifactCoordinates*</param>
                                 <param>io.github.mihkels.omb.plugin.PluginDescriptor*</param>
                                 <param>io.github.mihkels.omb.utils.*</param>
-                                <param>io.github.mihkels.omb.worker.commands.*</param>
-                                <param>io.github.mihkels.omb.worker.jackson.*</param>
                                 <param>io.github.mihkels.omb.worker.JvmOptions*</param>
                                 <param>io.github.mihkels.omb.worker.LatencyMetric*</param>
                                 <param>io.github.mihkels.omb.worker.WorkerStats*</param>
@@ -299,8 +297,6 @@
                                 <param>io.github.mihkels.omb.plugin.ArtifactCoordinatesTest</param>
                                 <param>io.github.mihkels.omb.plugin.PluginDescriptorTest</param>
                                 <param>io.github.mihkels.omb.utils.*Test</param>
-                                <param>io.github.mihkels.omb.worker.commands.*Test</param>
-                                <param>io.github.mihkels.omb.worker.jackson.*Test</param>
                                 <param>io.github.mihkels.omb.worker.JvmOptionsTest</param>
                                 <param>io.github.mihkels.omb.worker.LatencyMetricTest</param>
                                 <param>io.github.mihkels.omb.worker.WorkerStatsTest</param>

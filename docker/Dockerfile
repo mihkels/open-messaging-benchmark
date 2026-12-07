@@ -66,11 +66,12 @@ LABEL org.opencontainers.image.title="OpenMessaging Benchmark" \
       io.github.mihkels.omb.drivers="${DRIVERS}"
 
 # Upgrades OS packages so Amazon Linux security fixes apply before the pinned Corretto image is
-# rebuilt. skip_if_unavailable=False fails the build when a repository cannot be fetched, so a
-# network failure cannot silently ship an image without the upgrades. shadow-utils provides
-# useradd/groupadd and procps-ng provides ps and top for interactive sessions.
-RUN dnf upgrade -y --setopt=skip_if_unavailable=False --setopt=install_weak_deps=False \
-    && dnf install -y --setopt=skip_if_unavailable=False --setopt=install_weak_deps=False \
+# rebuilt. releasever=latest moves past the AL2023 release the base image locks to, where the
+# fixed packages land. skip_if_unavailable=False fails the build when a repository cannot be
+# fetched, so a network failure cannot silently ship an image without the upgrades. shadow-utils
+# provides useradd/groupadd and procps-ng provides ps and top for interactive sessions.
+RUN dnf upgrade -y --releasever=latest --setopt=skip_if_unavailable=False --setopt=install_weak_deps=False \
+    && dnf install -y --releasever=latest --setopt=skip_if_unavailable=False --setopt=install_weak_deps=False \
         shadow-utils procps-ng \
     && dnf clean all \
     && rm -rf /var/cache/dnf \

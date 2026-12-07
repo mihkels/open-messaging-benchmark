@@ -140,7 +140,8 @@ limitations under the License.
 and `mvn verify` fails on unformatted files. Keep pages to plain CommonMark with tables and fenced code
 blocks:
 
-- Start with the license header, then one `# Title`. Use `##` and `###` below it.
+- Start with the license header for files covered by the root `pom.xml` license check, then one
+  `# Title`; blog posts start with YAML front matter instead. Use `##` and `###` below the title.
 - Give every fenced code block a language, such as `bash`, `yaml`, `json`, `java` or `text`.
 - Do not use MkDocs admonitions (`!!! note`), content tabs, or other syntax that depends on indentation,
   because the formatter can break it. Write notes as a blockquote: `> **Note:** ...`.

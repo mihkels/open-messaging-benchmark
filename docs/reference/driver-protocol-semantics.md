@@ -49,8 +49,9 @@ renumbered**; retired rules remain marked deprecated rather than having their nu
   strictly greater than `0`.
 - **SEM-RATE-02:** Slot spacing is computed in nanoseconds as `intervalNs = round(1_000_000_000.0 /
   opsPerSec)` using half-up rounding to the nearest `int64` (`Math.round`).
-- **SEM-RATE-03:** Each schedule anchors its monotonic start timestamp `startNs` lazily on its first
-  slot acquisition (thread-safe compare-and-set on index `0`). Slot `k` (`k = 0, 1, 2, ...`) has
+- **SEM-RATE-03:** Each schedule anchors its monotonic start timestamp `startNs` lazily: the first
+  thread to initialize an unstarted schedule through compare-and-set establishes `startNs`,
+  regardless of the slot index it acquired. Slot `k` (`k = 0, 1, 2, ...`) has
   `intendedSendTime = startNs + k * intervalNs`.
 - **SEM-RATE-04:** Late slots (`intendedSendTime <= nowNs`) must never be skipped or re-anchored to
   `nowNs`; the producer proceeds immediately and preserves the original `intendedSendTime` for
@@ -148,9 +149,11 @@ start of the payload bytes (preserving total payload length):
   3. Inspect bit `sequence & 65_535`: if already set, classify as `DUPLICATE`; otherwise set the bit.
   4. For a newly set bit, if `sequence < highest`, classify as `NEW_OUT_OF_ORDER`; otherwise set
      `highest = sequence` and classify as `NEW`.
-- **SEM-VER-08:** Verification counters update atomically per classified message: `DUPLICATE`
+- **SEM-VER-08:** Each classified message increments the verification counters: `DUPLICATE`
   increments `duplicated`; `NEW` increments `delivered`; and `NEW_OUT_OF_ORDER` increments both
-  `delivered` and `outOfOrder`.
+  `delivered` and `outOfOrder`. The window lock covers classification only; the counters are
+  updated and read independently, so a concurrent `GET /counters-stats` may observe one increment
+  of a `NEW_OUT_OF_ORDER` message without the other.
 
 ## Message generation, probes, and consumer flow control
 
@@ -201,18 +204,23 @@ start of the payload bytes (preserving total payload length):
 | `partitions`, `rebalances`, `droppedRebalances`                                       | Returned & reset      | Unchanged                   | Unchanged                                                           | Cleared             | Cleared                  |
 | `sendErrorReasons` (`lastSendError`)                                                  | Returned & **kept**   | Unchanged                   | Unchanged                                                           | Cleared             | Cleared                  |
 
-- **SEM-STAT-01:** `GET /period-stats` atomically reads and resets the interval counters
-  (`messagesSent`, `messageSendErrors`, `bytesSent`, `messagesReceived`, `bytesReceived`), drains
-  and resets the 4 interval histograms, drains and resets `partitions`, `rebalances`, and
-  `droppedRebalances`, and updates the interval CPU/GC load baseline.
+- **SEM-STAT-01:** `GET /period-stats` reads and resets the interval counters (`messagesSent`,
+  `messageSendErrors`, `bytesSent`, `messagesReceived`, `bytesReceived`) independently, not as one
+  atomic snapshot: a send completing during the read may land its message count and its byte count
+  in different periods. It also drains and resets the 4 interval histograms, drains and resets
+  `partitions`, `rebalances`, and `droppedRebalances`, and updates the interval CPU/GC load
+  baseline.
 - **SEM-STAT-02:** `totalMessagesSent`, `totalMessageSendErrors`, `totalMessagesReceived` (also
   exposed as `messagesSent`, `messageSendErrors`, `messagesReceived` by `GET /counters-stats`), and
   the delivery verification totals (`verifiedSent`, `delivered`, `duplicated`, `outOfOrder`) are
   monotonic run totals unaffected by `GET /period-stats` and `POST /reset-stats`.
-- **SEM-STAT-03:** On any send failure (other than a readiness probe, which fails
-  `/probe-producers` directly), `messageSendErrors` and `totalMessageSendErrors` increment by `1`,
-  no latency sample is recorded, and the error description is retained so `PeriodStats.sendErrorReasons`
-  continues reporting it until cleared by `POST /reset-stats` or `POST /stop-all`.
+- **SEM-STAT-03:** On a send failure reported through the returned send future (other than a
+  readiness probe, which fails `/probe-producers` directly), `messageSendErrors` and
+  `totalMessageSendErrors` increment by `1`, no latency sample is recorded, and the error
+  description is retained so `PeriodStats.sendErrorReasons` continues reporting it until cleared by
+  `POST /reset-stats` or `POST /stop-all`. An exception
+  thrown synchronously by `sendAsync` is not a counted send failure: it fails the producer task as
+  described in SEM-STAT-06.
 - **SEM-STAT-04:** `POST /reset-stats` resets both interval and cumulative latency histograms,
   clears partition telemetry and queued/dropped rebalances, and clears `sendErrorReasons`. It must
   preserve all message counters (`messagesSent`, `messageSendErrors`, `bytesSent`,
@@ -224,9 +232,10 @@ start of the payload bytes (preserving total payload length):
   latencies, partition telemetry, and error reasons. Calling `POST /stop-all` when no driver is
   initialized succeeds with `200`.
 - **SEM-STAT-06:** Unhandled exceptions thrown by background producer tasks or consumer callbacks
-  must be latched onto the active run and fail subsequent stats or lifecycle requests
-  (`GET /period-stats`, `GET /cumulative-latencies`, `GET /counters-stats`, `POST /reset-stats`,
-  `POST /stop-all`).
+  must be latched onto the active run and fail every subsequent stats request
+  (`GET /period-stats`, `GET /cumulative-latencies`, `GET /counters-stats`, `POST /reset-stats`).
+  `POST /stop-all` reports the latched fault only if no earlier request already reported it;
+  cleanup failures still fail `POST /stop-all`.
 
 ## Error status rules and capability refusal
 

@@ -285,7 +285,9 @@
         var r = e[1];
         if (has(r.workerHealth)) {
           series.push(line(label(e[0], "worker CPU %"), overTime(r.workerHealth.map(function (h) { return h.cpu * 100; }))));
-          series.push(line(label(e[0], "worker GC %"), overTime(r.workerHealth.map(function (h) { return h.gc * 100; }))));
+          if (r.workerHealth.some(function (h) { return h.gc != null; })) {
+            series.push(line(label(e[0], "worker GC %"), overTime(r.workerHealth.map(function (h) { return h.gc == null ? null : h.gc * 100; }))));
+          }
         }
         if (has(r.rateProbe)) {
           series.push(line(label(e[0], "probe rate msg/s"), r.rateProbe.map(function (p) {

@@ -89,6 +89,18 @@ class ResultsSchemaTest {
         assertThat(messages(schema.validate(document))).hasSize(2);
     }
 
+    @Test
+    void workerHealthAllowsMissingOrNullGc() throws Exception {
+        ObjectNode document = golden();
+        var health = document.putArray("workerHealth");
+        health.addObject().put("cpu", 0.35);
+        ObjectNode explicitNull = health.addObject();
+        explicitNull.put("cpu", 0.45);
+        explicitNull.putNull("gc");
+
+        assertThat(messages(schema.validate(document))).isEmpty();
+    }
+
     private static TestResult telemetryResult() {
         TestResult result = new TestResult();
         result.partitionSkew =

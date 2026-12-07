@@ -28,7 +28,8 @@ class PeriodStatsTest {
     @Test
     void roundTripsGoldenFixtures() throws Exception {
         var mapper = ObjectMappers.DEFAULT.mapper();
-        for (String name : List.of("period-stats.json", "period-stats-minimal.json")) {
+        for (String name :
+                List.of("period-stats.json", "period-stats-minimal.json", "period-stats-no-gc.json")) {
             try (InputStream input =
                     PeriodStatsTest.class.getResourceAsStream("/golden/driver-protocol/" + name)) {
                 String expected = new String(input.readAllBytes(), StandardCharsets.UTF_8);
@@ -255,11 +256,17 @@ class PeriodStatsTest {
         assertThat(WorkerLoad.of(2_000_000_000L, 100, 1_000_000_000L, 4))
                 .isEqualTo(new WorkerLoad(0.5, 0.1));
         assertThat(WorkerLoad.of(9_000_000_000L, 5_000, 1_000_000_000L, 4))
-                .isEqualTo(new WorkerLoad(1, 1));
+                .isEqualTo(new WorkerLoad(1.0, 1.0));
         assertThat(WorkerLoad.of(-1, 0, 1, 1)).isNull();
-        assertThat(WorkerLoad.of(0, -1, 1, 1)).isNull();
+        assertThat(WorkerLoad.of(0, -1, 1, 1)).isEqualTo(new WorkerLoad(0.0, null));
         assertThat(WorkerLoad.of(0, 0, 0, 1)).isNull();
         assertThat(WorkerLoad.of(0, 0, 1, 0)).isNull();
+        assertThat(WorkerLoad.max(new WorkerLoad(0.4, null), new WorkerLoad(0.2, 0.05)))
+                .isEqualTo(new WorkerLoad(0.4, 0.05));
+        assertThat(WorkerLoad.max(new WorkerLoad(0.2, 0.05), new WorkerLoad(0.4, null)))
+                .isEqualTo(new WorkerLoad(0.4, 0.05));
+        assertThat(WorkerLoad.max(new WorkerLoad(0.2, null), new WorkerLoad(0.4, null)))
+                .isEqualTo(new WorkerLoad(0.4, null));
     }
 
     private static PeriodStats withLoad(WorkerLoad load) {

@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -429,7 +430,13 @@ public class RunChecks {
         if (enabled(GENERATOR_SATURATION)) {
             List<WorkerLoad> loads = TestResult.measured(result.phase, result.workerHealth);
             double cpu = loads.stream().mapToDouble(WorkerLoad::cpu).max().orElse(0);
-            double gc = loads.stream().mapToDouble(WorkerLoad::gc).max().orElse(0);
+            double gc =
+                    loads.stream()
+                            .map(WorkerLoad::gc)
+                            .filter(Objects::nonNull)
+                            .mapToDouble(Double::doubleValue)
+                            .max()
+                            .orElse(0);
             if (cpu > maxWorkerCpu) {
                 findings.add(saturation("CPU use", cpu, maxWorkerCpu));
             }

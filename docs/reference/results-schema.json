@@ -342,7 +342,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["cpu", "gc"],
+        "required": ["cpu"],
         "properties": {
           "cpu": {
             "description": "Process CPU time as a fraction of the period times the worker's available cores.",
@@ -351,8 +351,8 @@
             "maximum": 1
           },
           "gc": {
-            "description": "GC pause time as a fraction of the period.",
-            "type": "number",
+            "description": "GC pause time as a fraction of the period (runtime-specific; omitted or null when the worker does not report GC pause data).",
+            "type": ["number", "null"],
             "minimum": 0,
             "maximum": 1
           }

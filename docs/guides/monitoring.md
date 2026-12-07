@@ -261,13 +261,15 @@ settings.
 
 When a worker runs out of CPU or spends much of its time in GC pauses, throughput flattens and
 latency climbs as if the broker had reached its limit. Each worker reports its process CPU use,
-as a share of its available cores, and its GC pause time, as a share of the period, with every
-period's stats. The coordinator records the highest values across workers in the result's
-`workerHealth` series.
+as a share of its available cores, and optionally its runtime-specific GC pause time, as a share of
+the period (omitted or `null` when the worker runtime does not report GC pause data), with every period's
+stats. The coordinator records the highest values across workers in the result's `workerHealth`
+series.
 
-When any measured period goes over `checks.maxWorkerCpu` (default `0.85`) or `checks.maxWorkerGc`
-(default `0.1`), the `generatorSaturation` [run check](results.md#run-checks) logs a warning and
-adds a finding, which makes the [validity verdict](results.md#validity-verdict) `warning`:
+When any measured period goes over `checks.maxWorkerCpu` (default `0.85`) or (where `gc` is
+reported) `checks.maxWorkerGc` (default `0.1`), the `generatorSaturation`
+[run check](results.md#run-checks) logs a warning and adds a finding, which makes the
+[validity verdict](results.md#validity-verdict) `warning`:
 
 ```text
 Run check generatorSaturation (WARNING): Worker CPU use reached 93% in the measured window, above 85%; results may be limited by the load generator, add workers

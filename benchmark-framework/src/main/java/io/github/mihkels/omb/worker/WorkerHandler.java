@@ -16,6 +16,7 @@ package io.github.mihkels.omb.worker;
 import io.github.mihkels.omb.plugin.PluginException;
 import io.github.mihkels.omb.utils.SecureTempFiles;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
+import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
 import io.github.mihkels.omb.worker.commands.RunPhase;
@@ -113,8 +114,13 @@ public class WorkerHandler implements AutoCloseable {
                 Exception.class,
                 (e, ctx) -> {
                     log.error("Request {} {} failed", ctx.method(), ctx.path(), e);
-                    ctx.status(isClientError(e) ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR)
-                            .result(describe(e));
+                    ErrorResponse.Kind kind = errorKind(e);
+                    ctx.status(
+                                    kind == ErrorResponse.Kind.INTERNAL
+                                            ? HttpStatus.INTERNAL_SERVER_ERROR
+                                            : HttpStatus.BAD_REQUEST)
+                            .contentType(JSON_CONTENT_TYPE)
+                            .result(writer.writeValueAsString(new ErrorResponse(kind, describe(e, kind))));
                 });
         // Runs first so an unauthenticated caller learns nothing, not even the accepted types.
         // Before handlers apply to every path, including routes callers add after these.
@@ -124,8 +130,7 @@ public class WorkerHandler implements AutoCloseable {
         // Blocks web pages, including ones that reach a tokenless worker through DNS rebinding
         boolean checkHost = auth == null;
         routes.before(ctx -> rejectBrowserRequests(ctx, checkHost));
-        // Applies to every POST, including routes that callers add after these, such as the
-        // driver process's /initialize-driver-local
+        // Applies to every POST, including routes callers add after these
         routes.before(WorkerHandler::rejectUnsupportedPostTypes);
 
         routes.post(INITIALIZE_DRIVER, this::handleInitializeDriver);
@@ -210,9 +215,7 @@ public class WorkerHandler implements AutoCloseable {
         return mediaType.strip().toLowerCase(Locale.ROOT);
     }
 
-    // Invalid configuration, plugin resolution errors and unsupported workloads fail the same way on
-    // every retry, so report them as HTTP 400 rather than a 500 server failure.
-    static boolean isClientError(Throwable failure) {
+    static ErrorResponse.Kind errorKind(Throwable failure) {
         Deque<Throwable> pending = new ArrayDeque<>(List.of(failure));
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         while (!pending.isEmpty()) {
@@ -220,11 +223,18 @@ public class WorkerHandler implements AutoCloseable {
             if (!seen.add(next)) {
                 continue;
             }
+            if (next instanceof UnsupportedCapabilityException
+                    || next instanceof UnsupportedOperationException) {
+                return ErrorResponse.Kind.UNSUPPORTED;
+            }
+            if (next instanceof WorkerRejectedException rejected) {
+                ErrorResponse.Kind kind = rejected.kind();
+                return kind != null ? kind : ErrorResponse.Kind.INVALID_REQUEST;
+            }
             if (next instanceof IllegalArgumentException
                     || next instanceof JacksonException
-                    || next instanceof PluginException
-                    || next instanceof WorkerRejectedException) {
-                return true;
+                    || next instanceof PluginException) {
+                return ErrorResponse.Kind.INVALID_REQUEST;
             }
             Throwable cause = next.getCause();
             if (cause != null) {
@@ -232,13 +242,20 @@ public class WorkerHandler implements AutoCloseable {
             }
             pending.addAll(Arrays.asList(next.getSuppressed()));
         }
-        return false;
+        return ErrorResponse.Kind.INTERNAL;
     }
 
-    private static String describe(Throwable e) {
+    private static String describe(Throwable e, ErrorResponse.Kind kind) {
         StringBuilder message = new StringBuilder();
         appendDescription(message, e, "", Collections.newSetFromMap(new IdentityHashMap<>()));
-        return message.toString();
+        if (!message.isEmpty()) {
+            return message.toString();
+        }
+        return switch (kind) {
+            case INVALID_REQUEST -> "Invalid request";
+            case UNSUPPORTED -> "Unsupported capability";
+            case INTERNAL -> "Internal server error";
+        };
     }
 
     private static void appendDescription(
@@ -246,12 +263,12 @@ public class WorkerHandler implements AutoCloseable {
         if (failure == null || !visited.add(failure)) {
             return;
         }
-        if (!message.isEmpty()) {
-            message.append(" | ");
-        }
-        message.append(relation).append(failure.getClass().getName());
-        if (failure.getMessage() != null) {
-            message.append(": ").append(failure.getMessage());
+        String detail = failure.getMessage();
+        if (detail != null && !detail.isBlank()) {
+            if (!message.isEmpty()) {
+                message.append(" | ");
+            }
+            message.append(relation).append(detail);
         }
         appendDescription(message, failure.getCause(), "caused by: ", visited);
         for (Throwable suppressed : failure.getSuppressed()) {

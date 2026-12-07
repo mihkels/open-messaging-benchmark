@@ -46,7 +46,7 @@ ProcessWorker                                  DistributedWorkersEnsemble
                      v
 driver JVM  (DriverProcessMain)
   classpath = benchmark core + selected plugin bundle(s)
-  Javalin on 127.0.0.1, WorkerHandler routes + GET /metrics + POST /initialize-driver-local
+  Javalin on 127.0.0.1, WorkerHandler routes + GET /metrics
     --> LocalWorker  (rate limiting, statistics, ConsumerCallback)
           --> BenchmarkDriver implementation from the plugin bundle
                 --> broker
@@ -148,11 +148,12 @@ without parameters, is `application/json` or `application/yaml`. This blocks the
 browser sends cross-site without a CORS preflight. `HttpWorkerClient` sends `application/yaml` for
 `/initialize-driver` and `application/json` for every other `POST`, including empty ones.
 
-Any exception becomes an HTTP 500 response whose body lists the exception chain
-(`Class: message | caused by: ...`).
+Any exception becomes a structured JSON `ErrorResponse` (`{"kind": "<kind>", "message": "<text>"}`
+without runtime class names): HTTP 400 (`invalid_request` or `unsupported`) for invalid inputs or
+unsupported workload capabilities, and HTTP 500 (`internal`) for operational failures.
 
-The driver process also serves `POST /initialize-driver-local`. Its body is the absolute path, as a
-JSON string, of a driver YAML file that already exists on the same host.
+Relative paths inside driver configurations resolve against the driver process working directory
+(which becomes the bundle directory under descriptor v2).
 
 ## Distributed mode (`DistributedWorkersEnsemble`)
 
@@ -208,7 +209,7 @@ child JVM to the package-private `DriverProcess`. On every `initializeDriver` ca
    stdout and stderr;
 5. `DriverProcess` waits up to `omb.driver.startupTimeoutSeconds` (default 120 s) for the child to
    write its port file;
-6. `ProcessWorker` sends `POST /initialize-driver-local` with the path of the driver YAML.
+6. `ProcessWorker` sends the driver YAML via `POST /initialize-driver`.
 
 The child JVM options come from the `omb.driver.jvmOpts` system property or the
 `OMB_DRIVER_JVM_OPTS` environment variable. The launch scripts always set `OMB_DRIVER_JVM_OPTS` from

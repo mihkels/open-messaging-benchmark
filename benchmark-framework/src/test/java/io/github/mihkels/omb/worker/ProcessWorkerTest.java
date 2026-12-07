@@ -515,6 +515,7 @@ class ProcessWorkerTest {
 
             // Case 3: post-init /info omitting capabilities is rejected and cleans up child
             AtomicReference<DriverInfo> postInitResponse = new AtomicReference<>(preInit);
+            AtomicBoolean missingCapsStopped = new AtomicBoolean();
             Javalin missingCapsChild =
                     Javalin.create(config -> {
                         config.startup.showJavalinBanner = false;
@@ -528,7 +529,7 @@ class ProcessWorkerTest {
                                                                 .writeValueAsString(postInitResponse.get())));
                         config.routes.post(
                                 WorkerHandler.INITIALIZE_DRIVER, ctx -> postInitResponse.set(preInit));
-                        config.routes.post(WorkerHandler.STOP_ALL, ctx -> {});
+                        config.routes.post(WorkerHandler.STOP_ALL, ctx -> missingCapsStopped.set(true));
                     });
             missingCapsChild.start("127.0.0.1", 0);
             String missingCapsHost = "http://127.0.0.1:" + missingCapsChild.port();
@@ -542,6 +543,7 @@ class ProcessWorkerTest {
                         .isInstanceOf(IllegalStateException.class)
                         .hasCauseInstanceOf(WorkerRejectedException.class)
                         .hasMessageContaining("omitted capabilities in GET /info after initialization");
+                assertThat(missingCapsStopped).as("post-init rejection stops the child driver").isTrue();
                 assertThat(missingCapsWorker.info()).isEmpty();
             } finally {
                 missingCapsChild.stop();
@@ -596,6 +598,12 @@ class ProcessWorkerTest {
         @Override
         boolean isStopped() {
             return stopped;
+        }
+
+        // The parent reads its own process and client fields, which this stub never sets
+        @Override
+        boolean isRunning() {
+            return client != null && !stopped;
         }
     }
 

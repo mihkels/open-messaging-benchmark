@@ -678,6 +678,22 @@ class DistributedWorkersEnsembleTest {
         }
     }
 
+    @Test
+    void scopesHeadersToWorkersThatReceivePlannedProducers() throws Exception {
+        // Four workers: producer workers are [w1, w0] in assignment order, consumers are w2 and w3
+        List<Worker> workers = workers(4);
+        when(workers.get(0).info()).thenReturn(Optional.of(info(false, true, true)));
+        when(workers.get(1).info()).thenReturn(Optional.of(info(true, true, true)));
+        when(workers.get(2).info()).thenReturn(Optional.of(info(false, true, true)));
+        when(workers.get(3).info()).thenReturn(Optional.of(info(false, true, true)));
+        try (var ensemble = new DistributedWorkersEnsemble(workers, false)) {
+            // One producer lands on w1 only, so the idle w0 does not veto headers
+            assertThat(ensemble.info(1).orElseThrow().capabilities().headers()).isTrue();
+            assertThat(ensemble.info(2).orElseThrow().capabilities().headers()).isFalse();
+            assertThat(ensemble.info(0).orElseThrow().capabilities().headers()).isTrue();
+        }
+    }
+
     private static DriverInfo info(
             boolean headers, boolean partitionTelemetry, boolean sharedSubscriptions) {
         return new DriverInfo(

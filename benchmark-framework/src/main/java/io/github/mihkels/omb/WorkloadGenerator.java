@@ -658,7 +658,7 @@ public final class WorkloadGenerator implements WorkloadRun {
 
     private void validateCapabilities() {
         worker
-                .info()
+                .info(workload.topics * workload.producersPerTopic)
                 .map(DriverInfo::capabilities)
                 .ifPresent(capabilities ->
                         UnsupportedCapabilityException.checkSupported(

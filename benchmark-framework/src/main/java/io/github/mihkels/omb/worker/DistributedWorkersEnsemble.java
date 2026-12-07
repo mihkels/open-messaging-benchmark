@@ -189,6 +189,20 @@ public final class DistributedWorkersEnsemble implements Worker {
 
     @Override
     public Optional<DriverInfo> info() {
+        return info(producerWorkers);
+    }
+
+    /*
+     * createProducers deals producers round-robin over producerWorkers, so only the first ones get any:
+     * header support is required of those workers alone.
+     */
+    @Override
+    public Optional<DriverInfo> info(int plannedProducers) {
+        return info(
+                producerWorkers.subList(0, Math.clamp(plannedProducers, 0, producerWorkers.size())));
+    }
+
+    private Optional<DriverInfo> info(List<Worker> producing) {
         List<Optional<DriverInfo>> responses = mapAll(workers, Worker::info);
         Map<Worker, DriverInfo> infoByWorker = new LinkedHashMap<>();
         for (int i = 0; i < responses.size(); i++) {
@@ -216,10 +230,10 @@ public final class DistributedWorkersEnsemble implements Worker {
         if (infoByWorker.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(aggregateInfo(infoByWorker));
+        return Optional.of(aggregateInfo(infoByWorker, producing));
     }
 
-    private DriverInfo aggregateInfo(Map<Worker, DriverInfo> infoByWorker) {
+    private DriverInfo aggregateInfo(Map<Worker, DriverInfo> infoByWorker, List<Worker> producing) {
         int protocolVersion = infoByWorker.values().iterator().next().protocolVersion();
         SortedSet<String> sdkLanguages = new TreeSet<>();
         SortedSet<String> sdkVersions = new TreeSet<>();
@@ -244,7 +258,7 @@ public final class DistributedWorkersEnsemble implements Worker {
             if (capabilities == null) {
                 allHaveCapabilities = false;
             } else {
-                if (producerWorkers.contains(worker)) {
+                if (producing.contains(worker)) {
                     headers &= capabilities.headers();
                 }
                 if (consumerWorkers.contains(worker)) {

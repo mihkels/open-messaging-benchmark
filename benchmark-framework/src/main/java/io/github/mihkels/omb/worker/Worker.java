@@ -100,5 +100,16 @@ public interface Worker extends AutoCloseable {
         return Optional.empty();
     }
 
+    /**
+     * Returns {@link #info()} with capabilities scoped to the workers that would receive producers
+     * when {@link #createProducers} is called with {@code plannedProducers} topics.
+     *
+     * @param plannedProducers the number of producers the workload will create
+     * @return the driver metadata, or empty when unavailable
+     */
+    default Optional<DriverInfo> info(int plannedProducers) {
+        return info();
+    }
+
     String id();
 }

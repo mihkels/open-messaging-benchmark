@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.doAnswer;
@@ -1260,7 +1261,7 @@ class WorkloadGeneratorLifecycleTest {
     private static Worker assertPreflightPasses(Optional<DriverInfo> info, Workload workload)
             throws Exception {
         Worker worker = worker();
-        when(worker.info()).thenReturn(info);
+        when(worker.info(anyInt())).thenReturn(info);
         doThrow(new IllegalStateException("stop-after-setup")).when(worker).startLoad(any());
         try (WorkloadGenerator generator = fastGenerator(workload, worker)) {
             assertThatThrownBy(generator::run)
@@ -1274,14 +1275,14 @@ class WorkloadGeneratorLifecycleTest {
     private static void assertCapabilityRejectedBeforeCreateTopics(
             DriverInfo info, Workload workload, String expectedMessage) throws Exception {
         Worker worker = worker();
-        when(worker.info()).thenReturn(Optional.of(info));
+        when(worker.info(anyInt())).thenReturn(Optional.of(info));
         try (WorkloadGenerator generator = fastGenerator(workload, worker)) {
             assertThatThrownBy(generator::run)
                     .isInstanceOf(UnsupportedCapabilityException.class)
                     .hasMessageContaining(expectedMessage)
                     .satisfies(e -> assertThat(Benchmark.isRetryable(e)).isFalse());
         }
-        verify(worker).info();
+        verify(worker).info(anyInt());
         verify(worker, never()).createTopics(any());
         verify(worker, never()).createConsumers(any());
         verify(worker, never()).createProducers(any());

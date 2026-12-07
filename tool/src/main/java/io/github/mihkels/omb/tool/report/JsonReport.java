@@ -18,11 +18,10 @@ import io.github.mihkels.omb.tool.report.Comparison.Row;
 import io.github.mihkels.omb.tool.report.DiffReport.StackSeries;
 import io.github.mihkels.omb.tool.report.RunContext.SettingDifference;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -119,21 +118,25 @@ final class JsonReport {
         if (report.series().size() > 1) {
             for (StackSeries series : report.series()) {
                 measures(
-                        side,
-                        report.workload() + " [" + stackKey(series.stack()) + "]",
-                        series.rows(),
-                        spreadOfSide);
+                        side, report.workload() + " " + stackKey(series.stack()), series.rows(), spreadOfSide);
             }
         } else {
             measures(side, report.workload(), report.rows(), spreadOfSide);
         }
     }
 
-    // Positional, unlike displayLabel, so stacks missing different components stay distinct
+    // A JSON array keeps positions, escapes separators and tells null from any string, so every
+    // distinct stack gets a distinct key, unlike displayLabel
     private static String stackKey(ClientStack stack) {
-        return Stream.of(stack.runtime(), stack.sdk(), stack.client())
-                .map(part -> part == null ? "-" : part)
-                .collect(Collectors.joining(" / "));
+        ArrayNode parts = MAPPER.createArrayNode();
+        for (String part : Arrays.asList(stack.runtime(), stack.sdk(), stack.client())) {
+            if (part == null) {
+                parts.addNull();
+            } else {
+                parts.add(part);
+            }
+        }
+        return parts.toString(); // compact JSON
     }
 
     private static void measures(

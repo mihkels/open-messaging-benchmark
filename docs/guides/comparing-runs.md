@@ -129,8 +129,8 @@ The `baseline` and `candidate` objects hold each side in
 [Bencher Metric Format](https://bencher.dev/docs/reference/bencher-metric-format/), keyed by
 workload and metric id, with the median as `value` and the range as `lower_value` and `upper_value`.
 When the runs span several client stacks, each stack gets its own benchmark key, such as
-`kafka-1-topic [rust / - / librdkafka 2.16.0]` (runtime, SDK and client, `-` when absent), so
-different stacks are never pooled. A benchmark tracker can ingest them directly:
+`kafka-1-topic ["rust",null,"librdkafka 2.16.0"]` (runtime, SDK and client as a JSON array, `null`
+when absent), so different stacks are never pooled. A benchmark tracker can ingest them directly:
 
 ```json
 {

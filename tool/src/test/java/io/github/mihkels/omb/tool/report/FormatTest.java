@@ -214,10 +214,32 @@ class FormatTest {
                 .isEqualTo("librdkafka 2.16.0");
         assertThat(json.get("candidate").propertyNames())
                 .containsExactly(
-                        "kafka-1-topic [java / java 0.6.0 / kafka-clients 4.0.0]",
-                        "kafka-1-topic [rust / rust 0.1.0 / librdkafka 2.16.0]");
-        assertThat(json.get("candidate").get("kafka-1-topic [rust / rust 0.1.0 / librdkafka 2.16.0]"))
+                        "kafka-1-topic [\"java\",\"java 0.6.0\",\"kafka-clients 4.0.0\"]",
+                        "kafka-1-topic [\"rust\",\"rust 0.1.0\",\"librdkafka 2.16.0\"]");
+        assertThat(
+                        json.get("candidate")
+                                .get("kafka-1-topic [\"rust\",\"rust 0.1.0\",\"librdkafka 2.16.0\"]"))
                 .isNotEmpty();
+    }
+
+    @Test
+    void keepsBencherKeysDistinctForStacksThatOnlyDifferInAbsentOrSeparatorParts() {
+        Run absent = withStack("baseline-1.json", "java", "java 0.6.0", null);
+        Run dash = withStack("baseline-1.json", "java", "java 0.6.0", "-");
+        Run slash = withStack("candidate-regression-1.json", "java", "java 0.6.0 / x", null);
+
+        DiffReport report = DiffReport.of(List.of(absent, dash), List.of(slash), 1, List.of());
+
+        JsonNode json = Fixtures.MAPPER.readTree(Format.JSON.render(report));
+        String[] keys = {
+            "kafka-1-topic [\"java\",\"java 0.6.0\",null]",
+            "kafka-1-topic [\"java\",\"java 0.6.0\",\"-\"]",
+            "kafka-1-topic [\"java\",\"java 0.6.0 / x\",null]"
+        };
+        assertThat(json.get("baseline").propertyNames()).containsExactlyInAnyOrder(keys);
+        assertThat(json.get("candidate").propertyNames()).containsExactlyInAnyOrder(keys);
+        assertThat(json.get("baseline").get(keys[1])).isNotEmpty();
+        assertThat(json.get("candidate").get(keys[2])).isNotEmpty();
     }
 
     private static Run withStack(

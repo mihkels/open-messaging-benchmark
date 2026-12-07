@@ -54,7 +54,7 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
  * endpoint, and matches both the golden JSON fixtures and the Java protocol records.
  */
 class DriverProtocolSpecTest {
-    private static final Path SPEC_PATH = Path.of("..", "docs", "reference", "driver-protocol.yaml");
+    private static final Path SPEC_PATH = resolveSpecPath();
     private static final String GOLDEN_DIR = "/golden/driver-protocol/";
     private static final String DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema";
     private static final Set<String> HTTP_METHODS =
@@ -73,6 +73,13 @@ class DriverProtocolSpecTest {
             spec = YAML.readTree(input);
         }
         schemas = spec.path("components").path("schemas");
+    }
+
+    private static Path resolveSpecPath() {
+        Path fromModule = Path.of("..", "docs", "reference", "driver-protocol.yaml");
+        return Files.exists(fromModule)
+                ? fromModule
+                : Path.of("docs", "reference", "driver-protocol.yaml");
     }
 
     @Test

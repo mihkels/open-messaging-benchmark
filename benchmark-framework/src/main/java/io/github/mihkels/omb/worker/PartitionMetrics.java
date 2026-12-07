@@ -15,6 +15,7 @@ package io.github.mihkels.omb.worker;
 
 import io.github.mihkels.omb.driver.RebalanceEvent;
 import io.github.mihkels.omb.worker.commands.PartitionPeriod;
+import io.github.mihkels.omb.worker.commands.RebalanceKind;
 import io.github.mihkels.omb.worker.commands.RebalanceRecord;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,7 +63,22 @@ final class PartitionMetrics {
             droppedRebalances.increment();
             return;
         }
-        rebalances.add(RebalanceRecord.of(LocalWorker.ID, topic, event));
+        rebalances.add(
+                new RebalanceRecord(
+                        null,
+                        event.timestampMillis(),
+                        LocalWorker.ID,
+                        topic,
+                        toKind(event.kind()),
+                        event.partitions()));
+    }
+
+    private static RebalanceKind toKind(RebalanceEvent.Kind kind) {
+        return switch (kind) {
+            case ASSIGNED -> RebalanceKind.ASSIGNED;
+            case REVOKED -> RebalanceKind.REVOKED;
+            case LOST -> RebalanceKind.LOST;
+        };
     }
 
     // The partitions with traffic since the previous call, resetting their counters

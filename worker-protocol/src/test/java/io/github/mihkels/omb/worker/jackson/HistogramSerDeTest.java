@@ -102,6 +102,18 @@ class HistogramSerDeTest {
                 .isInstanceOf(RuntimeException.class);
     }
 
+    @Test
+    void encodesCompressedBytesAndProvidesPrettyWriter() throws Exception {
+        Histogram histogram = new Histogram(100_000, 3);
+        histogram.recordValue(42);
+        byte[] encoded = HistogramSerializer.encode(histogram, 128);
+        Histogram decoded =
+                Histogram.decodeFromCompressedByteBuffer(ByteBuffer.wrap(encoded), Long.MIN_VALUE);
+        assertThat(decoded).isEqualTo(histogram);
+        assertThat(ObjectMappers.DEFAULT.writer().writeValueAsString(histogram))
+                .isEqualTo(ObjectMappers.DEFAULT.mapper().writeValueAsString(histogram));
+    }
+
     private static ObjectMapper mapper() {
         SimpleModule module = new SimpleModule();
         module.addSerializer(Histogram.class, new HistogramSerializer());

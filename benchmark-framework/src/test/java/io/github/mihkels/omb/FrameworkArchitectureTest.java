@@ -176,6 +176,7 @@ class FrameworkArchitectureTest {
                             UTILS_PACKAGE,
                             JACKSON_PACKAGE + "..",
                             PLUGIN_PACKAGE + "..",
+                            DRIVER_API_PACKAGE + "..",
                             METRICS_PACKAGE + "..",
                             "io.javalin..",
                             "org.eclipse.jetty..",
@@ -183,7 +184,8 @@ class FrameworkArchitectureTest {
                             "io.netty..")
                     .because(
                             "worker.commands are wire DTOs and must not depend on worker"
-                                    + " implementations, root utils, plugins, HTTP servers, or HTTP clients");
+                                    + " implementations, root utils, plugins, driver-api, HTTP"
+                                    + " servers, or HTTP clients");
 
     @ArchTest
     static final ArchRule PLUGIN_PACKAGE_DEPENDS_ONLY_ON_PLUGIN_AND_DRIVER_API =

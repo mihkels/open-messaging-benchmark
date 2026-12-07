@@ -172,6 +172,11 @@
     <Class name="io.github.mihkels.omb.Thresholds" />
     <Bug pattern="UWF_UNWRITTEN_PUBLIC_OR_PROTECTED_FIELD" />
   </Match>
+  <!-- TopicsInfo is a wire DTO whose public fields are read by framework and SDK consumers. -->
+  <Match>
+    <Class name="io.github.mihkels.omb.worker.commands.TopicsInfo" />
+    <Bug pattern="URF_UNREAD_PUBLIC_OR_PROTECTED_FIELD" />
+  </Match>
   <Match>
     <Class name="io.github.mihkels.omb.driver.ResourceCreator" />
     <Bug pattern="RV_RETURN_VALUE_IGNORED_BAD_PRACTICE" />

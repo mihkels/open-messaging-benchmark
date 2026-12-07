@@ -30,7 +30,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.mihkels.omb.driver.RebalanceEvent;
 import io.github.mihkels.omb.worker.DistributedWorkersEnsemble;
 import io.github.mihkels.omb.worker.Worker;
 import io.github.mihkels.omb.worker.commands.CountersStats;
@@ -38,6 +37,7 @@ import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
 import io.github.mihkels.omb.worker.commands.PartitionPeriod;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
+import io.github.mihkels.omb.worker.commands.RebalanceKind;
 import io.github.mihkels.omb.worker.commands.RebalanceRecord;
 import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.WorkerLoad;
@@ -154,8 +154,7 @@ class WorkloadGeneratorLifecycleTest {
                                 new PartitionPeriod("t", 0, 1, 0, new Histogram(1), new Histogram(1)),
                                 new PartitionPeriod("t", 1, 2, 0, slow, new Histogram(1))),
                         List.of(
-                                new RebalanceRecord(
-                                        null, 5L, "local", "t", RebalanceEvent.Kind.ASSIGNED, List.of(1))),
+                                new RebalanceRecord(null, 5L, "local", "t", RebalanceKind.ASSIGNED, List.of(1))),
                         2);
         Worker worker = worker();
         when(worker.getPeriodStats()).thenReturn(snapshot);

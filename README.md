@@ -139,6 +139,7 @@ follows the [code of conduct](CODE_OF_CONDUCT.md).
 |                Path                 |                                Contents                                |
 |-------------------------------------|------------------------------------------------------------------------|
 | `benchmark-framework/`              | Coordinator, worker and plugin runtime                                 |
+| `worker-protocol/`                  | Driver process protocol DTOs, Jackson codecs, and wire config types    |
 | `driver-api/`                       | Driver SPI that plugins compile against                                |
 | `driver-*/`                         | One driver plugin per messaging system, with example driver YAML files |
 | `workloads/`, `payload/`            | Example workloads and message payloads                                 |

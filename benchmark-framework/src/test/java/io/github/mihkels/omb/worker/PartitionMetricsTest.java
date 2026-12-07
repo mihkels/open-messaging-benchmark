@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mihkels.omb.driver.RebalanceEvent;
 import io.github.mihkels.omb.worker.commands.PartitionPeriod;
+import io.github.mihkels.omb.worker.commands.RebalanceKind;
+import io.github.mihkels.omb.worker.commands.RebalanceRecord;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -72,6 +74,18 @@ class PartitionMetricsTest {
         metrics.recordRebalance("t", event);
         assertThat(metrics.takeRebalances()).as("the cap is per period").hasSize(1);
         assertThat(metrics.takeDroppedRebalances()).isZero();
+    }
+
+    @Test
+    void mapsEveryRebalanceEventKind() {
+        PartitionMetrics metrics = new PartitionMetrics();
+        metrics.recordRebalance("t", new RebalanceEvent(RebalanceEvent.Kind.ASSIGNED, 1L, List.of(0)));
+        metrics.recordRebalance("t", new RebalanceEvent(RebalanceEvent.Kind.REVOKED, 2L, List.of(1)));
+        metrics.recordRebalance("t", new RebalanceEvent(RebalanceEvent.Kind.LOST, 3L, List.of(2)));
+
+        assertThat(metrics.takeRebalances())
+                .extracting(RebalanceRecord::kind)
+                .containsExactly(RebalanceKind.ASSIGNED, RebalanceKind.REVOKED, RebalanceKind.LOST);
     }
 
     @Test

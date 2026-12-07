@@ -63,4 +63,12 @@ class CountersStatsTest {
                     assertThat(r.messagesReceived()).isEqualTo(200);
                 });
     }
+
+    @Test
+    void minusComputesDelta() {
+        CountersStats earlier = new CountersStats(10, 1, 8, 9, 7, 1, 0);
+        CountersStats later = new CountersStats(25, 3, 21, 24, 20, 2, 1);
+
+        assertThat(later.minus(earlier)).isEqualTo(new CountersStats(15, 2, 13, 15, 13, 1, 1));
+    }
 }

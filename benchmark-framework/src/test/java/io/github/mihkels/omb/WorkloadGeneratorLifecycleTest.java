@@ -1228,51 +1228,41 @@ class WorkloadGeneratorLifecycleTest {
 
     @Test
     void skipsPreflightCapabilityCheckWhenInfoOrCapabilitiesAreAbsent() throws Exception {
-        Worker oldWorker = worker();
-        when(oldWorker.info()).thenReturn(Optional.empty());
         Workload headersWorkload = workload();
         headersWorkload.headers = new MessageHeaders(2, 8);
-        when(oldWorker.getCountersStats()).thenReturn(new CountersStats(1, 0, 1));
-        try (WorkloadGenerator generator = fastGenerator(headersWorkload, oldWorker)) {
-            generator.run();
-        }
-        verify(oldWorker).createTopics(any());
-
-        Worker preInitWorker = worker();
-        when(preInitWorker.info())
-                .thenReturn(Optional.of(new DriverInfo(1, new SdkInfo("java", "0.6.0"), "java")));
-        when(preInitWorker.getCountersStats()).thenReturn(new CountersStats(1, 0, 1));
-        try (WorkloadGenerator generator = fastGenerator(headersWorkload, preInitWorker)) {
-            generator.run();
-        }
-        verify(preInitWorker).createTopics(any());
+        assertPreflightPasses(Optional.empty(), headersWorkload);
+        assertPreflightPasses(
+                Optional.of(new DriverInfo(1, new SdkInfo("java", "0.6.0"), "java")), headersWorkload);
     }
 
     @Test
     void skipsSharedSubscriptionsAndHeadersPreflightWhenRoleCountIsZero() throws Exception {
-        Worker producerOnlyWorker = worker();
-        when(producerOnlyWorker.info())
-                .thenReturn(Optional.of(infoWithCapabilities(new DriverCapabilities(true, true, false))));
-        when(producerOnlyWorker.getCountersStats()).thenReturn(new CountersStats(1, 0, 1));
         Workload producerOnlyWorkload = workload();
         producerOnlyWorkload.subscriptionsPerTopic = 0;
         producerOnlyWorkload.consumerPerSubscription = 2;
-        try (WorkloadGenerator generator = fastGenerator(producerOnlyWorkload, producerOnlyWorker)) {
-            generator.run();
-        }
-        verify(producerOnlyWorker).createTopics(any());
+        assertPreflightPasses(
+                Optional.of(infoWithCapabilities(new DriverCapabilities(true, true, false))),
+                producerOnlyWorkload);
 
-        Worker consumerOnlyWorker = worker();
-        when(consumerOnlyWorker.info())
-                .thenReturn(Optional.of(infoWithCapabilities(new DriverCapabilities(false, true, true))));
-        when(consumerOnlyWorker.getCountersStats()).thenReturn(new CountersStats(1, 0, 1));
         Workload consumerOnlyWorkload = workload();
         consumerOnlyWorkload.producersPerTopic = 0;
         consumerOnlyWorkload.headers = new MessageHeaders(2, 8);
-        try (WorkloadGenerator generator = fastGenerator(consumerOnlyWorkload, consumerOnlyWorker)) {
-            generator.run();
+        assertPreflightPasses(
+                Optional.of(infoWithCapabilities(new DriverCapabilities(false, true, true))),
+                consumerOnlyWorkload);
+    }
+
+    private static void assertPreflightPasses(Optional<DriverInfo> info, Workload workload)
+            throws Exception {
+        Worker worker = worker();
+        when(worker.info()).thenReturn(info);
+        doThrow(new IllegalStateException("stop-after-setup")).when(worker).startLoad(any());
+        try (WorkloadGenerator generator = fastGenerator(workload, worker)) {
+            assertThatThrownBy(generator::run)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("stop-after-setup");
         }
-        verify(consumerOnlyWorker).createTopics(any());
+        verify(worker).createTopics(any());
     }
 
     private static void assertCapabilityRejectedBeforeCreateTopics(

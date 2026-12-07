@@ -52,7 +52,7 @@ the ArchUnit tests and the JaCoCo thresholds. Fix findings; suppress only verifi
 the smallest scope, with a comment explaining why.
 
 - Build only some drivers: `mvn -Domb.selectDrivers -Pdriver-kafka package`.
-- In a linked Git worktree the license check fails because JGit cannot read worktrees. Append `-Dlicense.skip` locally, and still add the license header to every new file.
+- In a linked Git worktree the license check fails because JGit cannot read worktrees. Append `-Dlicense.skip` locally, and still add license headers to new files covered by the root `pom.xml` license check.
 - After editing Markdown run the root formatter, which module builds skip:
   `mvn -q -N -Dlicense.skip spotless:apply`, then `mvn -Dlicense.skip spotless:check`.
 - Docs changes: build the site with `zensical build --clean --strict` from a virtual environment

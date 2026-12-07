@@ -21,12 +21,6 @@ delivery outcomes. Every language SDK (Java, Rust, Go) must implement these rule
 matching the reference behavior in `LocalWorker`, `MessageProducer`, `WorkerStats`,
 `UniformRateLimiter`, `DeliveryStamp`, `DeliveryVerifier`, `PartitionMetrics`, and `WorkerHandler`.
 
-!!! note "Implementation status"
-While [ADR 0023](../development/adr/0023-language-neutral-driver-protocol.md) is rolled out,
-`SEM-ERR-05` describes the target structured JSON error body (`{"kind": "...", "message": "..."}`).
-The current Java `WorkerHandler` still returns plain-text exception descriptions until `#627`
-lands.
-
 ## Clause identifiers
 
 Every normative rule has a stable, unique clause ID of the form `SEM-<SECTION>-NN` with one rule per

@@ -21,6 +21,8 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -101,22 +103,23 @@ class HarnessTest(unittest.TestCase):
         if os.name == "posix":
             self.assertGreater(harness.rss_bytes(os.getpid()), 0)
 
-    def make_experiment(self, root, name):
+    def make_experiment(self, root, name, repetitions=3, results=None):
         directory = root / name
         directory.mkdir()
         env = dict.fromkeys(("os", "osRelease", "arch", "host", "processors", "jdk"), "same")
         env["gitRevision"] = name
+        items = list(results) if results is not None else [self.result() for _ in range(repetitions)]
         manifest = {
-            "schemaVersion": 1, "status": "complete", "repetitions": 3,
+            "schemaVersion": 1, "status": "complete", "repetitions": len(items),
             "profiled": False, "minRateRatio": 0.98,
-            "scenario": self.result()["scenario"], "environment": env,
+            "scenario": items[0]["scenario"], "environment": env,
         }
         harness.write_json(directory / "manifest.json", manifest)
-        result = self.result()
-        result["summary"] = harness.summarize(result)
-        for i in range(3):
+        for i, item in enumerate(items):
             iteration = directory / f"run-{i + 1:03}"
             iteration.mkdir()
+            result = copy.deepcopy(item)
+            result["summary"] = harness.summarize(result)
             harness.write_json(iteration / "result.json", result)
         return directory, manifest
 
@@ -231,6 +234,206 @@ class HarnessTest(unittest.TestCase):
         result = self.result()
         result["fixtureReceiveErrors"] = 1
         self.assertIn("Synthetic receive callbacks failed", harness.summarize(result)["invalidReasons"])
+
+    def result_with_poll_seconds(self, poll_seconds, rss=123):
+        result = self.result()
+        result["pollSeconds"] = poll_seconds
+        result["treeRssPeakBytes"] = rss
+        return result
+
+    def test_compare_check_passes_within_spread_with_three_repetitions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            before, _ = self.make_experiment(
+                root, "before",
+                results=[self.result_with_poll_seconds(v) for v in (0.9, 1.0, 1.1)],
+            )
+            after, _ = self.make_experiment(
+                root, "after",
+                results=[self.result_with_poll_seconds(v) for v in (1.2, 1.2, 1.2)],
+            )
+            report_path = root / "report.json"
+            args = harness.parser().parse_args(
+                ["compare", "--check", "--output", str(report_path), str(before), str(after)]
+            )
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                harness.compare(args)
+            report = json.loads(report_path.read_text())
+            self.assertTrue(report["passed"])
+            self.assertEqual(report["failedMetrics"], [])
+            self.assertTrue(report["gate"]["passed"])
+            self.assertFalse(report["gate"]["insufficientRepetitions"])
+            self.assertTrue(report["metrics"]["pollSeconds"]["withinSpread"])
+            self.assertAlmostEqual(report["metrics"]["pollSeconds"]["maxRelativeRange"], 0.2)
+            self.assertIn("PASS:", output.getvalue())
+
+    def test_compare_check_fails_when_delta_exceeds_spread(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            before, _ = self.make_experiment(
+                root, "before",
+                results=[self.result_with_poll_seconds(v) for v in (0.9, 1.0, 1.1)],
+            )
+            after, _ = self.make_experiment(
+                root, "after",
+                results=[self.result_with_poll_seconds(v) for v in (1.21, 1.21, 1.21)],
+            )
+            report_path = root / "report.json"
+            args = harness.parser().parse_args(
+                ["compare", "--check", "--output", str(report_path), str(before), str(after)]
+            )
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, "pollSeconds"):
+                harness.compare(args)
+            report = json.loads(report_path.read_text())
+            self.assertFalse(report["passed"])
+            self.assertEqual(report["failedMetrics"], ["pollSeconds"])
+            self.assertFalse(report["metrics"]["pollSeconds"]["withinSpread"])
+            self.assertIn("FAIL:", output.getvalue())
+            self.assertIn("exceeded spread", output.getvalue())
+
+    def test_compare_check_fails_with_fewer_than_three_repetitions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            before, _ = self.make_experiment(root, "before", repetitions=2)
+            after, _ = self.make_experiment(root, "after", repetitions=3)
+            args = harness.parser().parse_args(["compare", "--check", str(before), str(after)])
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "fewer than 3"):
+                harness.compare(args)
+
+            before_three, _ = self.make_experiment(root, "before-three", repetitions=3)
+            after_two, _ = self.make_experiment(root, "after-two", repetitions=2)
+            args = harness.parser().parse_args(["compare", "--check", str(before_three), str(after_two)])
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "fewer than 3"):
+                harness.compare(args)
+
+    def test_compare_without_check_remains_descriptive_and_exits_zero(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            before, _ = self.make_experiment(
+                root, "before",
+                results=[self.result_with_poll_seconds(0.1), self.result_with_poll_seconds(0.1)],
+            )
+            after, _ = self.make_experiment(
+                root, "after",
+                results=[self.result_with_poll_seconds(0.5), self.result_with_poll_seconds(0.5)],
+            )
+            report_path = root / "report.json"
+            proc = subprocess.run(
+                [sys.executable, str(Path(__file__).parents[1] / "run.py"),
+                 "compare", "--output", str(report_path), str(before), str(after)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            report = json.loads(report_path.read_text())
+            self.assertFalse(report["passed"])
+            self.assertTrue(report["insufficientRepetitions"])
+            self.assertEqual(report["failedMetrics"], ["pollSeconds"])
+
+    def test_compare_check_cli_exit_codes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            before, _ = self.make_experiment(root, "before", repetitions=3)
+            after_same, _ = self.make_experiment(root, "after-same", repetitions=3)
+            after_shifted, _ = self.make_experiment(
+                root, "after-shifted",
+                results=[self.result_with_poll_seconds(0.2) for _ in range(3)],
+            )
+            script = str(Path(__file__).parents[1] / "run.py")
+            ok = subprocess.run(
+                [sys.executable, script, "compare", "--check", str(before), str(after_same)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertIn("PASS:", ok.stdout)
+
+            fail = subprocess.run(
+                [sys.executable, script, "compare", "--check", str(before), str(after_shifted)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(fail.returncode, 0)
+            self.assertIn("FAIL:", fail.stdout)
+            self.assertIn("ERROR: Comparison gate failed", fail.stderr)
+
+    def test_compare_distributions_edge_cases(self):
+        eq_zero_spread = harness.compare_distributions(
+            harness.distribution([10, 10, 10]), harness.distribution([10, 10, 10])
+        )
+        self.assertTrue(eq_zero_spread["passed"])
+        self.assertTrue(eq_zero_spread["withinSpread"])
+        self.assertEqual(eq_zero_spread["maxRelativeRange"], 0.0)
+
+        shift_zero_spread = harness.compare_distributions(
+            harness.distribution([10, 10, 10]), harness.distribution([11, 11, 11])
+        )
+        self.assertFalse(shift_zero_spread["passed"])
+        self.assertFalse(shift_zero_spread["withinSpread"])
+
+        both_zero = harness.compare_distributions(
+            harness.distribution([0, 0, 0]), harness.distribution([0, 0, 0])
+        )
+        self.assertTrue(both_zero["passed"])
+        self.assertEqual(both_zero["relativeDelta"], 0.0)
+
+        zero_to_nonzero = harness.compare_distributions(
+            harness.distribution([0, 0, 0]), harness.distribution([1, 1, 1])
+        )
+        self.assertFalse(zero_to_nonzero["passed"])
+        self.assertIsNone(zero_to_nonzero["deltaPercent"])
+
+        nonzero_to_zero_tight = harness.compare_distributions(
+            harness.distribution([1, 1, 1]), harness.distribution([0, 0, 0])
+        )
+        self.assertFalse(nonzero_to_zero_tight["passed"])
+
+        nonzero_to_zero_within_spread = harness.compare_distributions(
+            harness.distribution([0, 1, 2]), harness.distribution([0, 0, 0])
+        )
+        self.assertTrue(nonzero_to_zero_within_spread["passed"])
+
+        one_unavailable = harness.compare_distributions(
+            harness.distribution([10, 10, 10]), harness.distribution([10, None, 10])
+        )
+        self.assertFalse(one_unavailable["passed"])
+
+        both_unavailable = harness.compare_distributions(
+            harness.distribution([None, None, None]), harness.distribution([None, None, None])
+        )
+        self.assertTrue(both_unavailable["passed"])
+        self.assertIsNone(both_unavailable["withinSpread"])
+
+        float_boundary = harness.compare_distributions(
+            harness.distribution([1.0, 1.1, 1.2]), harness.distribution([1.3, 1.3, 1.3])
+        )
+        self.assertTrue(float_boundary["passed"])
+
+    def test_jmh_compare_check_enforces_forks_and_spread(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            before, manifest = self.make_experiment(root, "before")
+            after, _ = self.make_experiment(root, "after")
+            row = {
+                "benchmark": "test.aggregate", "params": {"workers": "8"}, "mode": "avgt",
+                "jvmArgs": ["-Xmx1g"], "forks": 3,
+                "primaryMetric": {"scoreUnit": "us/op", "rawData": [[9, 10], [10, 10], [10, 11]]},
+            }
+            for directory in (before, after):
+                harness.write_json(directory / "environment.json", manifest["environment"])
+                harness.write_json(directory / "jmh.json", [row])
+            args = harness.parser().parse_args(
+                ["compare", "--micro", "--check", str(before), str(after)]
+            )
+            with contextlib.redirect_stdout(io.StringIO()):
+                harness.compare(args)
+
+            fewer_forks = copy.deepcopy(row)
+            fewer_forks["forks"] = 2
+            fewer_forks["primaryMetric"]["rawData"] = [[9, 10], [10, 11]]
+            harness.write_json(before / "jmh.json", [fewer_forks])
+            harness.write_json(after / "jmh.json", [fewer_forks])
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "fewer than 3"):
+                harness.compare(args)
 
 
 if __name__ == "__main__":

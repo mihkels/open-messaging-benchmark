@@ -105,11 +105,15 @@ class LocalWorkerSemanticsTest {
 
                 long adjustNs = System.nanoTime();
                 worker.adjustPublishRate(rate);
+                // Sends before this point may still use the fast schedule, so the count window starts here
+                long adjustedNs = System.nanoTime();
                 // Slot 0 of the 1.0/s schedule fires immediately; slot 1 fires at ~1s (vs 5s if 0.2)
                 waitUntil(() -> sendTimesNs.stream().anyMatch(t -> t - adjustNs >= 900_000_000L));
+                waitUntil(() -> System.nanoTime() - adjustedNs >= 700_000_000L);
                 // At most an in-flight fast send, the kept slot and slot 0 precede slot 1
-                assertThat(sendTimesNs.stream().filter(t -> t >= adjustNs && t - adjustNs < 700_000_000L))
-                        .as("sends within 700 ms of adjustPublishRate(%s)", rate)
+                assertThat(
+                                sendTimesNs.stream().filter(t -> t >= adjustedNs && t - adjustedNs < 700_000_000L))
+                        .as("sends within 700 ms after adjustPublishRate(%s) returned", rate)
                         .hasSizeLessThanOrEqualTo(3);
                 long secondSlotElapsedNs =
                         sendTimesNs.stream().filter(t -> t - adjustNs >= 900_000_000L).findFirst().orElseThrow()

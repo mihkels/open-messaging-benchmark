@@ -347,6 +347,109 @@ class WorkerHttpRoundTripTest {
     }
 
     @Test
+    void validatesErrorResponseFields() {
+        assertThatThrownBy(() -> new ErrorResponse(null, "bad"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Error kind must not be null");
+        assertThatThrownBy(() -> new ErrorResponse(ErrorResponse.Kind.INVALID_REQUEST, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Error message must not be blank");
+        assertThatThrownBy(() -> new ErrorResponse(ErrorResponse.Kind.INTERNAL, "   "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Error message must not be blank");
+    }
+
+    @Test
+    void mapsCapabilitiesRejectedExceptionsAndBlankMessagesToJsonErrorResponses() {
+        ProducerWorkAssignment load =
+                new ProducerWorkAssignment(List.of(new byte[1]), 10, KeyDistributorType.NO_KEY);
+        doThrow(new UnsupportedOperationException())
+                .doThrow(new WorkerRejectedException("rejected", ErrorResponse.Kind.UNSUPPORTED))
+                .doThrow(new WorkerRejectedException("bad request"))
+                .doThrow(new IllegalArgumentException())
+                .doThrow(new UnsupportedCapabilityException("   "))
+                .doThrow(new IllegalStateException())
+                .when(worker)
+                .startLoad(any());
+
+        assertThatThrownBy(() -> remote.startLoad(load))
+                .isInstanceOf(WorkerRejectedException.class)
+                .satisfies(e ->
+                        assertThat(((WorkerRejectedException) e).kind())
+                                .isEqualTo(ErrorResponse.Kind.UNSUPPORTED))
+                .hasMessageContaining("code 400 (unsupported): Unsupported capability");
+        assertThatThrownBy(() -> remote.startLoad(load))
+                .isInstanceOf(WorkerRejectedException.class)
+                .satisfies(e ->
+                        assertThat(((WorkerRejectedException) e).kind())
+                                .isEqualTo(ErrorResponse.Kind.UNSUPPORTED))
+                .hasMessageContaining("code 400 (unsupported): rejected");
+        assertThatThrownBy(() -> remote.startLoad(load))
+                .isInstanceOf(WorkerRejectedException.class)
+                .satisfies(e ->
+                        assertThat(((WorkerRejectedException) e).kind())
+                                .isEqualTo(ErrorResponse.Kind.INVALID_REQUEST))
+                .hasMessageContaining("code 400 (invalid_request): bad request");
+        assertThatThrownBy(() -> remote.startLoad(load))
+                .isInstanceOf(WorkerRejectedException.class)
+                .satisfies(e ->
+                        assertThat(((WorkerRejectedException) e).kind())
+                                .isEqualTo(ErrorResponse.Kind.INVALID_REQUEST))
+                .hasMessageContaining("code 400 (invalid_request): Invalid request");
+        assertThatThrownBy(() -> remote.startLoad(load))
+                .isInstanceOf(WorkerRejectedException.class)
+                .satisfies(e ->
+                        assertThat(((WorkerRejectedException) e).kind())
+                                .isEqualTo(ErrorResponse.Kind.UNSUPPORTED))
+                .hasMessageContaining("code 400 (unsupported): Unsupported capability");
+        assertThatThrownBy(() -> remote.startLoad(load))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("code 500 (internal): Internal server error");
+    }
+
+    @Test
+    void fallsBackToRawBodyWhenErrorResponseJsonIsInvalidOrEmpty() throws Exception {
+        ProducerWorkAssignment load =
+                new ProducerWorkAssignment(List.of(new byte[1]), 10, KeyDistributorType.NO_KEY);
+        AtomicReference<String> errorBody = new AtomicReference<>("{not-json");
+        Javalin custom =
+                Javalin.create(config -> {
+                    config.startup.showJavalinBanner = false;
+                    config.routes.post(
+                            WorkerHandler.START_LOAD, ctx -> ctx.status(400).result(errorBody.get()));
+                });
+        try {
+            custom.start("127.0.0.1", 0);
+            String customHost = "http://127.0.0.1:" + custom.port();
+            try (HttpWorkerClient client = new HttpWorkerClient(customHost)) {
+                assertThatThrownBy(() -> client.startLoad(load))
+                        .isInstanceOf(WorkerRejectedException.class)
+                        .satisfies(e -> assertThat(((WorkerRejectedException) e).kind()).isNull())
+                        .hasMessage(
+                                "HTTP post "
+                                        + customHost
+                                        + WorkerHandler.START_LOAD
+                                        + " failed with code 400: {not-json");
+
+                errorBody.set("{\"kind\":\"invalid_request\",\"message\":\"   \"}");
+                assertThatThrownBy(() -> client.startLoad(load))
+                        .isInstanceOf(WorkerRejectedException.class)
+                        .satisfies(e -> assertThat(((WorkerRejectedException) e).kind()).isNull())
+                        .hasMessageContaining("failed with code 400: {\"kind\":\"invalid_request\"");
+
+                errorBody.set("");
+                assertThatThrownBy(() -> client.startLoad(load))
+                        .isInstanceOf(WorkerRejectedException.class)
+                        .satisfies(e -> assertThat(((WorkerRejectedException) e).kind()).isNull())
+                        .hasMessage(
+                                "HTTP post " + customHost + WorkerHandler.START_LOAD + " failed with code 400");
+            }
+        } finally {
+            custom.stop();
+        }
+    }
+
+    @Test
     void toleratesNotFoundOnMetricsScrapeAndFailsOnServerErrors() throws Exception {
         // WorkerHandler does not register /metrics, so hitting it directly returns 404
         assertThat(remote.scrapeMetrics()).isEmpty();

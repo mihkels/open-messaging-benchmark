@@ -262,7 +262,7 @@ settings.
 When a worker runs out of CPU or spends much of its time in GC pauses, throughput flattens and
 latency climbs as if the broker had reached its limit. Each worker reports its process CPU use,
 as a share of its available cores, and optionally its runtime-specific GC pause time, as a share of
-the period (omitted or `null` for runtimes without stop-the-world GC pauses), with every period's
+the period (omitted or `null` when the worker runtime does not report GC pause data), with every period's
 stats. The coordinator records the highest values across workers in the result's `workerHealth`
 series.
 

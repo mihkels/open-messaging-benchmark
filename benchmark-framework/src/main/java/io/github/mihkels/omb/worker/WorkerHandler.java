@@ -215,12 +215,6 @@ public class WorkerHandler implements AutoCloseable {
         return mediaType.strip().toLowerCase(Locale.ROOT);
     }
 
-    // Invalid configuration, plugin resolution errors and unsupported workloads fail the same way on
-    // every retry, so report them as HTTP 400 rather than a 500 server failure.
-    static boolean isClientError(Throwable failure) {
-        return errorKind(failure) != ErrorResponse.Kind.INTERNAL;
-    }
-
     static ErrorResponse.Kind errorKind(Throwable failure) {
         Deque<Throwable> pending = new ArrayDeque<>(List.of(failure));
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());

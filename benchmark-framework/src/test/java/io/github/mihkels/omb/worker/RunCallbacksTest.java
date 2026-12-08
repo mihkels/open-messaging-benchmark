@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mihkels.omb.driver.RebalanceEvent;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -180,6 +181,50 @@ class RunCallbacksTest {
             assertThat(entries).hasValue(0);
             assertThat(callbacks.awaitQuiescence(System.nanoTime() + TimeUnit.SECONDS.toNanos(1)))
                     .isTrue();
+        } finally {
+            registry.close();
+        }
+    }
+
+    // SEM-VER-04: verifiedSent increments only on successful acknowledgement of a stamped send
+    @Test
+    void semVer04VerifiedSentIncrementsOnlyOnSuccessfulStampedSendAck() {
+        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(key -> null);
+        try {
+            WorkerStats stats = new WorkerStats(registry);
+            RunCallbacks callbacks =
+                    new RunCallbacks(
+                            stats,
+                            failure -> {
+                                throw new AssertionError(failure);
+                            });
+
+            // Send submission does not increment verifiedSent
+            assertThat(callbacks.beginSend()).isTrue();
+            assertThat(stats.toCountersStats().verifiedSent()).isZero();
+
+            // Failed stamped send increments error count but not verifiedSent
+            callbacks.completeSend(32, 0, 0, System::nanoTime, new IOException("send failed"), true);
+            assertThat(stats.toCountersStats().verifiedSent()).isZero();
+            assertThat(stats.toCountersStats().messageSendErrors()).isEqualTo(1);
+
+            // Readiness probe increments totalMessagesSent but not verifiedSent
+            assertThat(callbacks.beginSend()).isTrue();
+            callbacks.completeProbe(null);
+            assertThat(stats.toCountersStats().messagesSent()).isEqualTo(1);
+            assertThat(stats.toCountersStats().verifiedSent()).isZero();
+
+            // Unstamped send increments messagesSent but not verifiedSent
+            assertThat(callbacks.beginSend()).isTrue();
+            callbacks.completeSend(32, 0, 0, System::nanoTime, null, false);
+            assertThat(stats.toCountersStats().messagesSent()).isEqualTo(2);
+            assertThat(stats.toCountersStats().verifiedSent()).isZero();
+
+            // Only successful stamped send ack increments verifiedSent
+            assertThat(callbacks.beginSend()).isTrue();
+            callbacks.completeSend(32, 0, 0, System::nanoTime, null, true);
+            assertThat(stats.toCountersStats().messagesSent()).isEqualTo(3);
+            assertThat(stats.toCountersStats().verifiedSent()).isEqualTo(1);
         } finally {
             registry.close();
         }

@@ -15,10 +15,13 @@ package io.github.mihkels.omb.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mihkels.omb.driver.RebalanceEvent;
 import io.github.mihkels.omb.worker.commands.CountersStats;
+import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
@@ -174,6 +177,156 @@ class WorkerStatsTest {
 
             stats.recordProducerFailure(new IllegalStateException("broker down"));
             assertThat(stats.toCountersStats().messageSendErrors()).isEqualTo(1);
+        } finally {
+            registry.close();
+        }
+    }
+
+    // SEM-LAT-06: 4-digit precision, 60s publish / 12h e2e clamp, no latency on failed send
+    @Test
+    void semLat06HistogramsUse4DigitsClampAt60sAnd12hAndSkipLatencyOnFailedSend() {
+        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(key -> null);
+        try {
+            WorkerStats stats = new WorkerStats(registry);
+
+            // Failed sends increment error counters and record zero samples in all four histograms
+            stats.recordProducerFailure(new IOException("broker down"));
+            PeriodStats afterFailurePeriod = stats.toPeriodStats();
+            assertThat(afterFailurePeriod.messageSendErrors()).isEqualTo(1);
+            assertThat(afterFailurePeriod.totalMessageSendErrors()).isEqualTo(1);
+            assertThat(afterFailurePeriod.messagesSent()).isZero();
+            assertThat(afterFailurePeriod.publishLatency().getTotalCount()).isZero();
+            assertThat(afterFailurePeriod.publishDelayLatency().getTotalCount()).isZero();
+            assertThat(afterFailurePeriod.publishScheduleLatency().getTotalCount()).isZero();
+            assertThat(afterFailurePeriod.endToEndLatency().getTotalCount()).isZero();
+            var afterFailureCumulative = stats.toCumulativeLatencies();
+            assertThat(afterFailureCumulative.publishLatency.getTotalCount()).isZero();
+            assertThat(afterFailureCumulative.publishDelayLatency.getTotalCount()).isZero();
+            assertThat(afterFailureCumulative.publishScheduleLatency.getTotalCount()).isZero();
+            assertThat(afterFailureCumulative.endToEndLatency.getTotalCount()).isZero();
+
+            // Record values exceeding 60 s (publish*) and 12 h (endToEnd)
+            long sixtySecondsMicros = 60_000_000L;
+            long twelveHoursMicros = 43_200_000_000L;
+            long intendedNs = 0L;
+            long sendNs = TimeUnit.SECONDS.toNanos(90);
+            long ackNs = TimeUnit.SECONDS.toNanos(180);
+            stats.recordProducerSuccess(64, intendedNs, sendNs, ackNs);
+            stats.recordMessageReceived(64, TimeUnit.HOURS.toMicros(24));
+
+            PeriodStats period = stats.toPeriodStats();
+            assertThat(period.publishLatency().getNumberOfSignificantValueDigits()).isEqualTo(4);
+            assertThat(period.publishDelayLatency().getNumberOfSignificantValueDigits()).isEqualTo(4);
+            assertThat(period.publishScheduleLatency().getNumberOfSignificantValueDigits()).isEqualTo(4);
+            assertThat(period.endToEndLatency().getNumberOfSignificantValueDigits()).isEqualTo(4);
+
+            assertThat(period.publishLatency().getMaxValue())
+                    .isEqualTo(period.publishLatency().highestEquivalentValue(sixtySecondsMicros));
+            assertThat(period.publishDelayLatency().getMaxValue())
+                    .isEqualTo(period.publishDelayLatency().highestEquivalentValue(sixtySecondsMicros));
+            assertThat(period.publishScheduleLatency().getMaxValue())
+                    .isEqualTo(period.publishScheduleLatency().highestEquivalentValue(sixtySecondsMicros));
+            assertThat(period.endToEndLatency().getMaxValue())
+                    .isEqualTo(period.endToEndLatency().highestEquivalentValue(twelveHoursMicros));
+        } finally {
+            registry.close();
+        }
+    }
+
+    // SEM-LAT-09: cumulative read does not clear interval view and period read does not clear
+    // cumulative view
+    @Test
+    void semLat09CumulativeLatenciesDoNotClearIntervalViewsAndViceVersa() {
+        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(key -> null);
+        try {
+            WorkerStats stats = new WorkerStats(registry);
+
+            // Record into all four histograms, then read cumulative BEFORE interval
+            stats.recordProducerSuccess(
+                    128, 0, TimeUnit.MICROSECONDS.toNanos(100), TimeUnit.MICROSECONDS.toNanos(400));
+            stats.recordMessageReceived(128, 700);
+
+            var cumulativeFirst = stats.toCumulativeLatencies();
+            assertThat(cumulativeFirst.publishLatency.getTotalCount()).isEqualTo(1);
+            assertThat(cumulativeFirst.publishDelayLatency.getTotalCount()).isEqualTo(1);
+            assertThat(cumulativeFirst.publishScheduleLatency.getTotalCount()).isEqualTo(1);
+            assertThat(cumulativeFirst.endToEndLatency.getTotalCount()).isEqualTo(1);
+
+            // Second cumulative read is empty, while interval view still retains all samples
+            var cumulativeEmpty = stats.toCumulativeLatencies();
+            assertThat(cumulativeEmpty.publishLatency.getTotalCount()).isZero();
+            assertThat(cumulativeEmpty.endToEndLatency.getTotalCount()).isZero();
+
+            PeriodStats intervalAfterCumulative = stats.toPeriodStats();
+            assertThat(intervalAfterCumulative.publishLatency().getTotalCount()).isEqualTo(1);
+            assertThat(intervalAfterCumulative.publishDelayLatency().getTotalCount()).isEqualTo(1);
+            assertThat(intervalAfterCumulative.publishScheduleLatency().getTotalCount()).isEqualTo(1);
+            assertThat(intervalAfterCumulative.endToEndLatency().getTotalCount()).isEqualTo(1);
+            assertThat(stats.toPeriodStats().publishLatency().getTotalCount()).isZero();
+
+            // Reverse order: reading interval must not clear cumulative
+            stats.recordProducerSuccess(
+                    64, 0, TimeUnit.MICROSECONDS.toNanos(50), TimeUnit.MICROSECONDS.toNanos(250));
+            stats.recordMessageReceived(64, 500);
+            PeriodStats intervalFirst = stats.toPeriodStats();
+            assertThat(intervalFirst.publishLatency().getTotalCount()).isEqualTo(1);
+            assertThat(intervalFirst.endToEndLatency().getTotalCount()).isEqualTo(1);
+
+            var cumulativeAfterInterval = stats.toCumulativeLatencies();
+            assertThat(cumulativeAfterInterval.publishLatency.getTotalCount()).isEqualTo(1);
+            assertThat(cumulativeAfterInterval.publishDelayLatency.getTotalCount()).isEqualTo(1);
+            assertThat(cumulativeAfterInterval.publishScheduleLatency.getTotalCount()).isEqualTo(1);
+            assertThat(cumulativeAfterInterval.endToEndLatency.getTotalCount()).isEqualTo(1);
+        } finally {
+            registry.close();
+        }
+    }
+
+    // SEM-STAT-04: resetLatencies preserves all message, byte, total, and delivery counters
+    @Test
+    void semStat04ResetLatenciesPreservesAllMessageAndDeliveryCounters() {
+        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(key -> null);
+        try {
+            WorkerStats stats = new WorkerStats(registry);
+            stats.recordProducerSuccess(100, 0, 1_000, 2_000);
+            stats.recordVerifiedSend();
+            stats.recordProducerFailure(new IOException("send error"));
+            stats.recordMessageReceived(200, 5_000);
+            stats.recordDelivery(DeliveryVerifier.Outcome.NEW);
+            stats.recordDelivery(DeliveryVerifier.Outcome.DUPLICATE);
+            stats.recordDelivery(DeliveryVerifier.Outcome.NEW_OUT_OF_ORDER);
+            stats.recordPartitionPublish("topic", 0, 1_000);
+            stats.recordPartitionReceive("topic", 0, 5_000);
+            stats.recordRebalance(
+                    "topic", new RebalanceEvent(RebalanceEvent.Kind.ASSIGNED, 1L, List.of(0)));
+
+            stats.resetLatencies();
+
+            PeriodStats period = stats.toPeriodStats();
+            assertThat(period.messagesSent()).isEqualTo(1);
+            assertThat(period.messageSendErrors()).isEqualTo(1);
+            assertThat(period.bytesSent()).isEqualTo(100);
+            assertThat(period.messagesReceived()).isEqualTo(1);
+            assertThat(period.bytesReceived()).isEqualTo(200);
+            assertThat(period.totalMessagesSent()).isEqualTo(1);
+            assertThat(period.totalMessageSendErrors()).isEqualTo(1);
+            assertThat(period.totalMessagesReceived()).isEqualTo(1);
+            assertThat(period.publishLatency().getTotalCount()).isZero();
+            assertThat(period.publishDelayLatency().getTotalCount()).isZero();
+            assertThat(period.publishScheduleLatency().getTotalCount()).isZero();
+            assertThat(period.endToEndLatency().getTotalCount()).isZero();
+            assertThat(period.partitions()).isEmpty();
+            assertThat(period.rebalances()).isEmpty();
+            assertThat(period.droppedRebalances()).isZero();
+            assertThat(period.sendErrorReasons()).isEmpty();
+
+            var cumulative = stats.toCumulativeLatencies();
+            assertThat(cumulative.publishLatency.getTotalCount()).isZero();
+            assertThat(cumulative.publishDelayLatency.getTotalCount()).isZero();
+            assertThat(cumulative.publishScheduleLatency.getTotalCount()).isZero();
+            assertThat(cumulative.endToEndLatency.getTotalCount()).isZero();
+
+            assertThat(stats.toCountersStats()).isEqualTo(new CountersStats(1, 1, 1, 1, 2, 1, 1));
         } finally {
             registry.close();
         }

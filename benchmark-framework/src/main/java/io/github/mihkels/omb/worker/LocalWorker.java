@@ -37,13 +37,19 @@ import io.github.mihkels.omb.utils.payload.MessageHeaders;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
+import io.github.mihkels.omb.worker.commands.WorkerHealth;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -54,6 +60,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -86,6 +93,14 @@ public final class LocalWorker implements Worker {
     private static final Duration DEFAULT_PROBE_TIMEOUT = Duration.ofSeconds(60);
     private static final Duration DEFAULT_RESET_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration LATENCY_TIMER_FLUSH_INTERVAL = Duration.ofSeconds(1);
+    private static final String SDK_LANGUAGE = "java";
+    private static final String POM_PROPERTIES =
+            "META-INF/maven/io.github.mihkels.omb/benchmark-framework/pom.properties";
+    private static final DriverInfo PRE_INIT_INFO =
+            new DriverInfo(
+                    DriverInfo.CURRENT_PROTOCOL_VERSION,
+                    new SdkInfo(SDK_LANGUAGE, resolveSdkVersion()),
+                    WorkerHealth.JAVA_RUNTIME);
 
     private final Object lifecycleLock = new Object();
     private final Object stopLock = new Object();
@@ -97,6 +112,7 @@ public final class LocalWorker implements Worker {
     private final long probeTimeoutNanos;
     private final long resetTimeoutNanos;
     private volatile @Nullable Run run;
+    private volatile DriverInfo driverInfo = PRE_INIT_INFO;
     private volatile boolean closed;
     private volatile boolean unusable;
 
@@ -165,6 +181,7 @@ public final class LocalWorker implements Worker {
             if (run != null) {
                 throw new IllegalStateException("Stop the previous driver before initializing another");
             }
+            driverInfo = PRE_INIT_INFO;
             run = next;
         }
         awaitTask(
@@ -211,6 +228,16 @@ public final class LocalWorker implements Worker {
                             }
                             driver.initialize(driverConfigFile, stats.getMeterRegistry());
                             next.markInitialized();
+                            driverInfo =
+                                    new DriverInfo(
+                                            DriverInfo.CURRENT_PROTOCOL_VERSION,
+                                            PRE_INIT_INFO.sdk(),
+                                            WorkerHealth.JAVA_RUNTIME,
+                                            null,
+                                            new DriverCapabilities(
+                                                    driver.supportsHeaders(),
+                                                    driver.supportsPartitionTelemetry(),
+                                                    driver.supportsSharedSubscriptions()));
                             return null;
                         }));
     }
@@ -355,8 +382,7 @@ public final class LocalWorker implements Worker {
         List<Map<String, byte[]>> headers = List.of();
         if (headerConfig != null) {
             if (!current.requireDriver().supportsHeaders()) {
-                throw new UnsupportedCapabilityException(
-                        "Driver does not support message headers; remove 'headers' from the workload");
+                throw UnsupportedCapabilityException.headers();
             }
             // Generated once per load, so SecureRandom costs nothing on the send path
             headers = headerConfig.pool(new SecureRandom());
@@ -383,17 +409,13 @@ public final class LocalWorker implements Worker {
     // Refuses telemetry rather than reporting an empty summary for a driver that cannot supply it
     private static void requirePartitionTelemetry(Run current) {
         if (!current.requireDriver().supportsPartitionTelemetry()) {
-            throw new UnsupportedCapabilityException(
-                    "Driver does not support partition telemetry; remove 'partitionTelemetry' from the"
-                            + " workload");
+            throw UnsupportedCapabilityException.partitionTelemetry();
         }
     }
 
     private static void requireSharedSubscriptions(Run current) {
         if (!current.requireDriver().supportsSharedSubscriptions()) {
-            throw new UnsupportedCapabilityException(
-                    "Driver does not support shared subscriptions; set 'consumerPerSubscription: 1'"
-                            + " in the workload");
+            throw UnsupportedCapabilityException.sharedSubscriptions();
         }
     }
 
@@ -640,6 +662,38 @@ public final class LocalWorker implements Worker {
             cleanup.addInterruption(e);
         }
         return false;
+    }
+
+    @Override
+    public Optional<DriverInfo> info() {
+        return Optional.of(driverInfo);
+    }
+
+    private static String resolveSdkVersion() {
+        Package pkg = LocalWorker.class.getPackage();
+        if (pkg != null) {
+            String implVersion = pkg.getImplementationVersion();
+            if (implVersion != null && !implVersion.isBlank()) {
+                return implVersion.strip();
+            }
+        }
+        ClassLoader loader = LocalWorker.class.getClassLoader();
+        if (loader != null) {
+            try (InputStream in = loader.getResourceAsStream(POM_PROPERTIES)) {
+                if (in != null) {
+                    Properties props = new Properties();
+                    props.load(in);
+                    String version = props.getProperty("version");
+                    if (version != null && !version.isBlank()) {
+                        return version.strip();
+                    }
+                }
+            } catch (IOException e) {
+                LoggerFactory.getLogger(LocalWorker.class)
+                        .debug("Failed to read {} for SDK version", POM_PROPERTIES, e);
+            }
+        }
+        return "dev";
     }
 
     @Override

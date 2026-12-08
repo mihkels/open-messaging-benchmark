@@ -13,6 +13,8 @@
  */
 package io.github.mihkels.omb.worker;
 
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+
 /**
  * Raised when a workload requests a capability (such as headers, partition telemetry, or shared
  * subscriptions) that the active driver does not support. Mapped to HTTP 400 ({@code unsupported}).
@@ -27,5 +29,63 @@ public final class UnsupportedCapabilityException extends IllegalArgumentExcepti
      */
     public UnsupportedCapabilityException(String message) {
         super(message);
+    }
+
+    /**
+     * Creates an exception for workloads requiring message headers.
+     *
+     * @return the exception
+     */
+    public static UnsupportedCapabilityException headers() {
+        return new UnsupportedCapabilityException(
+                "Driver does not support message headers; remove 'headers' from the workload");
+    }
+
+    /**
+     * Creates an exception for workloads requiring partition telemetry.
+     *
+     * @return the exception
+     */
+    public static UnsupportedCapabilityException partitionTelemetry() {
+        return new UnsupportedCapabilityException(
+                "Driver does not support partition telemetry; remove 'partitionTelemetry' from the"
+                        + " workload");
+    }
+
+    /**
+     * Creates an exception for workloads requiring shared subscriptions.
+     *
+     * @return the exception
+     */
+    public static UnsupportedCapabilityException sharedSubscriptions() {
+        return new UnsupportedCapabilityException(
+                "Driver does not support shared subscriptions; set 'consumerPerSubscription: 1'"
+                        + " in the workload");
+    }
+
+    /**
+     * Verifies that all requested workload capabilities are supported by {@code capabilities}.
+     *
+     * @param capabilities the driver's reported capabilities
+     * @param wantsHeaders whether the workload configures message headers
+     * @param wantsPartitionTelemetry whether the workload enables partition telemetry
+     * @param wantsSharedSubscriptions whether the workload configures more than one consumer per
+     *     subscription
+     * @throws UnsupportedCapabilityException if a requested capability is unsupported
+     */
+    public static void checkSupported(
+            DriverCapabilities capabilities,
+            boolean wantsHeaders,
+            boolean wantsPartitionTelemetry,
+            boolean wantsSharedSubscriptions) {
+        if (wantsHeaders && !capabilities.headers()) {
+            throw headers();
+        }
+        if (wantsPartitionTelemetry && !capabilities.partitionTelemetry()) {
+            throw partitionTelemetry();
+        }
+        if (wantsSharedSubscriptions && !capabilities.sharedSubscriptions()) {
+            throw sharedSubscriptions();
+        }
     }
 }

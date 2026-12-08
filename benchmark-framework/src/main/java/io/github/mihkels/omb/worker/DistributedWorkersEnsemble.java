@@ -21,10 +21,14 @@ import io.github.mihkels.omb.utils.ListPartition;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
+import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
 import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import java.nio.file.Path;
@@ -32,6 +36,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -178,6 +185,96 @@ public final class DistributedWorkersEnsemble implements Worker {
         } catch (Exception | Error e) {
             throw new IllegalStateException("Failed to stop one or more workers", e);
         }
+    }
+
+    @Override
+    public Optional<DriverInfo> info() {
+        return info(producerWorkers);
+    }
+
+    /*
+     * createProducers deals producers round-robin over producerWorkers, so only the first ones get any:
+     * header support is required of those workers alone.
+     */
+    @Override
+    public Optional<DriverInfo> info(int plannedProducers) {
+        return info(
+                producerWorkers.subList(0, Math.clamp(plannedProducers, 0, producerWorkers.size())));
+    }
+
+    private Optional<DriverInfo> info(List<Worker> producing) {
+        List<Optional<DriverInfo>> responses = mapAll(workers, Worker::info);
+        Map<Worker, DriverInfo> infoByWorker = new LinkedHashMap<>();
+        for (int i = 0; i < responses.size(); i++) {
+            Optional<DriverInfo> maybeInfo = responses.get(i);
+            if (maybeInfo.isEmpty()) {
+                continue;
+            }
+            Worker worker = workers.get(i);
+            DriverInfo info = maybeInfo.get();
+            if (!info.isProtocolSupported()) {
+                throw new WorkerRejectedException(
+                        "Worker "
+                                + worker.id()
+                                + " reported unsupported protocolVersion "
+                                + info.protocolVersion()
+                                + " (supported: "
+                                + DriverInfo.MIN_SUPPORTED_PROTOCOL_VERSION
+                                + ".."
+                                + DriverInfo.CURRENT_PROTOCOL_VERSION
+                                + ")",
+                        ErrorResponse.Kind.UNSUPPORTED);
+            }
+            infoByWorker.put(worker, info);
+        }
+        if (infoByWorker.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(aggregateInfo(infoByWorker, producing));
+    }
+
+    private DriverInfo aggregateInfo(Map<Worker, DriverInfo> infoByWorker, List<Worker> producing) {
+        int protocolVersion = infoByWorker.values().iterator().next().protocolVersion();
+        SortedSet<String> sdkLanguages = new TreeSet<>();
+        SortedSet<String> sdkVersions = new TreeSet<>();
+        SortedSet<String> runtimes = new TreeSet<>();
+        SortedSet<String> clients = new TreeSet<>();
+        boolean allHaveCapabilities = true;
+        boolean headers = true;
+        boolean partitionTelemetry = true;
+        boolean sharedSubscriptions = true;
+        for (Map.Entry<Worker, DriverInfo> entry : infoByWorker.entrySet()) {
+            Worker worker = entry.getKey();
+            DriverInfo info = entry.getValue();
+            protocolVersion = Math.min(protocolVersion, info.protocolVersion());
+            sdkLanguages.add(info.sdk().language());
+            sdkVersions.add(info.sdk().version());
+            runtimes.add(info.runtime());
+            String client = info.client();
+            if (client != null) {
+                clients.add(client);
+            }
+            DriverCapabilities capabilities = info.capabilities();
+            if (capabilities == null) {
+                allHaveCapabilities = false;
+            } else {
+                if (producing.contains(worker)) {
+                    headers &= capabilities.headers();
+                }
+                if (consumerWorkers.contains(worker)) {
+                    sharedSubscriptions &= capabilities.sharedSubscriptions();
+                }
+                partitionTelemetry &= capabilities.partitionTelemetry();
+            }
+        }
+        return new DriverInfo(
+                protocolVersion,
+                new SdkInfo(String.join(",", sdkLanguages), String.join(",", sdkVersions)),
+                String.join(",", runtimes),
+                clients.isEmpty() ? null : String.join(",", clients),
+                allHaveCapabilities
+                        ? new DriverCapabilities(headers, partitionTelemetry, sharedSubscriptions)
+                        : null);
     }
 
     @Override

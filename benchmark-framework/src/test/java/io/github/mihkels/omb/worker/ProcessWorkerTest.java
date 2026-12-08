@@ -20,13 +20,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import io.github.mihkels.omb.driver.Failures;
 import io.github.mihkels.omb.plugin.HostRuntime;
 import io.github.mihkels.omb.plugin.PluginRegistry;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.RunContext;
 import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.commands.WorkerHealth;
 import io.github.mihkels.omb.worker.commands.WorkerHealth.DriverState;
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import io.javalin.Javalin;
 import java.io.IOException;
 import java.net.URI;
@@ -42,6 +47,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -169,10 +176,16 @@ class ProcessWorkerTest {
     @Test
     void runsEachDriverInItsOwnProcessWithItsOwnLibraries() throws Exception {
         try (ProcessWorker worker = newWorker()) {
+            assertThat(worker.info()).isEmpty();
             // A run id set before a driver process exists is passed to the next one that starts
             worker.setRunContext(new RunContext("run-before-start", "workload-alpha"));
             worker.setPhase(RunPhase.WARMUP);
             worker.initializeDriver(config("fixture.alpha.AlphaDriver"));
+            DriverInfo alphaInfo = worker.info().orElseThrow();
+            assertThat(alphaInfo.protocolVersion()).isEqualTo(DriverInfo.CURRENT_PROTOCOL_VERSION);
+            assertThat(alphaInfo.sdk().language()).isEqualTo("java");
+            assertThat(alphaInfo.runtime()).isEqualTo(WorkerHealth.JAVA_RUNTIME);
+            assertThat(alphaInfo.capabilities()).isEqualTo(new DriverCapabilities(false, false, true));
             worker.setRunContext(new RunContext("run-beta", "workload-beta"));
             long alphaPid = worker.pid().orElseThrow();
             assertThat(worker.createTopics(new TopicsInfo(1, 1)))
@@ -191,6 +204,7 @@ class ProcessWorkerTest {
                                     + "[^}]*workload=\"workload-alpha\"");
             worker.stopAll();
             assertThat(worker.pid()).hasValue(alphaPid);
+            assertThat(worker.info()).contains(alphaInfo);
 
             worker.initializeDriver(config("fixture.beta.BetaDriver"));
             long betaPid = worker.pid().orElseThrow();
@@ -208,6 +222,7 @@ class ProcessWorkerTest {
 
             worker.close();
             assertThat(worker.pid()).isEmpty();
+            assertThat(worker.info()).isEmpty();
             assertThat(isAlive(betaPid)).isFalse();
         }
         assertThatThrownBy(() -> Class.forName(LIB)).isInstanceOf(ClassNotFoundException.class);
@@ -414,10 +429,181 @@ class ProcessWorkerTest {
     void operationsWithoutADriverProcessAreRejectedOrNoOps() {
         try (ProcessWorker worker = newWorker()) {
             assertThat(worker.scrapeMetrics()).isEmpty();
+            assertThat(worker.info()).isEmpty();
             worker.stopAll();
             assertThatThrownBy(worker::getPeriodStats)
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("No driver process is running");
+        }
+    }
+
+    @Test
+    void rejectsMissingOrUnsupportedProtocolVersionBeforeInitializingDriverAndUpdatesPostInitInfo()
+            throws Exception {
+        AtomicInteger protocolVersion = new AtomicInteger(DriverInfo.CURRENT_PROTOCOL_VERSION);
+        AtomicBoolean serveInfo = new AtomicBoolean(false);
+        AtomicBoolean initialized = new AtomicBoolean(false);
+        AtomicBoolean stopped = new AtomicBoolean(false);
+        DriverInfo preInit =
+                new DriverInfo(DriverInfo.CURRENT_PROTOCOL_VERSION, new SdkInfo("rust", "0.1.0"), "rust");
+        DriverInfo postInit =
+                new DriverInfo(
+                        DriverInfo.CURRENT_PROTOCOL_VERSION,
+                        new SdkInfo("rust", "0.1.0"),
+                        "rust",
+                        "librdkafka 2.16.0",
+                        new DriverCapabilities(true, false, true));
+
+        Javalin fakeChild =
+                Javalin.create(config -> {
+                    config.startup.showJavalinBanner = false;
+                    config.routes.get(
+                            WorkerHandler.INFO,
+                            ctx -> {
+                                if (!serveInfo.get()) {
+                                    ctx.status(404);
+                                    return;
+                                }
+                                int ver = protocolVersion.get();
+                                DriverInfo body =
+                                        initialized.get()
+                                                ? postInit
+                                                : new DriverInfo(ver, preInit.sdk(), preInit.runtime());
+                                ctx.contentType("application/json")
+                                        .result(ObjectMappers.DEFAULT.writer().writeValueAsString(body));
+                            });
+                    config.routes.post(WorkerHandler.INITIALIZE_DRIVER, ctx -> initialized.set(true));
+                    config.routes.post(WorkerHandler.STOP_ALL, ctx -> stopped.set(true));
+                });
+        fakeChild.start("127.0.0.1", 0);
+        String host = "http://127.0.0.1:" + fakeChild.port();
+
+        List<StubDriverProcess> created = new ArrayList<>();
+        try (ProcessWorker worker =
+                new ProcessWorker(
+                        null,
+                        () -> PluginRegistry.discover(List.of(plugins)),
+                        HostRuntime::current,
+                        desc -> {
+                            StubDriverProcess p = new StubDriverProcess(desc, host);
+                            created.add(p);
+                            return p;
+                        })) {
+            Path alphaConfig = config("fixture.alpha.AlphaDriver");
+
+            // Case 1: missing /info (404)
+            assertThatThrownBy(() -> worker.initializeDriver(alphaConfig))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasCauseInstanceOf(WorkerRejectedException.class)
+                    .hasMessageContaining("did not serve GET /info");
+            assertThat(initialized).isFalse();
+            assertThat(stopped).isFalse();
+            assertThat(created.getLast().isStopped()).isTrue();
+            assertThat(worker.info()).isEmpty();
+
+            // Case 2: unsupported protocolVersion
+            serveInfo.set(true);
+            protocolVersion.set(DriverInfo.CURRENT_PROTOCOL_VERSION + 1);
+            assertThatThrownBy(() -> worker.initializeDriver(alphaConfig))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasCauseInstanceOf(WorkerRejectedException.class)
+                    .hasMessageContaining("unsupported protocolVersion");
+            assertThat(initialized).isFalse();
+            assertThat(stopped).isFalse();
+            assertThat(created.getLast().isStopped()).isTrue();
+            assertThat(worker.info()).isEmpty();
+
+            // Case 3: post-init /info omitting capabilities is rejected and cleans up child
+            AtomicReference<DriverInfo> postInitResponse = new AtomicReference<>(preInit);
+            AtomicBoolean missingCapsStopped = new AtomicBoolean();
+            Javalin missingCapsChild =
+                    Javalin.create(config -> {
+                        config.startup.showJavalinBanner = false;
+                        config.routes.get(
+                                WorkerHandler.INFO,
+                                ctx ->
+                                        ctx.contentType("application/json")
+                                                .result(
+                                                        ObjectMappers.DEFAULT
+                                                                .writer()
+                                                                .writeValueAsString(postInitResponse.get())));
+                        config.routes.post(
+                                WorkerHandler.INITIALIZE_DRIVER, ctx -> postInitResponse.set(preInit));
+                        config.routes.post(WorkerHandler.STOP_ALL, ctx -> missingCapsStopped.set(true));
+                    });
+            missingCapsChild.start("127.0.0.1", 0);
+            String missingCapsHost = "http://127.0.0.1:" + missingCapsChild.port();
+            try (ProcessWorker missingCapsWorker =
+                    new ProcessWorker(
+                            null,
+                            () -> PluginRegistry.discover(List.of(plugins)),
+                            HostRuntime::current,
+                            desc -> new StubDriverProcess(desc, missingCapsHost))) {
+                assertThatThrownBy(() -> missingCapsWorker.initializeDriver(alphaConfig))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasCauseInstanceOf(WorkerRejectedException.class)
+                        .hasMessageContaining("omitted capabilities in GET /info after initialization");
+                assertThat(missingCapsStopped).as("post-init rejection stops the child driver").isTrue();
+                assertThat(missingCapsWorker.info()).isEmpty();
+            } finally {
+                missingCapsChild.stop();
+            }
+
+            // Case 4: supported protocolVersion -> initialize -> post-init /info retained across stopAll
+            protocolVersion.set(DriverInfo.CURRENT_PROTOCOL_VERSION);
+            worker.initializeDriver(alphaConfig);
+            assertThat(initialized).isTrue();
+            assertThat(worker.info()).contains(postInit);
+            worker.stopAll();
+            assertThat(stopped).isTrue();
+            assertThat(worker.info()).contains(postInit);
+        } finally {
+            fakeChild.stop();
+        }
+    }
+
+    private static final class StubDriverProcess extends DriverProcess {
+        private final String host;
+        private volatile HttpWorkerClient client;
+        private volatile boolean stopped;
+
+        StubDriverProcess(String description, String host) {
+            super(description);
+            this.host = host;
+        }
+
+        @Override
+        void start(
+                List<Path> classpath,
+                Map<String, String> metricTags,
+                java.util.function.BooleanSupplier closed) {
+            client = new HttpWorkerClient(host);
+        }
+
+        @Override
+        Optional<HttpWorkerClient> client() {
+            return Optional.ofNullable(client);
+        }
+
+        @Override
+        void stop(Failures failures) {
+            HttpWorkerClient c = client;
+            if (c != null) {
+                client = null;
+                failures.close(c);
+            }
+            stopped = true;
+        }
+
+        @Override
+        boolean isStopped() {
+            return stopped;
+        }
+
+        // The parent reads its own process and client fields, which this stub never sets
+        @Override
+        boolean isRunning() {
+            return client != null && !stopped;
         }
     }
 

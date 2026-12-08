@@ -19,6 +19,7 @@ import static io.github.mihkels.omb.worker.WorkerHandler.CREATE_CONSUMERS;
 import static io.github.mihkels.omb.worker.WorkerHandler.CREATE_PRODUCERS;
 import static io.github.mihkels.omb.worker.WorkerHandler.CREATE_TOPICS;
 import static io.github.mihkels.omb.worker.WorkerHandler.CUMULATIVE_LATENCIES;
+import static io.github.mihkels.omb.worker.WorkerHandler.INFO;
 import static io.github.mihkels.omb.worker.WorkerHandler.INITIALIZE_DRIVER;
 import static io.github.mihkels.omb.worker.WorkerHandler.JSON_CONTENT_TYPE;
 import static io.github.mihkels.omb.worker.WorkerHandler.PAUSE_CONSUMERS;
@@ -36,6 +37,7 @@ import static org.asynchttpclient.Dsl.asyncHttpClient;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
@@ -52,6 +54,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -352,6 +355,31 @@ public final class HttpWorkerClient implements Worker {
                             return response.getResponseBody();
                         });
         return mapper.readValue(await("get", path, SCRAPE_TIMEOUT, request), WorkerHealth.class);
+    }
+
+    @Override
+    public Optional<DriverInfo> info() {
+        CompletableFuture<Optional<DriverInfo>> request =
+                timed(authorized(httpClient.prepareGet(host + INFO)), requestTimeout)
+                        .execute()
+                        .toCompletableFuture()
+                        .thenApply(response -> {
+                            if (response.getStatusCode() == HTTP_NOT_FOUND) {
+                                return Optional.empty();
+                            }
+                            checkResponse("get", INFO, response);
+                            return Optional.of(parseInfo(response.getResponseBody()));
+                        });
+        return await("get", INFO, requestTimeout, request);
+    }
+
+    private DriverInfo parseInfo(String body) {
+        try {
+            return mapper.readValue(body, DriverInfo.class);
+        } catch (JacksonException | IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "Invalid /info response from " + host + ": " + e.getMessage(), e);
+        }
     }
 
     @Override

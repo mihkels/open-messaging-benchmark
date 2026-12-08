@@ -177,25 +177,51 @@ final class DiffCommand {
 
     // Lists the regressions at or past the threshold; returns the exit code
     private static int checkRegressions(DiffReport report, double threshold, PrintStream err) {
-        List<Row> regressions = Comparison.regressions(report.rows(), threshold);
-        if (regressions.isEmpty()) {
+        if (!report.rows().isEmpty()) {
+            List<Row> regressions = Comparison.regressions(report.rows(), threshold);
+            if (regressions.isEmpty()) {
+                return 0;
+            }
+            printRegressions(null, regressions, err);
+            err.printf(
+                    Locale.ROOT,
+                    "%d metric(s) regressed by at least %s%%%n",
+                    regressions.size(),
+                    PercentConverter.format(threshold));
+            return EXIT_REGRESSION;
+        }
+        int totalRegressions = 0;
+        for (DiffReport.StackSeries series : report.series()) {
+            List<Row> regressions = Comparison.regressions(series.rows(), threshold);
+            if (!regressions.isEmpty()) {
+                printRegressions(series.stack().displayLabel(), regressions, err);
+                totalRegressions += regressions.size();
+            }
+        }
+        if (totalRegressions == 0) {
             return 0;
         }
+        err.printf(
+                Locale.ROOT,
+                "%d metric(s) regressed by at least %s%%%n",
+                totalRegressions,
+                PercentConverter.format(threshold));
+        return EXIT_REGRESSION;
+    }
+
+    private static void printRegressions(
+            @Nullable String stackLabel, List<Row> regressions, PrintStream err) {
+        String prefix = stackLabel == null ? "Regression: " : "Regression [" + stackLabel + "]: ";
         for (Row row : regressions) {
             err.printf(
                     Locale.ROOT,
-                    "Regression: %s %s (%s -> %s)%n",
+                    "%s%s %s (%s -> %s)%n",
+                    prefix,
                     row.metric().labelWithUnit(),
                     DiffReport.deltaPercent(row),
                     DiffReport.spread(row.metric(), row.baseline()),
                     DiffReport.spread(row.metric(), row.candidate()));
         }
-        err.printf(
-                Locale.ROOT,
-                "%d metric(s) regressed by at least %s%%%n",
-                regressions.size(),
-                PercentConverter.format(threshold));
-        return EXIT_REGRESSION;
     }
 
     /** Parses a format name in any case. */

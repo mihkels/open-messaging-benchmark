@@ -15,12 +15,22 @@ package io.github.mihkels.omb;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.mihkels.omb.utils.SecretRedaction;
+import io.github.mihkels.omb.worker.Worker;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
+import io.github.mihkels.omb.worker.commands.WorkerHealth;
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -133,5 +143,74 @@ class ResultMetadataTest {
                 .isEqualTo("unknown");
         assertThat(ResultMetadata.resolveGitCommit(null, Map.of("GIT_COMMIT", ""), NO_GIT))
                 .isEqualTo("unknown");
+    }
+
+    @Test
+    void recordsAndRoundTripsWorkerStackFromInfoWithHealthFallback() {
+        Worker infoWorker = mock(Worker.class);
+        when(infoWorker.info())
+                .thenReturn(
+                        Optional.of(
+                                new DriverInfo(
+                                        1,
+                                        new SdkInfo("rust", "0.1.0"),
+                                        "rust",
+                                        "librdkafka 2.16.0",
+                                        new DriverCapabilities(true, false, true))));
+
+        ResultMetadata fromInfo =
+                ResultMetadata.create(
+                        "run-1",
+                        Instant.parse("2026-01-01T00:00:00Z"),
+                        Instant.parse("2026-01-01T00:01:00Z"),
+                        infoWorker,
+                        new Workload(),
+                        Map.of(),
+                        List.of());
+        assertThat(fromInfo.workerRuntime()).isEqualTo("rust");
+        assertThat(fromInfo.workerSdk()).isEqualTo("rust 0.1.0");
+        assertThat(fromInfo.workerClient()).isEqualTo("librdkafka 2.16.0");
+
+        var mapper = ObjectMappers.DEFAULT.mapper();
+        String json = mapper.writeValueAsString(fromInfo);
+        ResultMetadata roundTripped = mapper.readValue(json, ResultMetadata.class);
+        assertThat(roundTripped.runId()).isEqualTo("run-1");
+        assertThat(roundTripped.workerRuntime()).isEqualTo("rust");
+        assertThat(roundTripped.workerSdk()).isEqualTo("rust 0.1.0");
+        assertThat(roundTripped.workerClient()).isEqualTo("librdkafka 2.16.0");
+
+        Worker legacyWorker = mock(Worker.class);
+        when(legacyWorker.info()).thenReturn(Optional.empty());
+        when(legacyWorker.health())
+                .thenReturn(
+                        new WorkerHealth(
+                                true,
+                                WorkerHealth.DriverState.RUNNING,
+                                null,
+                                null,
+                                null,
+                                "rust",
+                                "librdkafka 2.16.0"));
+        ResultMetadata fromHealth =
+                ResultMetadata.create(
+                        "run-2",
+                        Instant.parse("2026-01-01T00:00:00Z"),
+                        Instant.parse("2026-01-01T00:01:00Z"),
+                        legacyWorker,
+                        new Workload(),
+                        Map.of(),
+                        List.of());
+        assertThat(fromHealth.workerRuntime()).isEqualTo("rust");
+        assertThat(fromHealth.workerSdk()).isNull();
+        assertThat(fromHealth.workerClient()).isEqualTo("librdkafka 2.16.0");
+        assertThat(mapper.writeValueAsString(fromHealth)).doesNotContain("workerSdk");
+
+        ClientStack stack = ClientStack.of(fromInfo);
+        assertThat(stack.isUnknown()).isFalse();
+        assertThat(stack.displayLabel()).isEqualTo("rust / rust 0.1.0 / librdkafka 2.16.0");
+        assertThat(ClientStack.of((TestResult) null)).isEqualTo(ClientStack.UNKNOWN);
+        assertThat(ClientStack.UNKNOWN.isUnknown()).isTrue();
+        assertThat(ClientStack.UNKNOWN.displayLabel()).isEqualTo("unknown");
+        assertThat(new ClientStack(" ", "", null)).isEqualTo(ClientStack.UNKNOWN);
     }
 }

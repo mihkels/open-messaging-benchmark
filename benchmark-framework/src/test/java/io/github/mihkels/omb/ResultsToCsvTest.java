@@ -56,11 +56,14 @@ class ResultsToCsvTest {
                 .isEqualTo(
                         "topics,partitions,message-size,producers-per-topic,consumers-per-topic,"
                                 + "prod-rate-min,prod-rate-avg,prod-rate-std-dev,prod-rate-max,"
-                                + "con-rate-min,con-rate-avg,con-rate-std-dev,con-rate-max,validity,workload,driver");
+                                + "con-rate-min,con-rate-avg,con-rate-std-dev,con-rate-max,"
+                                + "validity,workload,driver,worker-runtime,worker-sdk,worker-client");
         assertThat(lines.get(1)).startsWith("2,3,512,1,2,");
-        assertThat(lines.get(1).split(",", -1)).hasSize(16);
+        assertThat(lines.get(1).split(",", -1)).hasSize(19);
+        assertThat(lines.get(1)).endsWith(",driver,java,java 0.6.0,");
         assertThat(lines.get(2)).startsWith("2,3,1024,1,2,");
-        assertThat(lines.get(2).split(",", -1)).hasSize(16);
+        assertThat(lines.get(2).split(",", -1)).hasSize(19);
+        assertThat(lines.get(2)).endsWith(",driver,java,java 0.6.0,");
     }
 
     @Test
@@ -70,13 +73,32 @@ class ResultsToCsvTest {
         result.consumeRate = List.of();
 
         assertThat(new ResultsToCsv().extractResults(result))
-                .isEqualTo("0,0,0,0,0,70000,6035000,5965000,12000000,,,,,,,");
+                .isEqualTo("0,0,0,0,0,70000,6035000,5965000,12000000,,,,,,,,,,");
 
         result.validity = Validity.of(List.of());
         result.workload = "1 topic, 16 partitions \"max\"";
         result.driver = "Kafka";
         assertThat(new ResultsToCsv().extractResults(result))
-                .endsWith(",,,,,valid,\"1 topic, 16 partitions \"\"max\"\"\",Kafka");
+                .endsWith(",,,,,valid,\"1 topic, 16 partitions \"\"max\"\"\",Kafka,,,");
+
+        result.metadata =
+                new ResultMetadata(
+                        "run",
+                        "start",
+                        "end",
+                        "1.2.3",
+                        "abc",
+                        "27",
+                        "",
+                        2,
+                        new Workload(),
+                        java.util.Map.of(),
+                        List.of(),
+                        "java,rust",
+                        "librdkafka 2.16.0",
+                        "java 0.6.0,rust 0.1.0");
+        assertThat(new ResultsToCsv().extractResults(result))
+                .endsWith(",Kafka,\"java,rust\",\"java 0.6.0,rust 0.1.0\",librdkafka 2.16.0");
     }
 
     @Test

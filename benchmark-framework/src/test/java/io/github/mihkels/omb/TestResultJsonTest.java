@@ -406,7 +406,8 @@ class TestResultJsonTest {
                             Map.of("name", "driver"),
                             List.of(),
                             "java",
-                            null);
+                            null,
+                            "java 0.6.0");
             return result;
         }
     }

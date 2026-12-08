@@ -14,6 +14,7 @@
 package io.github.mihkels.omb.tool.report;
 
 import io.github.mihkels.omb.tool.report.Comparison.Row;
+import io.github.mihkels.omb.tool.report.DiffReport.StackSeries;
 import io.github.mihkels.omb.tool.report.RunContext.SettingDifference;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,19 +74,45 @@ enum Format {
         for (String warning : report.warnings()) {
             style.warning(out, warning);
         }
-        if (!report.settingDifferences().isEmpty()) {
+        if (!report.rows().isEmpty()) {
+            if (!report.settingDifferences().isEmpty()) {
+                out.append('\n');
+                style.table(out, SETTING_HEADER, settingCells(report.settingDifferences()), new boolean[3]);
+            }
             out.append('\n');
-            style.table(out, SETTING_HEADER, settingCells(report), new boolean[3]);
+            style.table(
+                    out,
+                    METRIC_HEADER,
+                    metricCells(report.rows(), style.emphasizeRegressions()),
+                    RIGHT_ALIGNED);
+        } else {
+            for (StackSeries series : report.series()) {
+                out.append('\n');
+                style.section(out, "Client stack: " + series.stack().displayLabel());
+                style.field(out, BASELINE, runs(series.baselineFiles()));
+                style.field(out, CANDIDATE, runs(series.candidateFiles()));
+                style.field(out, "Result", DiffReport.statusSummary(series.rows()));
+                if (!series.settingDifferences().isEmpty()) {
+                    out.append('\n');
+                    style.table(
+                            out, SETTING_HEADER, settingCells(series.settingDifferences()), new boolean[3]);
+                }
+                out.append('\n');
+                style.table(
+                        out,
+                        METRIC_HEADER,
+                        metricCells(series.rows(), style.emphasizeRegressions()),
+                        RIGHT_ALIGNED);
+            }
         }
-        out.append('\n');
-        style.table(
-                out, METRIC_HEADER, metricCells(report, style.emphasizeRegressions()), RIGHT_ALIGNED);
         return out.toString();
     }
 
     /** How {@link #render(DiffReport, Style)} writes each part of a report. */
     private interface Style {
         void title(StringBuilder out, String workload);
+
+        void section(StringBuilder out, String heading);
 
         void field(StringBuilder out, String name, String value);
 
@@ -104,6 +131,11 @@ enum Format {
         @Override
         public void title(StringBuilder out, String workload) {
             out.append("Benchmark comparison: ").append(workload).append('\n');
+        }
+
+        @Override
+        public void section(StringBuilder out, String heading) {
+            out.append(heading).append('\n');
         }
 
         @Override
@@ -154,6 +186,11 @@ enum Format {
         }
 
         @Override
+        public void section(StringBuilder out, String heading) {
+            out.append("### ").append(escape(heading)).append("\n\n");
+        }
+
+        @Override
         public void field(StringBuilder out, String name, String value) {
             out.append("- **").append(name).append(":** ").append(escape(value)).append('\n');
         }
@@ -191,9 +228,9 @@ enum Format {
                 + ")";
     }
 
-    private static List<List<String>> settingCells(DiffReport report) {
+    private static List<List<String>> settingCells(List<SettingDifference> settingDifferences) {
         List<List<String>> cells = new ArrayList<>();
-        for (SettingDifference difference : report.settingDifferences()) {
+        for (SettingDifference difference : settingDifferences) {
             cells.add(
                     List.of(
                             difference.name(),
@@ -203,9 +240,9 @@ enum Format {
         return cells;
     }
 
-    private static List<List<String>> metricCells(DiffReport report, boolean emphasizeRegressions) {
+    private static List<List<String>> metricCells(List<Row> rows, boolean emphasizeRegressions) {
         List<List<String>> cells = new ArrayList<>();
-        for (Row row : report.rows()) {
+        for (Row row : rows) {
             String status = row.status().label;
             if (emphasizeRegressions && row.status() == Comparison.Status.REGRESSED) {
                 status = "**" + status + "**";

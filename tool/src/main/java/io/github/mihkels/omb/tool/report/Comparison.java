@@ -34,6 +34,7 @@ final class Comparison {
         REGRESSED("regressed"),
         UNCHANGED("unchanged"),
         WITHIN_NOISE("within noise"),
+        SEPARATE_STACK("separate stack"),
         NOT_AVAILABLE("n/a");
 
         final String label;
@@ -78,6 +79,26 @@ final class Comparison {
         List<Row> rows = new ArrayList<>();
         for (Metric metric : Metric.values()) {
             rows.add(row(metric, spread(baseline, metric), spread(candidate, metric), minChangePercent));
+        }
+        return rows;
+    }
+
+    /**
+     * Reports spreads from differing client stacks side by side without judging regressions or
+     * improvements.
+     *
+     * @param baseline the per-run values of the baseline side
+     * @param candidate the per-run values of the candidate side
+     * @return one row per metric, marked {@link Status#SEPARATE_STACK} when both sides have values
+     */
+    static List<Row> compareSeparateStacks(
+            List<Map<Metric, Double>> baseline, List<Map<Metric, Double>> candidate) {
+        List<Row> rows = new ArrayList<>();
+        for (Metric metric : Metric.values()) {
+            Spread b = spread(baseline, metric);
+            Spread c = spread(candidate, metric);
+            Status status = (b == null || c == null) ? Status.NOT_AVAILABLE : Status.SEPARATE_STACK;
+            rows.add(new Row(metric, b, c, Double.NaN, Double.NaN, status));
         }
         return rows;
     }

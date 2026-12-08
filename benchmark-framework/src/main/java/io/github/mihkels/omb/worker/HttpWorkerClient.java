@@ -357,10 +357,17 @@ public final class HttpWorkerClient implements Worker {
         return mapper.readValue(await("get", path, SCRAPE_TIMEOUT, request), WorkerHealth.class);
     }
 
+    /**
+     * Fetches the worker's {@code /info}, within {@link #SCRAPE_TIMEOUT} like {@link #health()}: it
+     * is a metadata read, and a stalled worker must not hold up result writing.
+     *
+     * @return the worker's metadata, or empty when the worker does not serve {@code /info}
+     * @throws IllegalStateException if the worker cannot be reached or answers another error
+     */
     @Override
     public Optional<DriverInfo> info() {
         CompletableFuture<Optional<DriverInfo>> request =
-                timed(authorized(httpClient.prepareGet(host + INFO)), requestTimeout)
+                timed(authorized(httpClient.prepareGet(host + INFO)), SCRAPE_TIMEOUT)
                         .execute()
                         .toCompletableFuture()
                         .thenApply(response -> {
@@ -370,7 +377,7 @@ public final class HttpWorkerClient implements Worker {
                             checkResponse("get", INFO, response);
                             return Optional.of(parseInfo(response.getResponseBody()));
                         });
-        return await("get", INFO, requestTimeout, request);
+        return await("get", INFO, SCRAPE_TIMEOUT, request);
     }
 
     private DriverInfo parseInfo(String body) {

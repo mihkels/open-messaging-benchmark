@@ -66,7 +66,8 @@ public class ResultsToCsv {
             lines.add(
                     "topics,partitions,message-size,producers-per-topic,consumers-per-topic,"
                             + "prod-rate-min,prod-rate-avg,prod-rate-std-dev,prod-rate-max,"
-                            + "con-rate-min,con-rate-avg,con-rate-std-dev,con-rate-max,validity,workload,driver");
+                            + "con-rate-min,con-rate-avg,con-rate-std-dev,con-rate-max,"
+                            + "validity,workload,driver,worker-runtime,worker-sdk,worker-client");
 
             List<TestResult> results = new ArrayList<>();
             for (File file : directoryListing) {
@@ -112,6 +113,7 @@ public class ResultsToCsv {
     }
 
     public String extractResults(TestResult tr) {
+        ResultMetadata metadata = tr.metadata;
         return format(
                         "{0,number,#},{1,number,#},{2,number,#},{3,number,#},{4,number,#},",
                         tr.topics,
@@ -128,7 +130,13 @@ public class ResultsToCsv {
                 + ","
                 + csvField(tr.workload)
                 + ","
-                + csvField(tr.driver);
+                + csvField(tr.driver)
+                + ","
+                + csvField(metadata == null ? null : metadata.workerRuntime())
+                + ","
+                + csvField(metadata == null ? null : metadata.workerSdk())
+                + ","
+                + csvField(metadata == null ? null : metadata.workerClient());
     }
 
     // min,avg,std-dev,max of the period rates; empty fields when there are no periods

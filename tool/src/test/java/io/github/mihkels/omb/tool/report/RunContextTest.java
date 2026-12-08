@@ -15,6 +15,8 @@ package io.github.mihkels.omb.tool.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mihkels.omb.ClientStack;
+import io.github.mihkels.omb.ResultMetadata;
 import io.github.mihkels.omb.Workload;
 import io.github.mihkels.omb.tool.report.RunContext.SettingDifference;
 import io.github.mihkels.omb.utils.distributor.KeyDistribution;
@@ -214,6 +216,57 @@ class RunContextTest {
         RunContext.flatten("driverConfig", Map.of("a", 1, "b", Map.of("c", "x")), flattened);
         assertThat(flattened)
                 .containsExactly(Map.entry("driverConfig.a", "1"), Map.entry("driverConfig.b.c", "x"));
+    }
+
+    @Test
+    void groupsByClientStackAndSurfacesStackSettingDifferences() {
+        Run java = withStack("baseline-1.json", "java", "java 0.6.0", null);
+        Run legacyJava = withStack("baseline-2.json", "java", null, null);
+        Run rust = withStack("candidate-regression-1.json", "rust", "rust 0.1.0", "librdkafka 2.16.0");
+        Run legacyV1 = Fixtures.run("legacy-v1.json");
+
+        Map<ClientStack, List<Run>> grouped =
+                RunContext.groupByStack(List.of(java, legacyJava, rust, legacyV1));
+        assertThat(grouped.keySet())
+                .containsExactly(
+                        new ClientStack("java", "java 0.6.0", null),
+                        new ClientStack("java", null, null),
+                        new ClientStack("rust", "rust 0.1.0", "librdkafka 2.16.0"),
+                        ClientStack.UNKNOWN);
+
+        List<SettingDifference> diffs = RunContext.settingDifferences(List.of(java), List.of(rust));
+        assertThat(diffs)
+                .contains(
+                        new SettingDifference("workerRuntime", Set.of("java"), Set.of("rust")),
+                        new SettingDifference("workerSdk", Set.of("java 0.6.0"), Set.of("rust 0.1.0")),
+                        new SettingDifference(
+                                "workerClient", Set.of("(not set)"), Set.of("librdkafka 2.16.0")));
+    }
+
+    private static Run withStack(
+            String fixture,
+            @org.jspecify.annotations.Nullable String runtime,
+            @org.jspecify.annotations.Nullable String sdk,
+            @org.jspecify.annotations.Nullable String client) {
+        Run run = Fixtures.run(fixture);
+        ResultMetadata m = run.result().metadata;
+        run.result().metadata =
+                new ResultMetadata(
+                        m.runId(),
+                        m.startedAtUtc(),
+                        m.finishedAtUtc(),
+                        m.ombVersion(),
+                        m.gitCommit(),
+                        m.jdk(),
+                        m.jvmOptions(),
+                        m.workerCount(),
+                        m.workload(),
+                        m.driverConfig(),
+                        m.clockOffsets(),
+                        runtime,
+                        client,
+                        sdk);
+        return run;
     }
 
     private static Run renamed(String name) {

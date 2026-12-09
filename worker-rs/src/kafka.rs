@@ -139,6 +139,8 @@ fn client_config(sets: &[&[(String, String)]]) -> Result<(ClientConfig, NativeCl
         merged.push(property);
     }
     let mut config = ClientConfig::new();
+    // rust-rdkafka asks librdkafka for errors only when no `log` logger is installed; the contexts print warnings too
+    config.set_log_level(RDKafkaLogLevel::Warning);
     for (key, value) in merged {
         if let Some((_, reason)) = REFUSED.iter().find(|(name, _)| canonical(key) == *name) {
             return Err(Error::Client(format!("Kafka option {key} is not supported by worker-rs: {reason}")));

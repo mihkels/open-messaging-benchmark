@@ -33,12 +33,12 @@ use std::time::{Duration, Instant};
 use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
 use rdkafka::client::DefaultClientContext;
 use rdkafka::config::{NativeClientConfig, RDKafkaLogLevel};
-use rdkafka::consumer::{BaseConsumer, CommitMode, Consumer, ConsumerContext, Rebalance};
+use rdkafka::consumer::{BaseConsumer, CommitMode, Consumer, ConsumerContext, RebalanceProtocol};
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
 use rdkafka::producer::{BaseProducer, BaseRecord, DeliveryResult, Producer as _, ProducerContext, ThreadedProducer};
-use rdkafka::types::RDKafkaConfRes;
+use rdkafka::types::{RDKafkaConfRes, RDKafkaRespErr};
 use rdkafka::util::get_rdkafka_version;
-use rdkafka::{ClientConfig, ClientContext, Message, Offset};
+use rdkafka::{ClientConfig, ClientContext, Message, Offset, TopicPartitionList};
 use serde::Deserialize;
 
 use crate::stats::{ConsumerSlot, ProducerSlot, lock};
@@ -340,8 +340,9 @@ impl Driver {
         for (topic, subscription, slot) in consumers {
             let mut config = self.consumer.clone();
             config.set("group.id", subscription);
-            let consumer: BaseConsumer<Receiving> =
-                config.create_with_context(Receiving::default()).map_err(refused)?;
+            let consumer: BaseConsumer<Receiving> = config
+                .create_with_context(Receiving { from_latest: self.consuming.from_latest, ..Receiving::default() })
+                .map_err(refused)?;
             consumer.subscribe(&[topic]).map_err(|e| Error::Server(format!("Cannot subscribe to {topic}: {e}")))?;
             let context = consumer.context().clone();
             let (flow, cancel, consuming) = (flow.clone(), cancel.clone(), self.consuming);
@@ -514,7 +515,9 @@ pub fn await_probe(acknowledged: &Receiver<std::result::Result<(), String>>, sto
 
 #[derive(Default)]
 struct Receiving {
-    // Set by each assignment, cleared once the poll thread takes it up
+    // New groups start at the end of each partition
+    from_latest: bool,
+    // Set by an assignment whose start positions could not be pinned, cleared once the poll thread takes it up
     assigned: AtomicBool,
     // The consumer knows where it starts reading in its current assignment
     ready: AtomicBool,
@@ -523,26 +526,56 @@ struct Receiving {
 logs_to_stderr!(Receiving);
 
 impl ConsumerContext for Receiving {
-    fn post_rebalance(&self, _: &BaseConsumer<Self>, rebalance: &Rebalance<'_>) {
-        // Runs on the poll thread, inside poll, so it cannot race with consume
-        match rebalance {
-            Rebalance::Assign(_) => {
-                self.ready.store(false, Ordering::Release);
-                self.assigned.store(true, Ordering::Release);
+    /// The default rebalance, but an assignment starts at concrete offsets: see `pin_start_positions`.
+    /// Runs on the poll thread, inside poll, so it cannot race with consume.
+    fn rebalance(&self, consumer: &BaseConsumer<Self>, err: RDKafkaRespErr, partitions: &mut TopicPartitionList) {
+        let cooperative = matches!(consumer.rebalance_protocol(), RebalanceProtocol::Cooperative);
+        let result = match err {
+            RDKafkaRespErr::RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS => {
+                let pinned = !self.from_latest
+                    || pin_start_positions(consumer, partitions)
+                        .inspect_err(|e| eprintln!("Cannot pin the start positions of a Kafka consumer, retrying: {e}"))
+                        .is_ok();
+                // Not ready until the poll thread fixes the start positions
+                self.ready.store(pinned, Ordering::Release);
+                self.assigned.store(!pinned, Ordering::Release);
+                if cooperative { consumer.incremental_assign(partitions) } else { consumer.assign(partitions) }
             }
             // Not ready until the next assignment is prepared; nothing left to prepare meanwhile
-            Rebalance::Revoke(_) => {
+            RDKafkaRespErr::RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS => {
                 self.ready.store(false, Ordering::Release);
                 self.assigned.store(false, Ordering::Release);
+                if cooperative { consumer.incremental_unassign(partitions) } else { consumer.unassign() }
             }
-            Rebalance::Error(_) => {}
+            _ => Err(KafkaError::Rebalance(err.into())),
+        };
+        if let Err(error) = result {
+            eprintln!("Kafka consumer rebalance failed: {error}");
         }
     }
 }
 
-/// Pins every assigned partition without a committed offset to its end, when new groups start at
-/// the end. librdkafka resolves `latest` lazily, so a probe sent right after the assignment could
-/// otherwise land before the start position; the Java driver waits for positions the same way.
+/// Sets every partition without a committed offset to its end, before it is assigned. librdkafka
+/// resolves `latest` lazily, so a probe sent right after the assignment could otherwise land
+/// before the start position; the Java driver waits for positions the same way. Seeking after
+/// the assignment is not enough: an outdated reply to librdkafka's own `latest` lookup restarts
+/// it, and it then moves the partition to the end again, skipping what was sent meanwhile.
+fn pin_start_positions(consumer: &BaseConsumer<Receiving>, partitions: &mut TopicPartitionList) -> KafkaResult<()> {
+    let committed = consumer.committed_offsets(partitions.clone(), SETUP_TIMEOUT)?;
+    for partition in committed.elements() {
+        let start = match partition.offset() {
+            Offset::Invalid => {
+                Offset::Offset(consumer.fetch_watermarks(partition.topic(), partition.partition(), SETUP_TIMEOUT)?.1)
+            }
+            offset => offset,
+        };
+        partitions.set_partition_offset(partition.topic(), partition.partition(), start)?;
+    }
+    Ok(())
+}
+
+/// The retry of `pin_start_positions` once the partitions are assigned.
+// shortcut: a seek can still lose to librdkafka's own `latest` lookup, as described above; it runs only after the lookups failed
 fn fix_start_positions(consumer: &BaseConsumer<Receiving>) -> KafkaResult<()> {
     let assignment = consumer.assignment()?;
     let committed = consumer.committed_offsets(assignment, SETUP_TIMEOUT)?;
@@ -574,7 +607,7 @@ fn consume(
     let mut retry = Instant::now();
     while !flow.stopping.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire) {
         if Instant::now() >= retry && context.assigned.swap(false, Ordering::AcqRel) {
-            match if consuming.from_latest { fix_start_positions(consumer) } else { Ok(()) } {
+            match fix_start_positions(consumer) {
                 Ok(()) => context.ready.store(true, Ordering::Release),
                 // Not ready until it works, so a setup times out instead of missing a probe
                 Err(error) => {
@@ -741,7 +774,7 @@ mod tests {
     }
 
     use rdkafka::mocking::MockCluster;
-    use rdkafka::types::{RDKafkaApiKey, RDKafkaRespErr};
+    use rdkafka::types::RDKafkaApiKey;
 
     use crate::stats::Stats;
 
@@ -765,11 +798,11 @@ mod tests {
             .set("group.id", "g")
             .create_with_context(Receiving::default())
             .unwrap();
-        let partitions = rdkafka::TopicPartitionList::new();
-        context.post_rebalance(&consumer, &Rebalance::Assign(&partitions));
-        assert!(context.assigned.load(Ordering::Acquire));
-        context.ready.store(true, Ordering::Release);
-        context.post_rebalance(&consumer, &Rebalance::Revoke(&partitions));
+        let mut partitions = TopicPartitionList::new();
+        context.rebalance(&consumer, RDKafkaRespErr::RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS, &mut partitions);
+        // Nothing to pin without a start at the end
+        assert!(context.ready.load(Ordering::Acquire));
+        context.rebalance(&consumer, RDKafkaRespErr::RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS, &mut partitions);
         assert!(!context.ready.load(Ordering::Acquire));
         assert!(!context.assigned.load(Ordering::Acquire));
     }

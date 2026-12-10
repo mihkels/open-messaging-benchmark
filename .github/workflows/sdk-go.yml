@@ -1,0 +1,81 @@
+name: Go SDK
+
+# sdk/go has its own gates, so the Java build never needs Go
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'sdk/go/**'
+      - 'mise.toml'
+      - '.github/workflows/sdk-go.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'sdk/go/**'
+      - 'mise.toml'
+      - '.github/workflows/sdk-go.yml'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  STATICCHECK_VERSION: 2026.2.2
+  GOVULNCHECK_VERSION: v1.11.0
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check for Go SDK
+        id: sdk
+        run: |
+          if [ -f sdk/go/go.mod ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "sdk/go/go.mod not present yet; skipping Go SDK gates"
+          fi
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        if: steps.sdk.outputs.exists == 'true'
+        with:
+          install_args: go
+          cache: false
+      - name: gofmt
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/go
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt needed on:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+      - name: go vet
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/go
+        run: go vet ./...
+      - name: Unit tests
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/go
+        run: go test ./...
+      - name: staticcheck
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/go
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: mise exec "staticcheck@$STATICCHECK_VERSION" -- staticcheck ./...
+      - name: govulncheck
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/go
+        run: go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...

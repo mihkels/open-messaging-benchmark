@@ -40,11 +40,6 @@
 
     <dependencies>
         <dependency>
-            <groupId>${project.groupId}</groupId>
-            <artifactId>driver-api</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
             <!-- Reference codec for calibrating generated payloads; coordinator only -->
             <groupId>com.github.luben</groupId>
             <artifactId>zstd-jni</artifactId>
@@ -128,6 +123,10 @@
             <!-- Nullness annotations checked by NullAway at compile time -->
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-yaml</artifactId>
         </dependency>
         <dependency>
             <groupId>${project.groupId}</groupId>
@@ -232,8 +231,10 @@
             <plugin>
                 <!--
                     Upper-bound dependency check is applied only to the host-side modules
-                    (driver-api, benchmark-framework, tool). Drivers are deliberately left out:
+                    (sdk-java, benchmark-framework, tool). Drivers are deliberately left out:
                     driver isolation lets each driver ship its own broker-client dependency versions.
+                    Also forbids compile, runtime, or test dependency on sdk-java or the retired
+                    driver-api module.
                 -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
@@ -246,6 +247,12 @@
                         <configuration>
                             <rules>
                                 <requireUpperBoundDeps/>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>io.github.mihkels.omb:sdk-java</exclude>
+                                        <exclude>io.github.mihkels.omb:driver-api</exclude>
+                                    </excludes>
+                                </bannedDependencies>
                             </rules>
                         </configuration>
                     </execution>
@@ -256,7 +263,7 @@
     <profiles>
         <profile>
             <!--
-                Opt-in PIT mutation testing: mvn -Pmutation verify -pl driver-api,benchmark-framework
+                Opt-in PIT mutation testing: mvn -Pmutation verify -pl sdk/java,benchmark-framework
                 Only deterministic code is mutated: stats and histogram math (worker.commands, worker.jackson),
                 configuration parsing (Workload, Thresholds, plugin descriptors and coordinates), rate control
                 and the pure utilities. Coordinator orchestration, worker processes, HTTP/IPC and the timing
@@ -280,8 +287,6 @@
                                 <param>io.github.mihkels.omb.plugin.PluginDescriptor*</param>
                                 <param>io.github.mihkels.omb.utils.*</param>
                                 <param>io.github.mihkels.omb.worker.JvmOptions*</param>
-                                <param>io.github.mihkels.omb.worker.LatencyMetric*</param>
-                                <param>io.github.mihkels.omb.worker.WorkerStats*</param>
                             </targetClasses>
                             <excludedClasses>
                                 <!-- Wall-clock helper; mutants only change elapsed-time readings -->
@@ -298,8 +303,6 @@
                                 <param>io.github.mihkels.omb.plugin.PluginDescriptorTest</param>
                                 <param>io.github.mihkels.omb.utils.*Test</param>
                                 <param>io.github.mihkels.omb.worker.JvmOptionsTest</param>
-                                <param>io.github.mihkels.omb.worker.LatencyMetricTest</param>
-                                <param>io.github.mihkels.omb.worker.WorkerStatsTest</param>
                             </targetTests>
                             <excludedTestClasses>
                                 <param>io.github.mihkels.omb.utils.TimerTest</param>

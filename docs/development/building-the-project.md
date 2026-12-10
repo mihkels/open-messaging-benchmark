@@ -52,7 +52,7 @@ The launch and helper scripts (`bin/*`, `setup.sh`, `deployment/kubernetes/local
 | `architecture-rules/`               | Internal reusable ArchUnit rules (not published)                       |
 | `benchmark-framework/`              | Coordinator, worker and plugin runtime                                 |
 | `worker-protocol/`                  | Driver process protocol DTOs, Jackson codecs, and wire config types    |
-| `driver-api/`                       | Driver SPI that plugins compile against                                |
+| `sdk/java/`                         | Java driver SPI and child worker runtime                               |
 | `driver-*/`                         | One driver plugin per messaging system, with example driver YAML files |
 | `workloads/`, `payload/`            | Example workloads and message payloads                                 |
 | `bin/`                              | Launch scripts used by the distribution and for in-repo runs           |
@@ -99,8 +99,8 @@ Common variations:
 | `mvn clean verify -Dspotbugs.skip`       | Skip SpotBugs                                    |
 | `mvn clean package -Derrorprone.skip`    | Compile without Error Prone and NullAway         |
 | `mvn -pl driver-kafka -am install`       | Build one module and the modules it depends on   |
-| `mvn -Pmutation verify -pl driver-api`   | Also run PIT mutation testing on `driver-api`    |
-| `mvn -pl driver-api compile`             | Compile one module with Error Prone and NullAway |
+| `mvn -Pmutation verify -pl sdk/java`     | Also run PIT mutation testing on `sdk-java`      |
+| `mvn -pl sdk/java compile`               | Compile one module with Error Prone and NullAway |
 
 After a source-tree build, the `bin/` scripts run straight from the checkout. They find the bundles in
 `driver-*/target/omb-plugin` (see [Runtime and plugins](../reference/runtime-and-plugins.md)).
@@ -234,12 +234,12 @@ return value, and reruns the tests. A mutant that makes a test fail is *killed*;
 points at code whose behaviour no assertion checks.
 
 PIT runs only in the opt-in `mutation` profile. It is not part of the default build or of CI, and no
-score is enforced. The profile is defined in `driver-api` and `benchmark-framework`, and only
+score is enforced. The profile is defined in `sdk/java` and `benchmark-framework`, and only
 deterministic code is mutated:
 
 |        Module         |                                    Mutated                                     |
 |-----------------------|--------------------------------------------------------------------------------|
-| `driver-api`          | The whole driver SPI                                                           |
+| `sdk/java`            | The whole driver SPI and child worker runtime                                  |
 | `benchmark-framework` | Workload and threshold parsing, plugin descriptors, rate control, stats, utils |
 
 Coordinator orchestration, worker processes, HTTP and process IPC, broker contracts and the wall-clock
@@ -248,14 +248,13 @@ noise into false survivors. The target classes and tests are listed in each modu
 profile; the shared settings (versions, threads, report formats) are in the root `pom.xml`
 `pluginManagement`.
 
-|                          Command                           |                 Effect                  |
-|------------------------------------------------------------|-----------------------------------------|
-| `mvn -Pmutation verify -pl driver-api`                     | Mutation-test `driver-api`              |
-| `mvn -Pmutation verify -pl driver-api,benchmark-framework` | Mutation-test both modules              |
-| `mvn -Pmutation verify -pl driver-api -Dpitest.threads=8`  | Use more PIT worker threads (default 4) |
+|                         Command                          |                 Effect                  |
+|----------------------------------------------------------|-----------------------------------------|
+| `mvn -Pmutation verify -pl sdk/java`                     | Mutation-test `sdk-java`                |
+| `mvn -Pmutation verify -pl sdk/java,benchmark-framework` | Mutation-test both modules              |
+| `mvn -Pmutation verify -pl sdk/java -Dpitest.threads=8`  | Use more PIT worker threads (default 4) |
 
-`benchmark-framework` depends on `driver-api`, so either list both in `-pl` or `install` `driver-api`
-first. Expect two to three minutes per module with 4 threads. `-DskipTests` also skips PIT. Append
+Pass `-pl sdk/java,benchmark-framework` to run both modules in one command. Expect two to three minutes per module with 4 threads. `-DskipTests` also skips PIT. Append
 `-Dlicense.skip` in a linked worktree, as for any build.
 
 The report is written to `<module>/target/pit-reports/`:
@@ -268,7 +267,7 @@ The report is written to `<module>/target/pit-reports/`:
 The headline numbers are the *mutation score* (killed out of all mutants) and the *test strength*
 (killed out of mutants in covered code). A low test strength means the tests run the code but do not
 check its result. Besides `KILLED` and `SURVIVED`, expect `NO_COVERAGE` (no test runs the line) and
-`TIMED_OUT`. A timeout comes from a mutated loop that never ends or, often in `driver-api`, a mutated
+`TIMED_OUT`. A timeout comes from a mutated loop that never ends or, often in `sdk/java`, a mutated
 future that never completes, so the test's bounded wait fails. PIT counts timeouts as detected. An
 occasional `RUN_ERROR` is a minion that failed to start.
 
@@ -368,7 +367,7 @@ By default the reactor builds and packages every driver. To build only some, pas
 mvn -Domb.selectDrivers -Pdriver-kafka,driver-pulsar -DskipTests package
 ```
 
-The reactor then contains the framework, `driver-api`, the selected drivers, `package` and `tool`,
+The reactor then contains the framework, `sdk-java`, the selected drivers, `package` and `tool`,
 and the distribution's `drivers/` holds only those plugins. `driver-kop` also builds `driver-kafka`
 and `driver-pulsar`, which it compiles against. The `e2e-tests` module needs every plugin and is only
 part of the full build. Without `-Domb.selectDrivers` the `all-drivers` profile stays active.

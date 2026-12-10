@@ -34,7 +34,7 @@ jobs:
             framework:
               - 'benchmark-framework/**'
               - 'worker-protocol/**'
-              - 'driver-api/**'
+              - 'sdk/java/**'
               - 'metrics-otlp/**'
               - 'performance-harness/**'
               - 'bin/framework-performance'
@@ -105,7 +105,7 @@ jobs:
         name: upload coverage reports
         with:
           name: jacoco-csv
-          path: '*/target/site/jacoco/jacoco.csv'
+          path: '**/target/site/jacoco/jacoco.csv'
           if-no-files-found: error
           retention-days: 7
 
@@ -185,7 +185,7 @@ jobs:
       # The build job already tested and analysed the upstream modules, so only install their jars
       - name: Install upstream modules
         run: >-
-          mvn --no-transfer-progress --batch-mode -pl driver-api,benchmark-framework -am install
+          mvn --no-transfer-progress --batch-mode -pl sdk/java,benchmark-framework -am install
           -Dmaven.test.skip=true -Djacoco.skip -Derrorprone.skip -Dcheckstyle.skip -Dspotbugs.skip
           -Dspotless.check.skip -Dlicense.skip
       # The build job never builds this module, so it keeps its tests, coverage check and Error Prone

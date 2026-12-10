@@ -408,6 +408,12 @@ class HarnessTest(unittest.TestCase):
         )
         self.assertTrue(float_boundary["passed"])
 
+        float_subtraction_zero_spread = harness.compare_distributions(
+            harness.distribution([0.020 - 0.013] * 3),
+            harness.distribution([0.023 - 0.016] * 3),
+        )
+        self.assertTrue(float_subtraction_zero_spread["passed"])
+
     def test_jmh_compare_check_enforces_forks_and_spread(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

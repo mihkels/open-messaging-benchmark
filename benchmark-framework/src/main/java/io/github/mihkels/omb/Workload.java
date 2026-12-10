@@ -21,13 +21,15 @@ import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.utils.payload.MessageHeaders;
 import io.github.mihkels.omb.utils.payload.MessageSizeDistribution;
 import io.github.mihkels.omb.utils.payload.PayloadGenerator;
-import io.github.mihkels.omb.worker.DeliveryStamp;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 public class Workload {
+    /** Protocol delivery stamp header bytes written at the start of stamped payloads. */
+    static final int DELIVERY_STAMP_LENGTH = 20;
+
     public @Nullable String name;
 
     /** Number of topics to create in the test. */
@@ -108,9 +110,9 @@ public class Workload {
     public @Nullable Integer repeat;
 
     /**
-     * Stamps each message with its producer and sequence number in the first {@link
-     * io.github.mihkels.omb.worker.DeliveryStamp#LENGTH} payload bytes, and counts lost, duplicated
-     * and reordered messages. Off by default, which leaves payloads untouched.
+     * Stamps each message with its producer and sequence number in the first {@value
+     * #DELIVERY_STAMP_LENGTH} payload bytes, and counts lost, duplicated and reordered messages. Off
+     * by default, which leaves payloads untouched.
      */
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     public boolean verifyDelivery;
@@ -229,20 +231,20 @@ public class Workload {
         }
         if (usesMessageSizeDistribution()) {
             for (int size : new MessageSizeDistribution(messageSizeDistribution).getBucketSizes()) {
-                if (size < DeliveryStamp.LENGTH) {
+                if (size < DELIVERY_STAMP_LENGTH) {
                     throw new IllegalArgumentException(
                             "verifyDelivery needs payloads of at least "
-                                    + DeliveryStamp.LENGTH
+                                    + DELIVERY_STAMP_LENGTH
                                     + " bytes, got "
                                     + size);
                 }
             }
             return;
         }
-        if (messageSize < DeliveryStamp.LENGTH) {
+        if (messageSize < DELIVERY_STAMP_LENGTH) {
             throw new IllegalArgumentException(
                     "verifyDelivery needs payloads of at least "
-                            + DeliveryStamp.LENGTH
+                            + DELIVERY_STAMP_LENGTH
                             + " bytes, got "
                             + messageSize);
         }

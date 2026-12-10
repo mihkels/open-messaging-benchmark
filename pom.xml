@@ -43,12 +43,12 @@
     </developers>
     <modules>
         <module>architecture-rules</module>
-        <module>benchmark-framework</module>
-        <module>driver-api</module>
         <module>metrics-otlp</module>
+        <module>worker-protocol</module>
+        <module>sdk/java</module>
+        <module>benchmark-framework</module>
         <module>package</module>
         <module>tool</module>
-        <module>worker-protocol</module>
     </modules>
     <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
         <connection>scm:git:https://github.com/mihkels/open-messaging-benchmark.git</connection>
@@ -154,7 +154,7 @@
         <sonar.organization>mihkels</sonar.organization>
         <sonar.projectKey>mihkels_open-messaging-benchmark</sonar.projectKey>
         <!-- Reports written by the jacoco-maven-plugin report execution in every module -->
-        <sonar.coverage.jacoco.xmlReportPaths>${maven.multiModuleProjectDirectory}/*/target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+        <sonar.coverage.jacoco.xmlReportPaths>${maven.multiModuleProjectDirectory}/*/target/site/jacoco/jacoco.xml,${maven.multiModuleProjectDirectory}/sdk/*/target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <!-- Same CLI entry points the jacoco-maven-plugin excludes; otherwise Sonar counts them as 0% covered -->
         <sonar.coverage.exclusions>**/omb/worker/BenchmarkWorker.java,**/omb/worker/DriverProcessMain.java</sonar.coverage.exclusions>
         <!--
@@ -258,6 +258,11 @@
                 <groupId>com.networknt</groupId>
                 <artifactId>json-schema-validator</artifactId>
                 <version>${json.schema.validator.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.mihkels.omb</groupId>
+                <artifactId>sdk-java</artifactId>
+                <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.mihkels.omb</groupId>
@@ -435,7 +440,7 @@
                 </plugin>
                 <plugin>
                     <!--
-                        PIT mutation testing, used only by the opt-in `mutation` profile of driver-api and
+                        PIT mutation testing, used only by the opt-in `mutation` profile of sdk/java and
                         benchmark-framework (mvn -Pmutation verify). Each of those modules picks its target and
                         test classes; this block holds the shared settings. The JUnit 5 plugin is required:
                         without it PIT finds no JUnit 6 (Jupiter) tests. No mutation threshold is enforced.
@@ -718,7 +723,7 @@
                 </configuration>
             </plugin>
             <plugin>
-                <!-- Resolve ${revision} in installed/published POMs so external plugin builds can consume driver-api -->
+                <!-- Resolve ${revision} in installed/published POMs so external plugin builds can consume sdk-java -->
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>flatten-maven-plugin</artifactId>
                 <version>${flatten.plugin.version}</version>
@@ -942,7 +947,7 @@
                 Builds a self-contained driver plugin bundle in target/omb-plugin for every module that
                 provides src/main/plugin/plugin.yaml. The bundle contains the filtered descriptor, the
                 module jar and the module's runtime dependency closure in lib/. Dependencies with provided
-                scope (driver-api and the host-owned types it exposes) are supplied by the benchmark host.
+                scope (sdk-java and the host-owned types it exposes) are supplied by the benchmark host.
             -->
             <id>omb-driver-bundle</id>
             <activation>
@@ -1047,8 +1052,8 @@
         </profile>
         <profile>
             <!--
-                Maven Central release of the parent POM and driver-api only (issue #494):
-                mvn -Pcentral -pl .,driver-api deploy
+                Maven Central release of the parent POM and sdk-java only (issue #494):
+                mvn -Pcentral -pl .,sdk/java deploy
                 Signing uses the BouncyCastle signer, which reads the armored key from MAVEN_GPG_KEY and
                 its passphrase from MAVEN_GPG_PASSPHRASE. The Portal user token comes from the server
                 "central" in settings.xml. See docs/development/releasing.md#maven-central.

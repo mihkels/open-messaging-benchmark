@@ -42,8 +42,8 @@ changes it.
      and cannot be removed;
    - `Helm chart`: the chart `X.Y.Z` pushed to `oci://registry-1.docker.io/mihkels/open-messaging-benchmark-chart`
      and signed;
-   - `Maven Central`: the parent POM and `driver-api` as `io.github.mihkels.omb`, only when
-     `driver-api/` changed since the previous tag, see [Maven Central](#maven-central).
+   - `Maven Central`: the parent POM and `sdk-java` (with `worker-protocol` and `metrics-otlp`) as `io.github.mihkels.omb`, only when
+     `sdk/java/`, `worker-protocol/`, or `metrics-otlp/` changed since the previous tag, see [Maven Central](#maven-central).
 
 Images are published from release tags only; pushes to `main` publish nothing. Pull requests build,
 test and scan the image but never publish, and never receive registry credentials. A weekly
@@ -97,14 +97,14 @@ hand.
 
 ## Maven Central
 
-External driver authors compile against `io.github.mihkels.omb:driver-api` with `provided` scope.
+External driver authors compile against `io.github.mihkels.omb:sdk-java` with `provided` scope.
 The `Maven Central` workflow (`.github/workflows/maven-central.yml`) publishes it, with the parent
-POM `io.github.mihkels.omb:messaging-benchmark` that its POM references. No other module goes to
+POM `io.github.mihkels.omb:messaging-benchmark` and its internal dependencies (`worker-protocol`, `metrics-otlp`). No other module goes to
 Central: drivers, the tool and the distribution ship in the tarball and the Docker image.
 
 Central's free tier limits file count, size and release count per month; only the release count
 is within reach (about 7 a month). A release adds about 20 files and less than 1 MB. To save
-releases, a tag publishes only when `driver-api/` changed since the previous `v*` tag. Dependency
+releases, a tag publishes only when `sdk/java/`, `worker-protocol/`, or `metrics-otlp/` changed since the previous `v*` tag. Dependency
 upgrades in the root `pom.xml` alone do not trigger a publish. Run the workflow by hand with
 `force` to publish a tag anyway.
 
@@ -117,7 +117,7 @@ The `central` Maven profile adds the sources and javadoc jars and the signatures
 
 ```bash
 export MAVEN_GPG_KEY="$(gpg --armor --export-secret-keys <FINGERPRINT>)" MAVEN_GPG_PASSPHRASE=...
-mvn -Pcentral -pl .,driver-api -Dcentral.skipPublishing=true deploy
+mvn -Pcentral -pl .,metrics-otlp,worker-protocol,sdk/java -Dcentral.skipPublishing=true deploy
 ```
 
 The plugin still reads the `central` server from `settings.xml`, so it needs one, even with dummy
@@ -157,7 +157,7 @@ credentials.
    set `MAVEN_CENTRAL_AUTO_PUBLISH=true` if uploads should publish without a manual step.
 
 8. The artifacts appear under
-   `https://repo1.maven.org/maven2/io/github/mihkels/omb/driver-api/` some minutes after publishing.
+   `https://repo1.maven.org/maven2/io/github/mihkels/omb/sdk-java/` some minutes after publishing.
 
 ## Verifying images and charts
 

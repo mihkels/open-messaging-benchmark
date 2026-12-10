@@ -11,7 +11,7 @@ on:
       - 'benchmark-framework/src/main/java/io/github/mihkels/omb/worker/**'
       # Java hot loop outside the worker package: rate limiter, keys, payloads, driver SPI
       - 'benchmark-framework/src/main/java/io/github/mihkels/omb/utils/**'
-      - 'driver-api/src/main/**'
+      - 'sdk/java/src/main/**'
       - 'performance-harness/**'
       - '.github/workflows/worker-rs.yml'
   push:
@@ -23,7 +23,7 @@ on:
       - 'benchmark-framework/src/main/java/io/github/mihkels/omb/worker/**'
       # Java hot loop outside the worker package: rate limiter, keys, payloads, driver SPI
       - 'benchmark-framework/src/main/java/io/github/mihkels/omb/utils/**'
-      - 'driver-api/src/main/**'
+      - 'sdk/java/src/main/**'
       - 'performance-harness/**'
       - '.github/workflows/worker-rs.yml'
 

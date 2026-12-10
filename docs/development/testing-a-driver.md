@@ -36,8 +36,8 @@ Unit tests live in `driver-<name>/src/test/java` and run with Maven Surefire:
 mvn -pl driver-<name> -am verify
 ```
 
-`-am` also builds the modules the driver depends on, such as `driver-api`. Every driver module and
-`driver-api` have unit tests. The framework's own tests, including the plugin loader and the worker,
+`-am` also builds the modules the driver depends on, such as `sdk-java` (`sdk/java`). Every driver module and
+`sdk-java` have unit tests. The framework's own tests, including the plugin loader and supervisor worker,
 are in `benchmark-framework`:
 
 ```bash

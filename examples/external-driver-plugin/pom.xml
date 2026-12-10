@@ -30,7 +30,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>27</maven.compiler.release>
-        <!-- The benchmark version whose driver-api this plugin is compiled against -->
+        <!-- The benchmark version whose sdk-java this plugin is compiled against -->
         <!-- x-release-please-start-version -->
         <omb.version>0.6.0</omb.version>
         <!-- x-release-please-end -->
@@ -40,7 +40,7 @@
         <!-- Provided by the benchmark at runtime; never bundle it -->
         <dependency>
             <groupId>io.github.mihkels.omb</groupId>
-            <artifactId>driver-api</artifactId>
+            <artifactId>sdk-java</artifactId>
             <version>${omb.version}</version>
             <scope>provided</scope>
         </dependency>

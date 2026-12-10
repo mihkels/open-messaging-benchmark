@@ -14,7 +14,6 @@
 package io.github.mihkels.omb.plugin;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import io.github.mihkels.omb.driver.BenchmarkDriver;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.StringWriter;
@@ -225,10 +224,14 @@ public final class PluginFixtures {
     }
 
     private static List<Path> driverApiClasspath() {
-        return Stream.of(BenchmarkDriver.class, MeterRegistry.class)
-                .map(PluginFixtures::codeSource)
-                .distinct()
-                .toList();
+        Path sdkJava =
+                HostRuntime.current().entries().stream()
+                        .filter(e -> "sdk-java".equals(e.coordinates().artifactId()))
+                        .map(HostRuntime.Entry::path)
+                        .findFirst()
+                        .orElseThrow(
+                                () -> new IllegalStateException("sdk-java missing from HostRuntime"));
+        return Stream.of(sdkJava, codeSource(MeterRegistry.class)).distinct().toList();
     }
 
     private static Path codeSource(Class<?> type) {

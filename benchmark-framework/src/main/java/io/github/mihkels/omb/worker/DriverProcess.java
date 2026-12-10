@@ -43,7 +43,7 @@ import org.slf4j.LoggerFactory;
  * and client, which all share its lifetime. Its fields are volatile because the JVM shutdown hook
  * reads them without the worker's lock while {@link #start} may still be running.
  */
-final class DriverProcess {
+class DriverProcess {
     private static final Logger log = LoggerFactory.getLogger(DriverProcess.class);
 
     private static final List<String> FORWARDED_PROPERTIES =

@@ -21,6 +21,8 @@ import io.github.mihkels.omb.plugin.RuntimeClasspath;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
+import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
@@ -73,6 +75,7 @@ public class ProcessWorker implements Worker {
     private final @Nullable Path driverLocation;
     private final Supplier<PluginRegistry> registry;
     private final Supplier<HostRuntime> hostRuntime;
+    private final Function<String, DriverProcess> processFactory;
     private final Thread shutdownHook;
 
     private volatile boolean closed;
@@ -85,6 +88,7 @@ public class ProcessWorker implements Worker {
     private volatile @Nullable String lastError;
     // The current driver process, kept until it is fully stopped so that termination can be retried
     private volatile @Nullable DriverProcess current;
+    private volatile @Nullable DriverInfo driverInfo;
 
     public ProcessWorker() {
         this(null);
@@ -109,9 +113,18 @@ public class ProcessWorker implements Worker {
             @Nullable Path driverLocation,
             Supplier<PluginRegistry> registry,
             Supplier<HostRuntime> hostRuntime) {
+        this(driverLocation, registry, hostRuntime, DriverProcess::new);
+    }
+
+    ProcessWorker(
+            @Nullable Path driverLocation,
+            Supplier<PluginRegistry> registry,
+            Supplier<HostRuntime> hostRuntime,
+            Function<String, DriverProcess> processFactory) {
         this.driverLocation = driverLocation;
         this.registry = registry;
         this.hostRuntime = hostRuntime;
+        this.processFactory = processFactory;
         this.shutdownHook = new Thread(this::shutdownDriverProcess, "process-worker-shutdown");
         Runtime.getRuntime().addShutdownHook(shutdownHook);
     }
@@ -159,10 +172,11 @@ public class ProcessWorker implements Worker {
             metricTags.put("driver", name);
         }
 
-        DriverProcess starting = new DriverProcess(description);
+        DriverProcess starting = processFactory.apply(description);
         current = starting;
         stopped = false;
         initializing = true;
+        boolean initAttempted = false;
         try {
             ensureOpen();
             starting.start(classpath.entries(), metricTags, () -> closed);
@@ -170,16 +184,27 @@ public class ProcessWorker implements Worker {
                     starting
                             .client()
                             .orElseThrow(() -> new IllegalStateException("No driver client after start"));
+            requireSupportedProtocol(client.info(), description);
             RunPhase currentPhase = phase;
             if (currentPhase != null) {
                 client.setPhase(currentPhase);
             }
+            initAttempted = true;
             client.initializeDriver(driverConfigFile);
+            DriverInfo postInit = requireSupportedProtocol(client.info(), description);
+            if (postInit.capabilities() == null) {
+                throw new WorkerRejectedException(
+                        "Driver process for "
+                                + description
+                                + " omitted capabilities in GET /info after initialization",
+                        ErrorResponse.Kind.INTERNAL);
+            }
+            driverInfo = postInit;
             lastError = null;
         } catch (Exception e) {
             String failure = starting.describeFailure(e);
             lastError = "Failed to initialize driver " + description + ": " + failure;
-            cleanUpFailedStart(starting, e);
+            cleanUpFailedStart(starting, e, initAttempted);
             if (e instanceof InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw interrupted;
@@ -189,6 +214,29 @@ public class ProcessWorker implements Worker {
         } finally {
             initializing = false;
         }
+    }
+
+    private static DriverInfo requireSupportedProtocol(
+            Optional<DriverInfo> info, String description) {
+        DriverInfo reported =
+                info.orElseThrow(() ->
+                        new WorkerRejectedException(
+                                "Driver process for " + description + " did not serve GET /info",
+                                ErrorResponse.Kind.UNSUPPORTED));
+        if (!reported.isProtocolSupported()) {
+            throw new WorkerRejectedException(
+                    "Driver process for "
+                            + description
+                            + " reported unsupported protocolVersion "
+                            + reported.protocolVersion()
+                            + " (supported: "
+                            + DriverInfo.MIN_SUPPORTED_PROTOCOL_VERSION
+                            + ".."
+                            + DriverInfo.CURRENT_PROTOCOL_VERSION
+                            + ")",
+                    ErrorResponse.Kind.UNSUPPORTED);
+        }
+        return reported;
     }
 
     private static Map<String, Object> readDriverConfig(Path driverConfigFile) {
@@ -208,9 +256,10 @@ public class ProcessWorker implements Worker {
     }
 
     // Stops and terminates a driver process that failed to start, recording cleanup failures on it.
-    private void cleanUpFailedStart(DriverProcess starting, Exception failure) {
+    private void cleanUpFailedStart(
+            DriverProcess starting, Exception failure, boolean initAttempted) {
         Optional<HttpWorkerClient> client = starting.client();
-        if (client.isPresent() && starting.isRunning() && !closed) {
+        if (initAttempted && client.isPresent() && starting.isRunning() && !closed) {
             try {
                 client.get().stopAll();
             } catch (Throwable cleanup) {
@@ -457,6 +506,11 @@ public class ProcessWorker implements Worker {
     }
 
     @Override
+    public Optional<DriverInfo> info() {
+        return Optional.ofNullable(driverInfo);
+    }
+
+    @Override
     public String id() {
         return "local-process";
     }
@@ -509,6 +563,7 @@ public class ProcessWorker implements Worker {
     private synchronized void terminate() {
         boolean wasStopped = stopped;
         stopped = false;
+        driverInfo = null;
         Failures failures = new Failures();
         failures.deferInterrupt("Interrupted before terminating driver process");
         DriverProcess stopping = current;

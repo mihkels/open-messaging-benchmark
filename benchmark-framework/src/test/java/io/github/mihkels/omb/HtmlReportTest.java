@@ -148,4 +148,59 @@ class HtmlReportTest {
         assertThat(report).isRegularFile();
         assertThat(Files.readString(report)).contains("\"r.json\"");
     }
+
+    @Test
+    void embedsAndSurfacesClientStackMetadataAndSeparatesCapacitySeries() {
+        TestResult javaRun = result("Kafka-Java", 1000);
+        javaRun.metadata =
+                new ResultMetadata(
+                        "r1",
+                        "2026-01-01T00:00:00Z",
+                        "2026-01-01T00:01:00Z",
+                        "1.2.3",
+                        "abc",
+                        "27",
+                        "",
+                        1,
+                        new Workload(),
+                        Map.of(),
+                        List.of(),
+                        "java",
+                        "kafka-clients 4.0.0",
+                        "java 0.6.0");
+        TestResult rustRun = result("Kafka-Rust", 2000);
+        rustRun.metadata =
+                new ResultMetadata(
+                        "r2",
+                        "2026-01-01T00:00:00Z",
+                        "2026-01-01T00:01:00Z",
+                        "1.2.3",
+                        "abc",
+                        "27",
+                        "",
+                        1,
+                        new Workload(),
+                        Map.of(),
+                        List.of(),
+                        "rust",
+                        "librdkafka 2.16.0",
+                        "rust 0.1.0");
+
+        Map<String, TestResult> runs = new LinkedHashMap<>();
+        runs.put("java.json", javaRun);
+        runs.put("rust.json", rustRun);
+        String html = HtmlReport.render(runs);
+
+        assertThat(html)
+                .contains("Worker runtime", "Worker SDK", "Worker client", "stackLabel", "multipleStacks");
+        JsonNode data = data(html);
+        assertThat(data.get("java.json").get("metadata").get("workerRuntime").stringValue())
+                .isEqualTo("java");
+        assertThat(data.get("java.json").get("metadata").get("workerSdk").stringValue())
+                .isEqualTo("java 0.6.0");
+        assertThat(data.get("java.json").get("metadata").get("workerClient").stringValue())
+                .isEqualTo("kafka-clients 4.0.0");
+        assertThat(data.get("rust.json").get("metadata").get("workerSdk").stringValue())
+                .isEqualTo("rust 0.1.0");
+    }
 }

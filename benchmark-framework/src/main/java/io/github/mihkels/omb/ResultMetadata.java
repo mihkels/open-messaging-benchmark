@@ -46,13 +46,48 @@ public record ResultMetadata(
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WorkerClock> clockOffsets,
         // Worker implementations, such as "java" or "java,rust"; absent in older results
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String workerRuntime,
-        // Client libraries that workers report, such as "librdkafka 2.16.0"; absent for Java workers
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String workerClient) {
+        // Client libraries that workers report, such as "librdkafka 2.16.0"; absent when none
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String workerClient,
+        // SDK language and versions that workers report, such as "java 0.6.0"; absent before /info
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String workerSdk) {
     /** Masks credentials in the driver configuration once, into an unmodifiable map. */
     public ResultMetadata {
         driverConfig = Collections.unmodifiableMap(SecretRedaction.redactMap(driverConfig));
         // Absent in results written before clock offsets were recorded
         clockOffsets = clockOffsets == null ? List.of() : List.copyOf(clockOffsets);
+    }
+
+    /** Creates metadata without {@code workerSdk}, for callers predating SDK reporting. */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public ResultMetadata(
+            String runId,
+            String startedAtUtc,
+            String finishedAtUtc,
+            String ombVersion,
+            String gitCommit,
+            String jdk,
+            String jvmOptions,
+            int workerCount,
+            Workload workload,
+            Map<String, Object> driverConfig,
+            List<WorkerClock> clockOffsets,
+            @Nullable String workerRuntime,
+            @Nullable String workerClient) {
+        this(
+                runId,
+                startedAtUtc,
+                finishedAtUtc,
+                ombVersion,
+                gitCommit,
+                jdk,
+                jvmOptions,
+                workerCount,
+                workload,
+                driverConfig,
+                clockOffsets,
+                workerRuntime,
+                workerClient,
+                null);
     }
 
     private static final String UNKNOWN = "unknown";
@@ -94,7 +129,8 @@ public record ResultMetadata(
                 driverConfig,
                 clockOffsets,
                 stack.runtime(),
-                stack.client());
+                stack.client(),
+                stack.sdk());
     }
 
     /** The commit of this JVM's run, resolved on first use and then reused for every result. */

@@ -28,10 +28,12 @@ option ([#606](https://github.com/mihkels/open-messaging-benchmark/issues/606)) 
 
 A Rust worker runs a different load generator, and its broker drivers use different client libraries
 than the Java drivers. Every result records the worker implementations in `metadata.workerRuntime`
-(`java`, `rust`, or `java,rust` for a mixed run) and the client libraries that the workers report in
-`metadata.workerClient`, such as `librdkafka 2.16.0`; see the
-[results schema](../reference/results-schema.md). Workers report the client on `/health` as `client`.
-Java workers do not report it yet, so Java results have no `workerClient`.
+(`java`, `rust`, or `java,rust` for a mixed run), the SDK in `metadata.workerSdk` (such as
+`java 0.6.0`), and the client libraries that the workers report in `metadata.workerClient`, such as
+`librdkafka 2.16.0`; see the [results schema](../reference/results-schema.md). Workers report the
+stack on `/info`. The coordinator falls back to `/health` for workers without `/info`, which report
+no SDK: this includes the current Rust worker, so its results omit `workerSdk`. Java drivers do not
+report `workerClient` yet.
 
 Compare results only within one runtime and one client. The Kafka driver of worker-rs uses
 librdkafka, a different client from the Java Kafka client of `driver-kafka`, with its own batching,

@@ -13,15 +13,19 @@
  */
 package io.github.mihkels.omb.tool.report;
 
+import io.github.mihkels.omb.ClientStack;
 import io.github.mihkels.omb.tool.report.Comparison.Row;
 import io.github.mihkels.omb.tool.report.Comparison.Status;
 import io.github.mihkels.omb.tool.report.MetricExtractor.LatencySource;
 import io.github.mihkels.omb.tool.report.RunContext.SettingDifference;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -33,7 +37,9 @@ import org.jspecify.annotations.Nullable;
  * @param latencySource where the latency values come from
  * @param settingDifferences the environment settings that differ between the sides
  * @param warnings problems that do not stop the comparison, such as a mismatched workload
- * @param rows one row per metric
+ * @param rows one row per metric when the comparison is a single pair of series, empty when a side
+ *     mixes multiple client stacks
+ * @param series per-client-stack comparisons, keeping distinct stacks separated
  */
 record DiffReport(
         String workload,
@@ -42,10 +48,47 @@ record DiffReport(
         LatencySource latencySource,
         List<SettingDifference> settingDifferences,
         List<String> warnings,
-        List<Row> rows) {
+        List<Row> rows,
+        List<StackSeries> series) {
 
     /**
-     * Builds the report of two non-empty lists of runs.
+     * Comparison for one client stack series.
+     *
+     * @param stack the client stack
+     * @param baselineFiles baseline files for this stack
+     * @param candidateFiles candidate files for this stack
+     * @param settingDifferences differing environment settings within this stack
+     * @param rows one row per metric for this stack
+     */
+    record StackSeries(
+            ClientStack stack,
+            List<String> baselineFiles,
+            List<String> candidateFiles,
+            List<SettingDifference> settingDifferences,
+            List<Row> rows) {}
+
+    DiffReport(
+            String workload,
+            List<String> baselineFiles,
+            List<String> candidateFiles,
+            LatencySource latencySource,
+            List<SettingDifference> settingDifferences,
+            List<String> warnings,
+            List<Row> rows) {
+        this(
+                workload,
+                baselineFiles,
+                candidateFiles,
+                latencySource,
+                settingDifferences,
+                warnings,
+                rows,
+                List.of());
+    }
+
+    /**
+     * Builds the report of two non-empty lists of runs. Runs with differing client stacks are grouped
+     * into separate series and never compared as regressions or improvements.
      *
      * @param baseline the baseline runs
      * @param candidate the candidate runs
@@ -57,24 +100,84 @@ record DiffReport(
             List<Run> baseline, List<Run> candidate, double minChangePercent, List<String> warnings) {
         List<Run> all = RunContext.all(baseline, candidate);
         LatencySource source = MetricExtractor.latencySource(all);
-        List<Map<Metric, Double>> baselineValues =
-                baseline.stream().map(run -> MetricExtractor.extract(run, source)).toList();
-        List<Map<Metric, Double>> candidateValues =
-                candidate.stream().map(run -> MetricExtractor.extract(run, source)).toList();
+        Map<ClientStack, List<Run>> baselineByStack = RunContext.groupByStack(baseline);
+        Map<ClientStack, List<Run>> candidateByStack = RunContext.groupByStack(candidate);
+        Set<ClientStack> allStacks = new LinkedHashSet<>(baselineByStack.keySet());
+        allStacks.addAll(candidateByStack.keySet());
+
+        List<StackSeries> series = new ArrayList<>();
+        for (ClientStack stack : allStacks) {
+            List<Run> bRuns = baselineByStack.getOrDefault(stack, List.of());
+            List<Run> cRuns = candidateByStack.getOrDefault(stack, List.of());
+            List<SettingDifference> stackDiffs =
+                    (!bRuns.isEmpty() && !cRuns.isEmpty())
+                            ? RunContext.settingDifferences(bRuns, cRuns)
+                            : List.of();
+            series.add(
+                    new StackSeries(
+                            stack,
+                            bRuns.stream().map(Run::name).toList(),
+                            cRuns.stream().map(Run::name).toList(),
+                            stackDiffs,
+                            Comparison.compare(
+                                    extractAll(bRuns, source), extractAll(cRuns, source), minChangePercent)));
+        }
+
+        List<String> allWarnings = new ArrayList<>(warnings);
+        List<SettingDifference> settingDifferences;
+        List<Row> rows;
+        if (allStacks.size() <= 1) {
+            settingDifferences = RunContext.settingDifferences(baseline, candidate);
+            rows = series.isEmpty() ? List.of() : series.getFirst().rows();
+        } else if (baselineByStack.size() == 1 && candidateByStack.size() == 1) {
+            ClientStack bStack = baselineByStack.keySet().iterator().next();
+            ClientStack cStack = candidateByStack.keySet().iterator().next();
+            allWarnings.add(
+                    "Client stacks differ (baseline: "
+                            + bStack.displayLabel()
+                            + "; candidate: "
+                            + cStack.displayLabel()
+                            + "); differing client stacks are treated as separate series and not"
+                            + " compared as regressions or improvements.");
+            settingDifferences = RunContext.settingDifferences(baseline, candidate);
+            rows =
+                    Comparison.compareSeparateStacks(
+                            extractAll(baseline, source), extractAll(candidate, source));
+        } else {
+            allWarnings.add(
+                    "Multiple client stacks present ("
+                            + allStacks.stream().map(ClientStack::displayLabel).collect(Collectors.joining(", "))
+                            + "); each client stack is reported as a separate series and results are not"
+                            + " compared across stacks.");
+            settingDifferences = List.of();
+            rows = List.of();
+        }
+
         return new DiffReport(
                 RunContext.workloadName(all),
                 baseline.stream().map(Run::name).toList(),
                 candidate.stream().map(Run::name).toList(),
                 source,
-                RunContext.settingDifferences(baseline, candidate),
-                List.copyOf(warnings),
-                Comparison.compare(baselineValues, candidateValues, minChangePercent));
+                settingDifferences,
+                List.copyOf(allWarnings),
+                rows,
+                List.copyOf(series));
+    }
+
+    private static List<Map<Metric, Double>> extractAll(List<Run> runs, LatencySource source) {
+        return runs.stream().map(run -> MetricExtractor.extract(run, source)).toList();
     }
 
     /** Counts the rows per status, such as "2 regressed, 1 improved, 16 unchanged". */
     String statusSummary() {
+        List<Row> source =
+                rows.isEmpty() ? series.stream().flatMap(s -> s.rows().stream()).toList() : rows;
+        return statusSummary(source);
+    }
+
+    static String statusSummary(List<Row> source) {
         Map<Status, Integer> counts = new EnumMap<>(Status.class);
-        rows.forEach(row -> counts.merge(row.status(), 1, Integer::sum));
+        source.forEach(row -> counts.merge(row.status(), 1, Integer::sum));
         List<String> parts = new ArrayList<>();
         counts.forEach((status, count) -> parts.add(count + " " + status.label));
         return String.join(", ", parts);

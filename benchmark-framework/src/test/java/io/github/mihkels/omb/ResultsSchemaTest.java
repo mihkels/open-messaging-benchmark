@@ -101,6 +101,27 @@ class ResultsSchemaTest {
         assertThat(messages(schema.validate(document))).isEmpty();
     }
 
+    @Test
+    void stackMetadataFieldsAreOptionalAndValidatedWhenPresent() throws Exception {
+        ObjectNode withFullStack = golden();
+        ObjectNode metadata = (ObjectNode) withFullStack.get("metadata");
+        metadata.put("workerRuntime", "rust");
+        metadata.put("workerSdk", "rust 0.1.0");
+        metadata.put("workerClient", "librdkafka 2.16.0");
+        assertThat(messages(schema.validate(withFullStack))).isEmpty();
+
+        ObjectNode legacy = golden();
+        ObjectNode legacyMetadata = (ObjectNode) legacy.get("metadata");
+        legacyMetadata.remove("workerRuntime");
+        legacyMetadata.remove("workerSdk");
+        legacyMetadata.remove("workerClient");
+        assertThat(messages(schema.validate(legacy))).isEmpty();
+
+        ObjectNode malformed = golden();
+        ((ObjectNode) malformed.get("metadata")).put("workerSdk", 123);
+        assertThat(messages(schema.validate(malformed))).isNotEmpty();
+    }
+
     private static TestResult telemetryResult() {
         TestResult result = new TestResult();
         result.partitionSkew =

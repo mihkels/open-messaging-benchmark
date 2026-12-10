@@ -85,6 +85,14 @@
   function has(list) { return Array.isArray(list) && list.length > 0; }
   function mean(list) { return has(list) ? list.reduce(function (a, b) { return a + b; }, 0) / list.length : null; }
   function positive(v) { return typeof v === "number" && v > 0 ? v : null; }
+  function stackParts(r) {
+    var m = r && r.metadata ? r.metadata : {};
+    return [m.workerRuntime, m.workerSdk, m.workerClient].filter(function (v) { return v != null && v !== ""; });
+  }
+  function stackLabel(r) {
+    var parts = stackParts(r);
+    return parts.length ? parts.join(" · ") : "unknown stack";
+  }
   function overTime(list, scale) {
     return list.map(function (v, i) { return [(i + 1) * PERIOD_SECONDS, v == null ? null : v * (scale || 1)]; });
   }
@@ -111,7 +119,9 @@
         .map(function (f) { return f.check + " (" + f.severity + "): " + f.message; })).join("\n") : null],
       ["Run ID", m.runId], ["Started (UTC)", m.startedAtUtc], ["Finished (UTC)", m.finishedAtUtc],
       ["OMB version", m.ombVersion], ["Git commit", m.gitCommit], ["JDK", m.jdk],
-      ["JVM options", m.jvmOptions], ["Workers", m.workerCount], ["Driver config", m.driverConfig]
+      ["JVM options", m.jvmOptions], ["Workers", m.workerCount],
+      ["Worker runtime", m.workerRuntime], ["Worker SDK", m.workerSdk], ["Worker client", m.workerClient],
+      ["Driver config", m.driverConfig]
     ];
     var card = document.createElement("div");
     card.className = "run";
@@ -309,21 +319,39 @@
   // ---- 5. Capacity curve ----
   if (runs.length > 1) {
     draw("capacity", function () {
-      var points = runs.map(function (e) {
+      // A Map keyed by the full stack tuple: labels drop absent parts, and plain objects inherit keys
+      var groups = [], byStack = new Map();
+      runs.forEach(function (e) {
         var r = e[1];
         // Older files read back with a zeroed summary, so zero means unknown
         var rate = (r.summary && positive(r.summary.publishRateAvg)) || mean(r.publishRate);
-        return { name: e[0], rate: rate, publish: positive(r.aggregatedPublishLatency99pct), e2e: positive(r.aggregatedEndToEndLatency99pct) };
-      }).filter(function (p) { return p.rate != null; }).sort(function (a, b) { return a.rate - b.rate; });
-      function curve(name, key) {
-        return line(name, points.filter(function (p) { return p[key] != null; })
-          .map(function (p) { return { name: p.name, value: [p.rate, p[key]] }; }), { showSymbol: true, symbolSize: 8 });
-      }
-      var series = [curve("publish p99", "publish"), curve("end-to-end p99", "e2e")].filter(function (s) { return s.data.length; });
+        if (rate == null) { return; }
+        var stack = stackLabel(r);
+        var m = r.metadata || {};
+        var key = JSON.stringify([m.workerRuntime || null, m.workerSdk || null, m.workerClient || null]);
+        if (!byStack.has(key)) {
+          byStack.set(key, []);
+          groups.push({ stack: stack, points: byStack.get(key) });
+        }
+        byStack.get(key).push({ name: e[0], stack: stack, rate: rate, publish: positive(r.aggregatedPublishLatency99pct), e2e: positive(r.aggregatedEndToEndLatency99pct) });
+      });
+      var multipleStacks = groups.length > 1;
+      var series = [];
+      groups.forEach(function (g) {
+        g.points.sort(function (a, b) { return a.rate - b.rate; });
+        function curve(name, key) {
+          var labelName = multipleStacks ? g.stack + " · " + name : name;
+          return line(labelName, g.points.filter(function (p) { return p[key] != null; })
+            .map(function (p) { return { name: p.name, stack: p.stack, value: [p.rate, p[key]] }; }), { showSymbol: true, symbolSize: 8 });
+        }
+        series.push(curve("publish p99", "publish"), curve("end-to-end p99", "e2e"));
+      });
+      series = series.filter(function (s) { return s.data.length; });
       if (!series.length) { return null; }
       var option = base("Throughput vs p99 latency");
       option.tooltip = { trigger: "item", confine: true, formatter: function (p) {
-        return echarts.format.encodeHTML(p.data.name) + "<br>" + echarts.format.encodeHTML(p.seriesName) + ": " + p.data.value[1] + " ms at " + Math.round(p.data.value[0]) + " msg/s";
+        var stackLine = p.data.stack && p.data.stack !== "unknown stack" ? "<br>" + echarts.format.encodeHTML(p.data.stack) : "";
+        return echarts.format.encodeHTML(p.data.name) + stackLine + "<br>" + echarts.format.encodeHTML(p.seriesName) + ": " + p.data.value[1] + " ms at " + Math.round(p.data.value[0]) + " msg/s";
       } };
       option.xAxis = { type: "value", name: "publish msg/s", nameLocation: "middle", nameGap: 30, scale: true };
       option.yAxis = { type: "log", name: "ms" };

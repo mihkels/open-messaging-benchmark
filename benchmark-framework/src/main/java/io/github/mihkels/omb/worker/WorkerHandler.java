@@ -16,6 +16,7 @@ package io.github.mihkels.omb.worker;
 import io.github.mihkels.omb.plugin.PluginException;
 import io.github.mihkels.omb.utils.SecureTempFiles;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunContext;
@@ -71,6 +72,7 @@ public class WorkerHandler implements AutoCloseable {
     public static final String CUMULATIVE_LATENCIES = "/cumulative-latencies";
     public static final String COUNTERS_STATS = "/counters-stats";
     public static final String RESET_STATS = "/reset-stats";
+    public static final String INFO = "/info";
     // Served without the bearer token so probes work; the last error needs the token
     public static final String HEALTH = "/health";
 
@@ -151,6 +153,7 @@ public class WorkerHandler implements AutoCloseable {
                 ctx -> ctx.result(writer.writeValueAsString(worker.getCumulativeLatencies())));
         routes.get(COUNTERS_STATS, this::handleCountersStats);
         routes.post(RESET_STATS, this::handleResetStats);
+        routes.get(INFO, this::handleInfo);
         routes.get(HEALTH, this::handleHealth);
     }
 
@@ -352,6 +355,17 @@ public class WorkerHandler implements AutoCloseable {
                 stats.messageSendErrors(),
                 stats.messagesReceived());
         ctx.result(writer.writeValueAsString(stats));
+    }
+
+    private void handleInfo(Context ctx) {
+        Optional<DriverInfo> info = worker.info();
+        if (info.isEmpty()) {
+            ctx.status(HttpStatus.NOT_FOUND);
+            return;
+        }
+        ctx.status(HttpStatus.OK)
+                .contentType(JSON_CONTENT_TYPE)
+                .result(writer.writeValueAsString(info.get()));
     }
 
     private void handleHealth(Context ctx) {

@@ -13,6 +13,7 @@
  */
 package io.github.mihkels.omb.tool.report;
 
+import io.github.mihkels.omb.ClientStack;
 import io.github.mihkels.omb.ResultMetadata;
 import io.github.mihkels.omb.TestResult;
 import io.github.mihkels.omb.Workload;
@@ -185,6 +186,16 @@ final class RunContext {
             settings.put("jdk", String.valueOf(metadata.jdk()));
             settings.put("ombVersion", String.valueOf(metadata.ombVersion()));
             settings.put("gitCommit", String.valueOf(metadata.gitCommit()));
+            ClientStack stack = run.clientStack();
+            if (stack.runtime() != null) {
+                settings.put("workerRuntime", stack.runtime());
+            }
+            if (stack.sdk() != null) {
+                settings.put("workerSdk", stack.sdk());
+            }
+            if (stack.client() != null) {
+                settings.put("workerClient", stack.client());
+            }
             Map<String, String> flattened = new TreeMap<>();
             flatten("driverConfig", metadata.driverConfig(), flattened);
             settings.putAll(flattened);
@@ -208,6 +219,20 @@ final class RunContext {
                 into.put(name, String.valueOf(value));
             }
         });
+    }
+
+    /**
+     * Groups runs by their client stack in encounter order.
+     *
+     * @param runs the runs to group
+     * @return the runs keyed by client stack
+     */
+    static Map<ClientStack, List<Run>> groupByStack(List<Run> runs) {
+        Map<ClientStack, List<Run>> grouped = new LinkedHashMap<>();
+        for (Run run : runs) {
+            grouped.computeIfAbsent(run.clientStack(), key -> new ArrayList<>()).add(run);
+        }
+        return grouped;
     }
 
     /**

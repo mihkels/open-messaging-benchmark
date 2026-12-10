@@ -27,7 +27,10 @@ import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -241,6 +244,120 @@ class DeliveryVerifierTest {
             assertThat(stats.toCountersStats()).isEqualTo(new CountersStats());
             assertThat(stats.toPeriodStats().partitions()).isEmpty();
             assertThat(failure.get()).isNull();
+        } finally {
+            registry.close();
+        }
+    }
+
+    // SEM-VER-02: random 64-bit producerId and independent 0-based sequences per producer
+    @Test
+    void semVer02DefaultConstructorPicksRandom64BitProducerIdsAndIndependentZeroBasedSequences() {
+        byte[] template = new byte[DeliveryStamp.LENGTH];
+        Set<Long> producerIds = new HashSet<>();
+        int producers = 16;
+        for (int i = 0; i < producers; i++) {
+            DeliveryStamp stamp = new DeliveryStamp();
+            byte[] m0 = stamp.stamp(template);
+            byte[] m1 = stamp.stamp(template);
+            byte[] m2 = stamp.stamp(template);
+            long id = DeliveryStamp.producerId(m0);
+            producerIds.add(id);
+            assertThat(DeliveryStamp.producerId(m1)).isEqualTo(id);
+            assertThat(DeliveryStamp.producerId(m2)).isEqualTo(id);
+            assertThat(DeliveryStamp.sequence(m0)).isZero();
+            assertThat(DeliveryStamp.sequence(m1)).isEqualTo(1L);
+            assertThat(DeliveryStamp.sequence(m2)).isEqualTo(2L);
+        }
+        assertThat(producerIds).hasSize(producers);
+        assertThat(producerIds).anyMatch(id -> (id >>> 32) != 0 && (id & 0xFFFF_FFFFL) != 0);
+    }
+
+    // SEM-VER-03: literal 20-byte big-endian stamp layout without mutating template
+    @Test
+    void semVer03StampWritesLiteral20ByteBigEndianHeaderWithoutMutatingTemplate() {
+        byte[] template = new byte[32];
+        Arrays.fill(template, (byte) 0xAB);
+        byte[] originalTemplate = template.clone();
+
+        long producerId = 0x0102030405060708L;
+        DeliveryStamp stamp = new DeliveryStamp(producerId);
+        byte[] stamped = null;
+        // Advance sequence to 258 (0x0102) to verify multi-byte big-endian sequence encoding
+        for (int seq = 0; seq <= 258; seq++) {
+            stamped = stamp.stamp(template);
+        }
+
+        assertThat(template).containsExactly(originalTemplate);
+        assertThat(stamped).hasSize(32);
+        // Bytes 0..3: big-endian magic 0x4F4D4256 ("OMBV")
+        assertThat(Arrays.copyOfRange(stamped, 0, 4))
+                .containsExactly((byte) 0x4F, (byte) 0x4D, (byte) 0x42, (byte) 0x56);
+        // Bytes 4..11: big-endian 64-bit producerId
+        assertThat(Arrays.copyOfRange(stamped, 4, 12))
+                .containsExactly(
+                        (byte) 0x01,
+                        (byte) 0x02,
+                        (byte) 0x03,
+                        (byte) 0x04,
+                        (byte) 0x05,
+                        (byte) 0x06,
+                        (byte) 0x07,
+                        (byte) 0x08);
+        // Bytes 12..19: big-endian 64-bit sequence (258 = 0x0000000000000102)
+        assertThat(Arrays.copyOfRange(stamped, 12, 20))
+                .containsExactly(
+                        (byte) 0x00,
+                        (byte) 0x00,
+                        (byte) 0x00,
+                        (byte) 0x00,
+                        (byte) 0x00,
+                        (byte) 0x00,
+                        (byte) 0x01,
+                        (byte) 0x02);
+        // Bytes 20..31: untouched template suffix
+        assertThat(Arrays.copyOfRange(stamped, 20, 32))
+                .containsExactly(Arrays.copyOfRange(originalTemplate, 20, 32));
+    }
+
+    // SEM-VER-06: verification state keyed by (topic, subscription) with per-producer windows
+    @Test
+    void semVer06KeyedByTopicAndSubscriptionWithIndependentWindowsPerProducer() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        try {
+            WorkerStats stats = new WorkerStats(registry);
+            DeliveryVerifier verifier = new DeliveryVerifier(stats);
+            ConsumerCallback delegate = mock(ConsumerCallback.class);
+
+            ConsumerCallback topicASub1Consumer1 = verifier.callback("topic-a", "sub-1", delegate);
+            ConsumerCallback topicASub1Consumer2 = verifier.callback("topic-a", "sub-1", delegate);
+            ConsumerCallback topicBSub1 = verifier.callback("topic-b", "sub-1", delegate);
+            ConsumerCallback topicASub2 = verifier.callback("topic-a", "sub-2", delegate);
+
+            DeliveryStamp producerOne = new DeliveryStamp(101L);
+            DeliveryStamp producerTwo = new DeliveryStamp(202L);
+            byte[] p1Seq0 = producerOne.stamp(new byte[24]);
+            byte[] p2Seq0 = producerTwo.stamp(new byte[24]);
+
+            // Same (topic, subscription) shares state across consumers
+            topicASub1Consumer1.messageReceived(p1Seq0, 1L);
+            topicASub1Consumer2.messageReceived(p1Seq0, 1L);
+            assertThat(stats.toCountersStats()).isEqualTo(new CountersStats(0, 0, 0, 0, 1, 1, 0));
+
+            // Different topic with same subscription name, and same topic with different subscription,
+            // each maintain independent verification state
+            topicBSub1.messageReceived(p1Seq0, 1L);
+            topicASub2.messageReceived(p1Seq0, 1L);
+            assertThat(stats.toCountersStats()).isEqualTo(new CountersStats(0, 0, 0, 0, 3, 1, 0));
+
+            // Independent per-producer windows on the same (topic, subscription):
+            // advancing producerOne past 65_536 does not evict or reorder producerTwo's seq 0
+            byte[] p1PastWindow = null;
+            for (int i = 1; i <= SequenceWindow.SIZE + 10; i++) {
+                p1PastWindow = producerOne.stamp(new byte[24]);
+            }
+            topicASub1Consumer1.messageReceived(p1PastWindow, 1L);
+            topicASub1Consumer1.messageReceived(p2Seq0, 1L);
+            assertThat(stats.toCountersStats()).isEqualTo(new CountersStats(0, 0, 0, 0, 5, 1, 0));
         } finally {
             registry.close();
         }

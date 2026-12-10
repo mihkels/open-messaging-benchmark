@@ -23,10 +23,12 @@ import com.networknt.schema.SpecificationVersion;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import java.io.IOException;
@@ -178,6 +180,8 @@ class DriverProtocolSpecTest {
 
     @Test
     void javaRecordsRoundTripGoldenFixtures() throws IOException {
+        assertRoundTrip("driver-info-pre-init.json", DriverInfo.class);
+        assertRoundTrip("driver-info-post-init.json", DriverInfo.class);
         assertRoundTrip("topics-info.json", TopicsInfo.class);
         assertRoundTrip("error-response.json", ErrorResponse.class);
         assertRoundTrip("topics-response.json", new TypeReference<List<String>>() {});
@@ -239,6 +243,29 @@ class DriverProtocolSpecTest {
         assertThatThrownBy(
                         () -> JSON.readValue(lengthMismatch.toString(), ProducerWorkAssignment.class))
                 .isInstanceOf(Exception.class);
+
+        SdkInfo validSdk = new SdkInfo("java", "0.7.0");
+        DriverInfo supported = new DriverInfo(DriverInfo.CURRENT_PROTOCOL_VERSION, validSdk, "java");
+        assertThat(supported.isProtocolSupported()).isTrue();
+        assertThat(DriverInfo.supportsProtocolVersion(0)).isFalse();
+        assertThat(DriverInfo.supportsProtocolVersion(DriverInfo.CURRENT_PROTOCOL_VERSION + 1))
+                .isFalse();
+        assertThat(
+                        new DriverInfo(DriverInfo.CURRENT_PROTOCOL_VERSION + 1, validSdk, "java")
+                                .isProtocolSupported())
+                .isFalse();
+
+        assertThatThrownBy(() -> new SdkInfo(" ", "0.7.0"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SdkInfo("java", " ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new DriverInfo(0, validSdk, "java"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new DriverInfo(1, null, "java"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new DriverInfo(1, validSdk, " "))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new DriverInfo(1, validSdk, "java", " ", null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static String resolveOperationSchemaName(String path, String method, String target) {

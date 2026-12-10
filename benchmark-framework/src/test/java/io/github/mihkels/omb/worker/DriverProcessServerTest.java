@@ -20,8 +20,13 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import io.github.mihkels.omb.utils.SecureTempFiles;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import io.javalin.Javalin;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -34,6 +39,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -105,6 +111,9 @@ class DriverProcessServerTest {
                                 .statusCode())
                 .isEqualTo(401);
         assertThat(
+                        send("GET", WorkerHandler.INFO, "application/json", null, authorization).statusCode())
+                .isEqualTo(401);
+        assertThat(
                         send(
                                         "POST",
                                         WorkerHandler.INITIALIZE_DRIVER,
@@ -156,6 +165,30 @@ class DriverProcessServerTest {
                         send("POST", "/initialize-driver-local", "application/json", "\"/tmp/d.yaml\"", bearer)
                                 .statusCode())
                 .isEqualTo(404);
+    }
+
+    @Test
+    void servesDriverInfoWhenPresentAnd404WhenEmpty() throws Exception {
+        String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
+        when(worker.info()).thenReturn(Optional.empty());
+        assertThat(send("GET", WorkerHandler.INFO, "application/json", null, bearer).statusCode())
+                .isEqualTo(404);
+
+        DriverInfo expected =
+                new DriverInfo(
+                        DriverInfo.CURRENT_PROTOCOL_VERSION,
+                        new SdkInfo("java", "0.6.0"),
+                        "java",
+                        null,
+                        new DriverCapabilities(true, false, true));
+        when(worker.info()).thenReturn(Optional.of(expected));
+        HttpResponse<String> response =
+                send("GET", WorkerHandler.INFO, "application/json", null, bearer);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(type -> assertThat(type).startsWith("application/json"));
+        DriverInfo actual = ObjectMappers.DEFAULT.mapper().readValue(response.body(), DriverInfo.class);
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test

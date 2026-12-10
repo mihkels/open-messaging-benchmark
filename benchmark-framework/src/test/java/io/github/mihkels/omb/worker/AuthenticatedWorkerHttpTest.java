@@ -22,7 +22,9 @@ import static org.mockito.Mockito.when;
 
 import com.beust.jcommander.JCommander;
 import io.github.mihkels.omb.worker.commands.CountersStats;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.RunContext;
+import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.commands.WorkerHealth;
 import io.github.mihkels.omb.worker.commands.WorkerHealth.DriverState;
@@ -36,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -89,6 +92,7 @@ class AuthenticatedWorkerHttpTest {
         HttpResponse<String> getStats = send(get(WorkerHandler.COUNTERS_STATS), authorization);
         assertThat(getStats.statusCode()).isEqualTo(401);
         assertThat(getStats.headers().firstValue("WWW-Authenticate")).contains("Bearer");
+        assertThat(send(get(WorkerHandler.INFO), authorization).statusCode()).isEqualTo(401);
         // A text/plain POST would get 415 if the Content-Type check ran first
         assertThat(send(post(WorkerHandler.STOP_ALL, "text/plain"), authorization).statusCode())
                 .isEqualTo(401);
@@ -200,6 +204,18 @@ class AuthenticatedWorkerHttpTest {
         verify(worker).setRunContext(new RunContext("run-1", "workload-1"));
         verify(worker).stopAll();
         assertThat(seenAuthorization).isNotEmpty().allMatch(("Bearer " + TOKEN)::equals);
+    }
+
+    @Test
+    void servesInfoBehindBearerAuthAndHandlesMissingInfo() throws Exception {
+        start();
+        DriverInfo expected =
+                new DriverInfo(1, new SdkInfo("java", "0.6.0"), WorkerHealth.JAVA_RUNTIME);
+        when(worker.info()).thenReturn(Optional.empty(), Optional.of(expected));
+        try (HttpWorkerClient client = new HttpWorkerClient(host, TOKEN)) {
+            assertThat(client.info()).isEmpty();
+            assertThat(client.info()).contains(expected);
+        }
     }
 
     @Test

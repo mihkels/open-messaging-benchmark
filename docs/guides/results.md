@@ -253,12 +253,13 @@ bin/benchmark --csv results/
 The output is `results-<epoch seconds>.csv` in the current directory, with one row per result:
 
 ```text
-topics,partitions,message-size,producers-per-topic,consumers-per-topic,prod-rate-min,prod-rate-avg,prod-rate-std-dev,prod-rate-max,con-rate-min,con-rate-avg,con-rate-std-dev,con-rate-max,validity,workload,driver
+topics,partitions,message-size,producers-per-topic,consumers-per-topic,prod-rate-min,prod-rate-avg,prod-rate-std-dev,prod-rate-max,con-rate-min,con-rate-avg,con-rate-std-dev,con-rate-max,validity,workload,driver,worker-runtime,worker-sdk,worker-client
 ```
 
-The CSV contains rates, the validity `status` (empty for files older than schema version 3), and
-the workload and driver names. `*-summary.json` files written by `--repeat` are skipped. For
-latency, read the JSON files directly.
+The CSV contains rates, the validity `status` (empty for files older than schema version 3), the
+workload and driver names, and the client stack (`worker-runtime`, `worker-sdk` and `worker-client`,
+empty when absent). `*-summary.json` files written by `--repeat` are skipped. For latency, read the
+JSON files directly.
 
 Result files include run metadata and a measured-window summary. Add `--include-histograms` to
 `bin/benchmark` to include compressed raw latency histograms; they are omitted by default to keep

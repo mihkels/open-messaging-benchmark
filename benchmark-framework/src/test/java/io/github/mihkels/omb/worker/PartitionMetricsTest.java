@@ -100,6 +100,41 @@ class PartitionMetricsTest {
         assertThat(metrics.takeRebalances()).isEmpty();
     }
 
+    // SEM-LAT-10: per-partition histograms use 1 significant digit and clamp to [0, 60_000_000] us
+    @Test
+    void semLat10PerPartitionHistogramsUseOneSignificantDigitAndClampTo60Seconds() {
+        PartitionMetrics metrics = new PartitionMetrics();
+        metrics.recordPublish("orders", 0, -25);
+        metrics.recordPublish("orders", 0, 1_500);
+        metrics.recordPublish("orders", 0, 90_000_000L);
+        metrics.recordReceive("orders", 0, 1_500);
+        metrics.recordReceive("orders", 0, 90_000_000L);
+        metrics.recordReceive("orders", 0, -10);
+
+        PartitionPeriod p = metrics.takePartitions().getFirst();
+
+        assertThat(p.publishLatency().getNumberOfSignificantValueDigits())
+                .isEqualTo(PartitionPeriod.SIGNIFICANT_DIGITS)
+                .isEqualTo(1);
+        assertThat(p.endToEndLatency().getNumberOfSignificantValueDigits())
+                .isEqualTo(PartitionPeriod.SIGNIFICANT_DIGITS)
+                .isEqualTo(1);
+        // 1-digit precision (10% resolution -> bucket width 64 around 1_500)
+        assertThat(p.publishLatency().lowestEquivalentValue(1_500)).isEqualTo(1_472);
+        assertThat(p.endToEndLatency().lowestEquivalentValue(1_500)).isEqualTo(1_472);
+        // Negative publish latency clamps to 0; negative e2e sample is skipped while still counting
+        assertThat(p.publishLatency().getTotalCount()).isEqualTo(3);
+        assertThat(p.publishLatency().getMinValue()).isZero();
+        assertThat(p.messagesReceived()).isEqualTo(3);
+        assertThat(p.endToEndLatency().getTotalCount()).isEqualTo(2);
+        assertThat(p.publishLatency().getMaxValue())
+                .isEqualTo(
+                        p.publishLatency().highestEquivalentValue(PartitionPeriod.HIGHEST_TRACKABLE_MICROS));
+        assertThat(p.endToEndLatency().getMaxValue())
+                .isEqualTo(
+                        p.endToEndLatency().highestEquivalentValue(PartitionPeriod.HIGHEST_TRACKABLE_MICROS));
+    }
+
     private static PartitionPeriod find(
             List<PartitionPeriod> partitions, String topic, int partition) {
         return partitions.stream()

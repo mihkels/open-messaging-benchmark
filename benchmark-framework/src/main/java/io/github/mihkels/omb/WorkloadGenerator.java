@@ -24,11 +24,13 @@ import io.github.mihkels.omb.utils.payload.CompressiblePayloads;
 import io.github.mihkels.omb.utils.payload.PayloadGenerator;
 import io.github.mihkels.omb.utils.payload.PayloadTemplates;
 import io.github.mihkels.omb.worker.DistributedWorkersEnsemble;
+import io.github.mihkels.omb.worker.UnsupportedCapabilityException;
 import io.github.mihkels.omb.worker.Worker;
 import io.github.mihkels.omb.worker.WorkerTimeouts;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunPhase;
@@ -170,6 +172,7 @@ public final class WorkloadGenerator implements WorkloadRun {
 
     private TestResult runWorkload() throws IOException, InterruptedException {
         workload.validate();
+        validateCapabilities();
 
         var timer = new Timer();
         List<String> topics =
@@ -201,7 +204,7 @@ public final class WorkloadGenerator implements WorkloadRun {
                         workload.keyDistributor,
                         workload.keyDistribution,
                         workload.verifyDelivery,
-                        workload.headers,
+                        sendsHeaders() ? workload.headers : null,
                         workload.partitionTelemetry);
         String source = payloadSource();
         log.info(
@@ -653,6 +656,27 @@ public final class WorkloadGenerator implements WorkloadRun {
         return quiescentAfterClose;
     }
 
+    private void validateCapabilities() {
+        worker
+                .info(workload.topics * workload.producersPerTopic)
+                .map(DriverInfo::capabilities)
+                .ifPresent(capabilities ->
+                        UnsupportedCapabilityException.checkSupported(
+                                capabilities,
+                                sendsHeaders(),
+                                workload.partitionTelemetry,
+                                usesSharedSubscriptions()));
+    }
+
+    // Role-scoped so preflight and the assignments sent to workers agree on what is required.
+    private boolean sendsHeaders() {
+        return workload.headers != null && workload.producersPerTopic > 0;
+    }
+
+    private boolean usesSharedSubscriptions() {
+        return workload.subscriptionsPerTopic > 0 && workload.consumerPerSubscription > 1;
+    }
+
     private void createConsumers(List<String> topics) {
         ConsumerAssignment consumerAssignment = new ConsumerAssignment();
 
@@ -670,7 +694,7 @@ public final class WorkloadGenerator implements WorkloadRun {
         Collections.shuffle(consumerAssignment.topicsSubscriptions);
         consumerAssignment.verifyDelivery = workload.verifyDelivery;
         consumerAssignment.partitionTelemetry = workload.partitionTelemetry;
-        consumerAssignment.sharedSubscriptions = workload.consumerPerSubscription > 1;
+        consumerAssignment.sharedSubscriptions = usesSharedSubscriptions();
 
         Timer timer = new Timer();
 

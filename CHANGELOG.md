@@ -4,6 +4,92 @@ Only the latest release keeps its distribution tarball and `SHA256SUMS`; they ar
 releases. See [Older versions](https://mihkels.github.io/open-messaging-benchmark/development/building-the-project/#older-versions)
 for the container images and the build-from-tag command.
 
+## [0.7.0](https://github.com/mihkels/open-messaging-benchmark/compare/v0.6.0...v0.7.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* Maven coordinates move from io.openmessaging.benchmark to io.github.mihkels.omb. External plugins must update their driver-api dependency.
+
+### Features
+
+* add a kafka driver to worker-rs, ref: [#617](https://github.com/mihkels/open-messaging-benchmark/issues/617) ([#618](https://github.com/mihkels/open-messaging-benchmark/issues/618)) ([1ea1b28](https://github.com/mihkels/open-messaging-benchmark/commit/1ea1b28bdde9a506db68843ff03ab5da6f023881))
+* add info endpoint with protocol version and capabilities, ref: [#626](https://github.com/mihkels/open-messaging-benchmark/issues/626) ([#670](https://github.com/mihkels/open-messaging-benchmark/issues/670)) ([f7cdacd](https://github.com/mihkels/open-messaging-benchmark/commit/f7cdacd69ad5f8be16a82e0038ab1babb595cf46))
+* add worker-rs, a rust worker behind the worker http api, ref: [#604](https://github.com/mihkels/open-messaging-benchmark/issues/604) ([#608](https://github.com/mihkels/open-messaging-benchmark/issues/608)) ([dc00c4e](https://github.com/mihkels/open-messaging-benchmark/commit/dc00c4eab56e56c0bf338e8648dc4dc6541b3de7))
+* make supervisor-to-driver transport language-neutral, ref: [#627](https://github.com/mihkels/open-messaging-benchmark/issues/627) ([#668](https://github.com/mihkels/open-messaging-benchmark/issues/668)) ([dc8005c](https://github.com/mihkels/open-messaging-benchmark/commit/dc8005ce2ab0edd40ac5d4f77e7095ef3da080e6))
+* move groupId and packages to io.github.mihkels.omb, prepare Maven Central, ref: [#494](https://github.com/mihkels/open-messaging-benchmark/issues/494) ([#500](https://github.com/mihkels/open-messaging-benchmark/issues/500)) ([5ec7427](https://github.com/mihkels/open-messaging-benchmark/commit/5ec7427fe42274c22627565c179204d53ce3e234))
+* record sdk, runtime and client library in result metadata, ref: [#632](https://github.com/mihkels/open-messaging-benchmark/issues/632) ([#676](https://github.com/mihkels/open-messaging-benchmark/issues/676)) ([7005c28](https://github.com/mihkels/open-messaging-benchmark/commit/7005c285281a50527615d1dd203d17494dc26207))
+
+
+### Bug Fixes
+
+* assign kafka consumers at concrete start offsets, ref: [#678](https://github.com/mihkels/open-messaging-benchmark/issues/678) ([#680](https://github.com/mihkels/open-messaging-benchmark/issues/680)) ([6f11ec0](https://github.com/mihkels/open-messaging-benchmark/commit/6f11ec0cec1aa45e77156eb7b0d778fcd55b4551))
+* correct skew, redaction, result names, readiness and pause stalls, ref: [#506](https://github.com/mihkels/open-messaging-benchmark/issues/506) ([#527](https://github.com/mihkels/open-messaging-benchmark/issues/527)) ([150e0b1](https://github.com/mihkels/open-messaging-benchmark/commit/150e0b1e86bb90086136e4c3bf8aae1a2c6dfa58))
+* count foreign RabbitMQ/JMS messages and escape report JSON, ref: [#506](https://github.com/mihkels/open-messaging-benchmark/issues/506) ([#529](https://github.com/mihkels/open-messaging-benchmark/issues/529)) ([d4f5d1a](https://github.com/mihkels/open-messaging-benchmark/commit/d4f5d1a0b7d928f3338bfc2b60a960fe743cdcf6))
+* expand report diff comparability, normalize missing timestamps, and tighten validation and docs, ref: [#544](https://github.com/mihkels/open-messaging-benchmark/issues/544) ([#565](https://github.com/mihkels/open-messaging-benchmark/issues/565)) ([df8ca6f](https://github.com/mihkels/open-messaging-benchmark/commit/df8ca6f55d7e53c2b694e76ed751a239096c6f00))
+* harden ProcessWorker reuse, controller shutdown, output dirs, Helm repeat jobs and clock checks, ref: [#544](https://github.com/mihkels/open-messaging-benchmark/issues/544) ([#561](https://github.com/mihkels/open-messaging-benchmark/issues/561)) ([8da930c](https://github.com/mihkels/open-messaging-benchmark/commit/8da930cb541726772afd334f299e93834a15a24d))
+* harden worker failure paths, report checks, drivers and Helm config, ref: [#506](https://github.com/mihkels/open-messaging-benchmark/issues/506) ([#528](https://github.com/mihkels/open-messaging-benchmark/issues/528)) ([9f5a8bf](https://github.com/mihkels/open-messaging-benchmark/commit/9f5a8bfaebb5b99351d9c8cd0faa52655687c9b4))
+* harden worker rejections, redaction, delivery sealing, subscriptions and metrics, ref: [#544](https://github.com/mihkels/open-messaging-benchmark/issues/544) ([#558](https://github.com/mihkels/open-messaging-benchmark/issues/558)) ([1637373](https://github.com/mihkels/open-messaging-benchmark/commit/1637373dc1877d40f913726c0e70eb7d2a09a226))
+* mark runs that fall behind their send schedule as invalid, ref: [#598](https://github.com/mihkels/open-messaging-benchmark/issues/598) ([#599](https://github.com/mihkels/open-messaging-benchmark/issues/599)) ([977c9de](https://github.com/mihkels/open-messaging-benchmark/commit/977c9dee83af4287d0ee2b56e98b5f99b382fbc9))
+* patch vulnerable driver client transitives, ref: [#504](https://github.com/mihkels/open-messaging-benchmark/issues/504) ([#505](https://github.com/mihkels/open-messaging-benchmark/issues/505)) ([08418be](https://github.com/mihkels/open-messaging-benchmark/commit/08418be0331777874ba1c9297ebd617a4245ef06))
+* smaller audit findings in worker health, metrics, templates and reports, ref: [#530](https://github.com/mihkels/open-messaging-benchmark/issues/530) ([#541](https://github.com/mihkels/open-messaging-benchmark/issues/541)) ([cafbc1a](https://github.com/mihkels/open-messaging-benchmark/commit/cafbc1a36c1adb14510cdea4f6f58f8390336a5b))
+* stripe latency recorders and the callback gate across producer threads, ref: [#593](https://github.com/mihkels/open-messaging-benchmark/issues/593) ([#595](https://github.com/mihkels/open-messaging-benchmark/issues/595)) ([bffb2c3](https://github.com/mihkels/open-messaging-benchmark/commit/bffb2c39e44ad11591a3e4574fb26a198d7ac635))
+* upgrade al2023 packages past locked release and drop yanked crate, ref: [#665](https://github.com/mihkels/open-messaging-benchmark/issues/665) ([#666](https://github.com/mihkels/open-messaging-benchmark/issues/666)) ([92336ef](https://github.com/mihkels/open-messaging-benchmark/commit/92336ef9c0e0b23ec99e1dbbdae2cea40f1fdabb))
+
+
+### Performance
+
+* feed the micrometer latency timers off the send path, ref: [#597](https://github.com/mihkels/open-messaging-benchmark/issues/597) ([#601](https://github.com/mihkels/open-messaging-benchmark/issues/601)) ([a373397](https://github.com/mihkels/open-messaging-benchmark/commit/a373397ada153f8d3b508bc3b6927383146a2325))
+* make the synthetic fixture send path share nothing and add a --consumers harness flag, ref: [#600](https://github.com/mihkels/open-messaging-benchmark/issues/600) ([#602](https://github.com/mihkels/open-messaging-benchmark/issues/602)) ([759d1da](https://github.com/mihkels/open-messaging-benchmark/commit/759d1da5bffdea0094295e188f3c8233706d4203))
+
+
+### Refactoring
+
+* extract worker-protocol module from benchmark-framework, ref: [#628](https://github.com/mihkels/open-messaging-benchmark/issues/628) ([#671](https://github.com/mihkels/open-messaging-benchmark/issues/671)) ([a22f612](https://github.com/mihkels/open-messaging-benchmark/commit/a22f6121e3f1ef987865da6e32128d2e686efa3d))
+* reduce nullable values in main code, ref: [#594](https://github.com/mihkels/open-messaging-benchmark/issues/594) ([#596](https://github.com/mihkels/open-messaging-benchmark/issues/596)) ([4126311](https://github.com/mihkels/open-messaging-benchmark/commit/41263113552cc8c69ea087d4c840256febb9803d))
+
+
+### Documentation
+
+* accept adr 0021 with the harness gate result, ref: [#590](https://github.com/mihkels/open-messaging-benchmark/issues/590) ([#603](https://github.com/mihkels/open-messaging-benchmark/issues/603)) ([056c74d](https://github.com/mihkels/open-messaging-benchmark/commit/056c74d3e32b772188b41f420bbff596d8bf3c7a))
+* add a tool-neutral AGENTS.md for coding agents, ref: [#542](https://github.com/mihkels/open-messaging-benchmark/issues/542) ([#543](https://github.com/mihkels/open-messaging-benchmark/issues/543)) ([84a33b7](https://github.com/mihkels/open-messaging-benchmark/commit/84a33b791c4d554156e411d8db3c603324e4fdb7))
+* add adrs 0023 and 0024 for language-neutral drivers and a drivers repository, ref: [#622](https://github.com/mihkels/open-messaging-benchmark/issues/622) ([#650](https://github.com/mihkels/open-messaging-benchmark/issues/650)) ([560a5a7](https://github.com/mihkels/open-messaging-benchmark/commit/560a5a7e80a42961a6324c1265a1644f99cccea5))
+* Bump zensical in /docs in the docs-tooling group ([#534](https://github.com/mihkels/open-messaging-benchmark/issues/534)) ([d5346d3](https://github.com/mihkels/open-messaging-benchmark/commit/d5346d36bf9be5cbf7383e0a07523ebed1030173))
+* Bump zensical in /docs in the docs-tooling group ([#562](https://github.com/mihkels/open-messaging-benchmark/issues/562)) ([9256e7d](https://github.com/mihkels/open-messaging-benchmark/commit/9256e7d6d80e4df5d228216adf9d3762e050b603))
+* bump zensical in /docs in the docs-tooling group ([#655](https://github.com/mihkels/open-messaging-benchmark/issues/655)) ([8792556](https://github.com/mihkels/open-messaging-benchmark/commit/879255614a49cc69462217ffc6fa5e0dd911df32))
+* bump zensical in /docs in the docs-tooling group ([#684](https://github.com/mihkels/open-messaging-benchmark/issues/684)) ([ae7b139](https://github.com/mihkels/open-messaging-benchmark/commit/ae7b139807e2136d359caf5713c7a5a60f1a9bdb))
+* clarify adr 0023 and adr 0024 protocol, bundling and publishing details, ref: [#651](https://github.com/mihkels/open-messaging-benchmark/issues/651) ([#652](https://github.com/mihkels/open-messaging-benchmark/issues/652)) ([535c481](https://github.com/mihkels/open-messaging-benchmark/commit/535c481f1b7f50cf172636b58ddaeefd0dbcafc7))
+* define the adr process and backfill adrs for existing decisions, ref: [#577](https://github.com/mihkels/open-messaging-benchmark/issues/577) ([#580](https://github.com/mihkels/open-messaging-benchmark/issues/580)) ([74fad3b](https://github.com/mihkels/open-messaging-benchmark/commit/74fad3bc63983f77b6b4a95e1d7fb56f480f1c28))
+* generate llms.txt for the documentation site, ref: [#566](https://github.com/mihkels/open-messaging-benchmark/issues/566) ([#567](https://github.com/mihkels/open-messaging-benchmark/issues/567)) ([6931e02](https://github.com/mihkels/open-messaging-benchmark/commit/6931e0282f06a92c048c944cc03560d57f57a937))
+* let the home page comparison fill the section, ref: [#586](https://github.com/mihkels/open-messaging-benchmark/issues/586) ([#587](https://github.com/mihkels/open-messaging-benchmark/issues/587)) ([83732d4](https://github.com/mihkels/open-messaging-benchmark/commit/83732d4aa802c31f87393e7f03ebcf95e68f5099))
+* present the project as derived from OMB, not a fork, ref: [#584](https://github.com/mihkels/open-messaging-benchmark/issues/584) ([#585](https://github.com/mihkels/open-messaging-benchmark/issues/585)) ([dc432d2](https://github.com/mihkels/open-messaging-benchmark/commit/dc432d2a57d8bc503178ec6093341c1e84e7bf62))
+* preserve blog front matter in header guidance, ref: [#663](https://github.com/mihkels/open-messaging-benchmark/issues/663) ([#664](https://github.com/mihkels/open-messaging-benchmark/issues/664)) ([4e17832](https://github.com/mihkels/open-messaging-benchmark/commit/4e1783281dc2f7405c563d0b6b0dc72aa925de76))
+* propose adr 0021 for an optional rust worker behind the worker api, ref: [#588](https://github.com/mihkels/open-messaging-benchmark/issues/588) ([#589](https://github.com/mihkels/open-messaging-benchmark/issues/589)) ([24750d0](https://github.com/mihkels/open-messaging-benchmark/commit/24750d0a1ae4273bf849ef51c309bcce58c9a499))
+* show the comparison under the home page hero, ref: [#591](https://github.com/mihkels/open-messaging-benchmark/issues/591) ([#592](https://github.com/mihkels/open-messaging-benchmark/issues/592)) ([3c80bd4](https://github.com/mihkels/open-messaging-benchmark/commit/3c80bd42277ccb8cdf330a9e6da343de159024ed))
+* specify driver process protocol as openapi with golden fixtures, ref: [#624](https://github.com/mihkels/open-messaging-benchmark/issues/624) ([#653](https://github.com/mihkels/open-messaging-benchmark/issues/653)) ([cbb5c33](https://github.com/mihkels/open-messaging-benchmark/commit/cbb5c334716a2ec8a6bb3035bb7c3b120b474ece))
+* specify hot-loop and statistics semantics of driver protocol, ref: [#625](https://github.com/mihkels/open-messaging-benchmark/issues/625) ([#667](https://github.com/mihkels/open-messaging-benchmark/issues/667)) ([16aa522](https://github.com/mihkels/open-messaging-benchmark/commit/16aa5229d953d1947638300d76e3c0e044bad35b))
+
+
+### Dependencies
+
+* bump amazoncorretto ([#679](https://github.com/mihkels/open-messaging-benchmark/issues/679)) ([0925b6b](https://github.com/mihkels/open-messaging-benchmark/commit/0925b6bb9351e5289b2b4161c614d2b0f93cf8c9))
+* Bump at.yawk.lz4:lz4-java from 1.11.4 to 1.14.1 ([#536](https://github.com/mihkels/open-messaging-benchmark/issues/536)) ([3a41d20](https://github.com/mihkels/open-messaging-benchmark/commit/3a41d20c4c9616c9e853bd1a81d8a311a5f6410e))
+* bump at.yawk.lz4:lz4-java from 1.14.1 to 1.15.0 ([#660](https://github.com/mihkels/open-messaging-benchmark/issues/660)) ([93f6e90](https://github.com/mihkels/open-messaging-benchmark/commit/93f6e90ef8d8c985b67c2bb4a31c845287252242))
+* Bump com.diffplug.spotless:spotless-maven-plugin ([#614](https://github.com/mihkels/open-messaging-benchmark/issues/614)) ([772cfd6](https://github.com/mihkels/open-messaging-benchmark/commit/772cfd6ac1080ab5ca4bbd8690c8a98513cb959f))
+* Bump com.github.luben:zstd-jni from 1.5.7-28 to 1.6.0-1 ([#610](https://github.com/mihkels/open-messaging-benchmark/issues/610)) ([6019e18](https://github.com/mihkels/open-messaging-benchmark/commit/6019e18d42ec7f9f4254c6af82d5e928fd950b27))
+* bump com.puppycrawl.tools:checkstyle from 14.4.0 to 14.5.0 ([#659](https://github.com/mihkels/open-messaging-benchmark/issues/659)) ([86eb628](https://github.com/mihkels/open-messaging-benchmark/commit/86eb628d22e033e0207f07a97d432c00420e30a2))
+* Bump grpc.version from 1.85.1 to 1.86.0 ([#615](https://github.com/mihkels/open-messaging-benchmark/issues/615)) ([b402ee4](https://github.com/mihkels/open-messaging-benchmark/commit/b402ee47ace7f6be06a95c918d7c92d98a9d9f88))
+* Bump io.javalin:javalin from 7.2.4 to 7.3.0 ([#612](https://github.com/mihkels/open-messaging-benchmark/issues/612)) ([969f691](https://github.com/mihkels/open-messaging-benchmark/commit/969f691e2ab7cb7777be41d20e7c699abcdf80ec))
+* bump maven from `3d8de45` to `6cf6dbf` in /docker in the base-images group across 1 directory ([#654](https://github.com/mihkels/open-messaging-benchmark/issues/654)) ([7372a9d](https://github.com/mihkels/open-messaging-benchmark/commit/7372a9d21a41071fd31bb42bce2e6dbfb6e56aab))
+* bump mockito.junit.jupiter.version from 5.24.0 to 5.25.0 ([#656](https://github.com/mihkels/open-messaging-benchmark/issues/656)) ([13f9998](https://github.com/mihkels/open-messaging-benchmark/commit/13f9998da4f6be94be07155f7ab4023fbd8e182e))
+* Bump org.apache.maven:maven-artifact from 3.10.1 to 3.10.2 ([#563](https://github.com/mihkels/open-messaging-benchmark/issues/563)) ([7033d9e](https://github.com/mihkels/open-messaging-benchmark/commit/7033d9e07610ba800667a032bed2273c868117cc))
+* bump org.apache.maven:maven-artifact from 3.10.2 to 3.10.3 ([#685](https://github.com/mihkels/open-messaging-benchmark/issues/685)) ([7ede007](https://github.com/mihkels/open-messaging-benchmark/commit/7ede0072daac51a7424dd2c577a40354c3818b05))
+* bump org.asynchttpclient:async-http-client from 3.0.14 to 3.0.15 ([#658](https://github.com/mihkels/open-messaging-benchmark/issues/658)) ([f0c178c](https://github.com/mihkels/open-messaging-benchmark/commit/f0c178c191fbb501893bf21373e22d5aa529ae0b))
+* bump org.codehaus.mojo:flatten-maven-plugin from 1.10.0 to 1.10.1 ([#657](https://github.com/mihkels/open-messaging-benchmark/issues/657)) ([264c863](https://github.com/mihkels/open-messaging-benchmark/commit/264c8638f95807dfaceebe1f206a2e7ee5d5cd36))
+* Bump org.codehaus.mojo:flatten-maven-plugin from 1.9.0 to 1.10.0 ([#611](https://github.com/mihkels/open-messaging-benchmark/issues/611)) ([d9d276e](https://github.com/mihkels/open-messaging-benchmark/commit/d9d276e0f1d3c2b4cbbbf395adfe91f940e504c2))
+* Bump redis.clients:jedis from 8.0.2 to 8.1.0 ([#609](https://github.com/mihkels/open-messaging-benchmark/issues/609)) ([b40af7c](https://github.com/mihkels/open-messaging-benchmark/commit/b40af7ccf6e63ccc059da466f37ac2b955f5c026))
+* Bump the base-images group across 2 directories with 2 updates ([#613](https://github.com/mihkels/open-messaging-benchmark/issues/613)) ([94acc00](https://github.com/mihkels/open-messaging-benchmark/commit/94acc00a6583d5ed106ab963e0745415743d3dcf))
+
 ## [0.6.0](https://github.com/mihkels/open-messaging-benchmark/compare/v0.5.0...v0.6.0) (2026-11-20)
 
 

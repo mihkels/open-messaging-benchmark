@@ -69,6 +69,7 @@ class DriverProcess {
     }
 
     private final String description;
+    private final long maxResponseBodyBytes;
     private volatile @Nullable Path workDir;
     // Never cleared once set, so that a call failing during a concurrent stop can still report the
     // exit; processStopped records that the process no longer needs stopping.
@@ -77,7 +78,12 @@ class DriverProcess {
     private volatile @Nullable HttpWorkerClient client;
 
     DriverProcess(String description) {
+        this(description, HttpWorkerClient.DEFAULT_MAX_RESPONSE_BODY_BYTES);
+    }
+
+    DriverProcess(String description, long maxResponseBodyBytes) {
         this.description = description;
+        this.maxResponseBodyBytes = maxResponseBodyBytes;
     }
 
     DriverProcess(String description, Process process) {
@@ -106,14 +112,11 @@ class DriverProcess {
      */
     void start(List<Path> classpath, Map<String, String> metricTags, BooleanSupplier closed)
             throws IOException, InterruptedException {
-        workDir = SecureTempFiles.createDirectory("omb-driver-");
-        Path portFile = workDir.resolve(DriverProcessServer.PORT_FILE);
-        Path argFile = workDir.resolve("java.args");
-        // The token reaches the child through the owner-only work directory, never argv or the
-        // environment, which other local users can read; the child deletes the file once read
-        Path tokenFile = SecureTempFiles.createFile(workDir.resolve(DriverProcessServer.TOKEN_FILE));
         String newToken = DriverProcessServer.newToken();
-        Files.writeString(tokenFile, newToken, StandardCharsets.UTF_8);
+        Path directory = prepareWorkDir(newToken);
+        Path portFile = directory.resolve(DriverProcessServer.PORT_FILE);
+        Path argFile = directory.resolve("java.args");
+        Path tokenFile = directory.resolve(DriverProcessServer.TOKEN_FILE);
 
         List<String> jvmArgs = new ArrayList<>();
         for (String property : FORWARDED_PROPERTIES) {
@@ -154,6 +157,21 @@ class DriverProcess {
         // so the public token is not passed down to it
         builder.environment().remove(BearerTokenAuth.TOKEN_ENV);
         log.debug("Driver process classpath: {}", classpath);
+        launchAndConnect(builder, portFile, newToken, closed);
+    }
+
+    Path prepareWorkDir(String token) throws IOException {
+        Path directory = SecureTempFiles.createDirectory("omb-driver-");
+        workDir = directory;
+        // The token reaches the child through the owner-only work directory, never argv or the
+        // environment, which other local users can read; the child deletes the file once read
+        Path tokenFile = SecureTempFiles.createFile(directory.resolve(DriverProcessServer.TOKEN_FILE));
+        Files.writeString(tokenFile, token, StandardCharsets.UTF_8);
+        return directory;
+    }
+
+    void launchAndConnect(ProcessBuilder builder, Path portFile, String token, BooleanSupplier closed)
+            throws IOException, InterruptedException {
         Process started = builder.start();
         process = started;
         if (closed.getAsBoolean()) {
@@ -180,7 +198,7 @@ class DriverProcess {
         }
         int port = Integer.parseInt(Files.readString(portFile, StandardCharsets.US_ASCII).trim());
         String endpoint = "http://127.0.0.1:" + port;
-        client = new HttpWorkerClient(endpoint, newToken);
+        client = new HttpWorkerClient(endpoint, token, null, maxResponseBodyBytes);
         log.info("Driver process pid {} is serving {} on {}", started.pid(), description, endpoint);
     }
 

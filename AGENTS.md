@@ -32,18 +32,18 @@ content here, link to it.
 
 ## Layout
 
-|               Path                |                                 What                                 |
-|-----------------------------------|----------------------------------------------------------------------|
-| `driver-api`                      | Public driver SPI. Changes here affect every driver and external one |
-| `worker-protocol`                 | Driver process protocol DTOs, Jackson codecs, and wire config types  |
-| `benchmark-framework`             | Coordinator, workers, workload generation, reports, plugin loading   |
-| `driver-*`                        | One driver plugin per broker                                         |
-| `worker-rs`                       | Optional Rust worker behind the worker HTTP API (ADR 0021), cargo    |
-| `e2e-tests`                       | Testcontainers contracts and the Docker Compose regression suite     |
-| `metrics-otlp`, `package`, `tool` | OTLP metrics, distribution tarball, CLI tools                        |
-| `deployment`, `docker`            | Helm chart, local kind setup, image build                            |
-| `docs`, `mkdocs.yml`              | Documentation site (Zensical), ADRs in `docs/development/adr`        |
-| `workloads`, `payload`            | Sample workloads and payloads                                        |
+|               Path                |                                What                                 |
+|-----------------------------------|---------------------------------------------------------------------|
+| `sdk/java`                        | Java driver SPI and child worker runtime (replaces `driver-api`)    |
+| `worker-protocol`                 | Driver process protocol DTOs, Jackson codecs, and wire config types |
+| `benchmark-framework`             | Coordinator, workers, workload generation, reports, plugin loading  |
+| `driver-*`                        | One driver plugin per broker                                        |
+| `worker-rs`                       | Optional Rust worker behind the worker HTTP API (ADR 0021), cargo   |
+| `e2e-tests`                       | Testcontainers contracts and the Docker Compose regression suite    |
+| `metrics-otlp`, `package`, `tool` | OTLP metrics, distribution tarball, CLI tools                       |
+| `deployment`, `docker`            | Helm chart, local kind setup, image build                           |
+| `docs`, `mkdocs.yml`              | Documentation site (Zensical), ADRs in `docs/development/adr`       |
+| `workloads`, `payload`            | Sample workloads and payloads                                       |
 
 ## Build and check
 
@@ -63,8 +63,8 @@ the smallest scope, with a comment explaining why.
 ## Code rules
 
 - Prefer core Java over Guava and Commons, and avoid `null` where NullAway would need it.
-- Do not change the `driver-api` contract without saying so in the pull request; external plugins
-  depend on it.
+- Do not change the `sdk-java` SPI contract (`io.github.mihkels.omb.driver`) without saying so
+  in the pull request; external plugins depend on it.
 
 ## Hard constraints
 

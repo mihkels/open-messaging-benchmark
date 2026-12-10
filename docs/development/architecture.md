@@ -275,7 +275,7 @@ excludes coordinator-only HTTP client libraries and some other groups from that 
 identified by their `META-INF/maven/**/pom.properties`:
 
 - If a bundle ships a core artifact at the same version, the bundle copy is dropped.
-- A different version of `driver-api`, Micrometer (`micrometer-core`, `-commons`, `-observation`,
+- A different version of `sdk-java`, Micrometer (`micrometer-core`, `-commons`, `-observation`,
   `-registry-prometheus`) or `prometheus-metrics-core` / `-model` is an error.
 - A different version of any other core artifact is ignored with a warning, and the core version is
   used.

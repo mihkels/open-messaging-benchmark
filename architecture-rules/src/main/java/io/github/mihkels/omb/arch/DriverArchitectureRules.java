@@ -66,7 +66,7 @@ public final class DriverArchitectureRules {
 
     private DriverArchitectureRules() {}
 
-    /** Drivers depend only on {@code driver-api}, never on benchmark-framework internals or tools. */
+    /** Drivers depend only on {@code sdk-java}, never on benchmark-framework internals or tools. */
     public static final ArchRule NO_FRAMEWORK_DEPENDENCY =
             noClasses()
                     .should()
@@ -74,7 +74,7 @@ public final class DriverArchitectureRules {
                             resideInAPackage(ROOT_PACKAGE + "..")
                                     .and(not(resideInAPackage(DRIVER_API_PACKAGE + ".."))))
                     .because(
-                            "drivers run in an isolated process and may depend only on driver-api,"
+                            "drivers run in an isolated process and may depend only on sdk-java,"
                                     + " never on framework, worker, plugin, utils, metrics, or"
                                     + " tool classes");
 
@@ -221,7 +221,7 @@ public final class DriverArchitectureRules {
     }
 
     /**
-     * Builds a rule forbidding dependencies on sibling driver packages outside {@code driver-api},
+     * Builds a rule forbidding dependencies on sibling driver packages outside {@code sdk-java},
      * classes of {@code module} itself, and any explicitly allowlisted sibling packages.
      *
      * <p>Own-package targets count as the driver's only when {@code module} contains them, so {@code
@@ -260,7 +260,7 @@ public final class DriverArchitectureRules {
 
     /**
      * Builds a rule requiring all classes in the module to reside in {@code driverPackage} or its
-     * subpackages, preventing split-package collisions with {@code driver-api}.
+     * subpackages, preventing split-package collisions with {@code sdk-java}.
      *
      * @param driverPackage base package of the driver under test
      * @return the ArchUnit rule

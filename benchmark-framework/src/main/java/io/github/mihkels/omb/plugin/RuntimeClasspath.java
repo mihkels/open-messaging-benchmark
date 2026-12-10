@@ -32,8 +32,8 @@ import org.apache.maven.artifact.versioning.ComparableVersion;
  * <ul>
  *   <li>a bundle copy of a core artifact with the same version is dropped;
  *   <li>a bundle copy of a core artifact with a different version is an error for the driver SPI
- *       boundary types (driver-api, Micrometer and the Prometheus model), otherwise the core
- *       version wins and a warning is reported;
+ *       boundary types (sdk-java, Micrometer and the Prometheus model), otherwise the core version
+ *       wins and a warning is reported;
  *   <li>bundles combined in one process (e.g. JMS and its delegate) must agree on versions of the
  *       same artifact variant, except for annotation-only artifacts, where the highest version wins
  *       and a warning is reported. Different classifiers, such as native platform libraries, are
@@ -45,7 +45,7 @@ public final class RuntimeClasspath {
     /** Artifacts whose types cross the driver SPI and must be identical in host and plugin. */
     static final Set<String> BOUNDARY_ARTIFACTS =
             Set.of(
-                    "io.github.mihkels.omb:driver-api",
+                    "io.github.mihkels.omb:sdk-java",
                     "io.micrometer:micrometer-core",
                     "io.micrometer:micrometer-commons",
                     "io.micrometer:micrometer-observation",

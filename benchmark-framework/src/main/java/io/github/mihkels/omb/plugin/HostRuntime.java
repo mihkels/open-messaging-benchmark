@@ -13,7 +13,6 @@
  */
 package io.github.mihkels.omb.plugin;
 
-import io.github.mihkels.omb.driver.BenchmarkDriver;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -29,22 +28,27 @@ import java.nio.file.Path;
 import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The benchmark core shared by every driver process: the framework itself, driver-api and the
+ * The benchmark core shared by every driver process: the framework itself, {@code sdk-java} and the
  * libraries they need at runtime. The list of artifacts is generated at build time into {@value
- * #RESOURCE}; the jars are located on the classpath of the running JVM.
+ * #RESOURCE}; the jars are located on the classpath of the running JVM or beside the framework.
  */
 public final class HostRuntime {
 
     static final String RESOURCE = "META-INF/omb/worker-runtime-artifacts.txt";
+    private static final String SDK_RESOURCE = "META-INF/omb/sdk-runtime-artifacts.txt";
+    private static final String OMB_GROUP_ID = "io.github.mihkels.omb";
+    private static final String SDK_ARTIFACT_ID = "sdk-java";
 
     private static final Pattern ARTIFACT =
             Pattern.compile(
@@ -92,27 +96,62 @@ public final class HostRuntime {
             byFileName.putIfAbsent(String.valueOf(path.getFileName()), path);
         }
 
+        Path frameworkPath = codeSource(HostRuntime.class);
         List<Entry> entries = new ArrayList<>();
         entries.add(
                 new Entry(
-                        codeSource(HostRuntime.class),
-                        new ArtifactCoordinates("io.github.mihkels.omb", "benchmark-framework", "local")));
+                        frameworkPath, new ArtifactCoordinates(OMB_GROUP_ID, "benchmark-framework", "local")));
+        Set<String> seenArtifacts = new LinkedHashSet<>();
+        seenArtifacts.add(artifactKey(OMB_GROUP_ID, "benchmark-framework", null));
         List<String> missing = new ArrayList<>();
+        String ombVersion = "local";
         for (String line : lines) {
-            Matcher m = ARTIFACT.matcher(line);
-            if (!m.matches() || !"jar".equals(m.group(3))) {
+            Optional<ArtifactCoordinates> parsed = parseArtifactLine(line);
+            if (parsed.isEmpty()) {
                 continue;
             }
-            String groupId = m.group(1);
-            String artifactId = m.group(2);
-            String classifier = m.group(4);
-            String version = m.group(5);
-            ArtifactCoordinates coordinates =
-                    new ArtifactCoordinates(groupId, artifactId, version, classifier);
+            ArtifactCoordinates coordinates = parsed.get();
+            if (OMB_GROUP_ID.equals(coordinates.groupId())
+                    && "worker-protocol".equals(coordinates.artifactId())) {
+                ombVersion = coordinates.version();
+            }
+            seenArtifacts.add(
+                    artifactKey(coordinates.groupId(), coordinates.artifactId(), coordinates.classifier()));
             locate(byFileName, loader, coordinates)
                     .ifPresentOrElse(
                             path -> entries.add(new Entry(path, coordinates)),
                             () -> missing.add(coordinates.toString()));
+        }
+        String resolvedVersion = ombVersion;
+        ArtifactCoordinates sdkCoordinates =
+                new ArtifactCoordinates(OMB_GROUP_ID, SDK_ARTIFACT_ID, resolvedVersion, null);
+        Optional<Path> sdkPath =
+                locate(byFileName, loader, sdkCoordinates)
+                        .or(() -> locateSdkJava(frameworkPath, resolvedVersion));
+        if (sdkPath.isPresent()) {
+            Path resolvedSdk = sdkPath.get();
+            entries.add(new Entry(resolvedSdk, sdkCoordinates));
+            seenArtifacts.add(artifactKey(OMB_GROUP_ID, SDK_ARTIFACT_ID, null));
+            for (String line : readSdkArtifacts(resolvedSdk)) {
+                Optional<ArtifactCoordinates> parsed = parseArtifactLine(line);
+                if (parsed.isEmpty()) {
+                    continue;
+                }
+                ArtifactCoordinates coordinates = parsed.get();
+                String key =
+                        artifactKey(coordinates.groupId(), coordinates.artifactId(), coordinates.classifier());
+                if (!seenArtifacts.add(key)) {
+                    continue;
+                }
+                locate(byFileName, loader, coordinates)
+                        .or(() -> locateSiblingJar(resolvedSdk, coordinates))
+                        .or(() -> locateSiblingJar(frameworkPath, coordinates))
+                        .ifPresentOrElse(
+                                path -> entries.add(new Entry(path, coordinates)),
+                                () -> missing.add(coordinates.toString()));
+            }
+        } else {
+            missing.add(sdkCoordinates.toString());
         }
         if (!missing.isEmpty()) {
             throw new PluginException(
@@ -123,16 +162,14 @@ public final class HostRuntime {
 
     private static Optional<Path> locate(
             Map<String, Path> byFileName, ClassLoader loader, ArtifactCoordinates c) {
-        String classifier = c.classifier();
-        String suffix = (classifier == null ? "" : "-" + classifier) + ".jar";
-        String base = c.artifactId() + "-" + c.version() + suffix;
+        String base = jarFileName(c);
         for (String name : List.of(base, c.groupId() + "-" + base)) {
             Path path = byFileName.get(name);
             if (path != null) {
                 return Optional.of(path);
             }
         }
-        if (classifier == null) {
+        if (c.classifier() == null) {
             URL url =
                     loader.getResource(
                             "META-INF/maven/" + c.groupId() + "/" + c.artifactId() + "/pom.properties");
@@ -146,10 +183,97 @@ public final class HostRuntime {
                 }
             }
         }
-        if ("driver-api".equals(c.artifactId()) && "io.github.mihkels.omb".equals(c.groupId())) {
-            return Optional.of(codeSource(BenchmarkDriver.class));
+        return Optional.empty();
+    }
+
+    private static String jarFileName(ArtifactCoordinates c) {
+        String classifier = c.classifier();
+        String suffix = (classifier == null ? "" : "-" + classifier) + ".jar";
+        return c.artifactId() + "-" + c.version() + suffix;
+    }
+
+    private static Optional<Path> locateSiblingJar(Path anchor, ArtifactCoordinates c) {
+        if (!Files.isRegularFile(anchor)) {
+            return Optional.empty();
+        }
+        Path candidate = anchor.resolveSibling(jarFileName(c));
+        if (Files.isRegularFile(candidate)) {
+            return Optional.of(candidate);
+        }
+        Path prefixed = anchor.resolveSibling(c.groupId() + "-" + jarFileName(c));
+        return Files.isRegularFile(prefixed) ? Optional.of(prefixed) : Optional.empty();
+    }
+
+    private static Optional<Path> locateSdkJava(Path frameworkPath, String version) {
+        Path sibling = frameworkPath.resolveSibling("sdk-java-" + version + ".jar");
+        if (Files.isRegularFile(sibling)) {
+            return Optional.of(sibling);
+        }
+        for (Path root : candidateRepoRoots(frameworkPath)) {
+            Path classes = root.resolve("sdk/java/target/classes");
+            if (Files.isDirectory(classes)) {
+                return Optional.of(classes.toAbsolutePath().normalize());
+            }
+            Path jar = root.resolve("sdk/java/target/sdk-java-" + version + ".jar");
+            if (Files.isRegularFile(jar)) {
+                return Optional.of(jar.toAbsolutePath().normalize());
+            }
         }
         return Optional.empty();
+    }
+
+    private static List<Path> candidateRepoRoots(Path frameworkPath) {
+        List<Path> roots = new ArrayList<>();
+        Path cursor = frameworkPath;
+        for (int i = 0; i < 4 && cursor != null; i++) {
+            cursor = cursor.getParent();
+            if (cursor != null) {
+                roots.add(cursor);
+            }
+        }
+        roots.add(Path.of("").toAbsolutePath().normalize());
+        roots.add(Path.of("..").toAbsolutePath().normalize());
+        return roots;
+    }
+
+    private static List<String> readSdkArtifacts(Path sdkPath) {
+        if (Files.isDirectory(sdkPath)) {
+            Path file = sdkPath.resolve(SDK_RESOURCE);
+            if (!Files.isRegularFile(file)) {
+                return List.of();
+            }
+            try {
+                return Files.readAllLines(file, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new PluginException("Cannot read " + file, e);
+            }
+        }
+        try (JarFile jar = new JarFile(sdkPath.toFile())) {
+            var entry = jar.getEntry(SDK_RESOURCE);
+            if (entry == null) {
+                return List.of();
+            }
+            try (BufferedReader reader =
+                    new BufferedReader(
+                            new InputStreamReader(jar.getInputStream(entry), StandardCharsets.UTF_8))) {
+                return reader.lines().toList();
+            }
+        } catch (IOException e) {
+            throw new PluginException("Cannot read " + SDK_RESOURCE + " from " + sdkPath, e);
+        }
+    }
+
+    private static Optional<ArtifactCoordinates> parseArtifactLine(String line) {
+        Matcher m = ARTIFACT.matcher(line);
+        if (!m.matches() || !"jar".equals(m.group(3))) {
+            return Optional.empty();
+        }
+        return Optional.of(new ArtifactCoordinates(m.group(1), m.group(2), m.group(5), m.group(4)));
+    }
+
+    private static String artifactKey(
+            String groupId, String artifactId, @org.jspecify.annotations.Nullable String classifier) {
+        return groupId + ":" + artifactId + ":" + (classifier == null ? "" : classifier);
     }
 
     /**

@@ -13,11 +13,11 @@
  */
 package io.github.mihkels.omb.worker;
 
-import io.github.mihkels.omb.driver.Failures;
 import io.github.mihkels.omb.plugin.HostRuntime;
 import io.github.mihkels.omb.plugin.PluginRegistry;
 import io.github.mihkels.omb.plugin.ResolvedDriver;
 import io.github.mihkels.omb.plugin.RuntimeClasspath;
+import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;

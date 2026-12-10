@@ -127,7 +127,14 @@ public class WorkerHandler implements AutoCloseable {
         // Runs first so an unauthenticated caller learns nothing, not even the accepted types.
         // Before handlers apply to every path, including routes callers add after these.
         if (auth != null) {
-            routes.before(auth);
+            routes.before(ctx -> {
+                if (!auth.isAuthorized(ctx.path(), ctx.header(BearerTokenAuth.AUTHORIZATION))) {
+                    ctx.status(401)
+                            .header("WWW-Authenticate", "Bearer")
+                            .result("Missing or invalid bearer token");
+                    ctx.skipRemainingHandlers();
+                }
+            });
         }
         // Blocks web pages, including ones that reach a tokenless worker through DNS rebinding
         boolean checkHost = auth == null;

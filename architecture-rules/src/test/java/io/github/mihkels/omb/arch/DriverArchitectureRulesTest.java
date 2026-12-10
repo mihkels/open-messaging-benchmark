@@ -68,7 +68,7 @@ class DriverArchitectureRulesTest {
 
         assertThatThrownBy(() -> DriverArchitectureRules.NO_FRAMEWORK_DEPENDENCY.check(classes))
                 .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("driver-api");
+                .hasMessageContaining("sdk-java");
     }
 
     @Test

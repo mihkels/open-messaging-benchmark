@@ -16,7 +16,6 @@ package io.github.mihkels.omb.plugin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.mihkels.omb.driver.DriverApiVersion;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -83,7 +82,7 @@ class PluginBundleTest {
                         1,
                         "test",
                         null,
-                        DriverApiVersion.CURRENT,
+                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                         null,
                         List.of("test.Driver"),
                         classpath,

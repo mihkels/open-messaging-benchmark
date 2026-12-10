@@ -13,7 +13,7 @@
  */
 package io.github.mihkels.omb.worker;
 
-import io.github.mihkels.omb.driver.Failures;
+import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.utils.SecureTempFiles;
 import java.io.File;
 import java.io.IOException;
@@ -107,12 +107,12 @@ class DriverProcess {
     void start(List<Path> classpath, Map<String, String> metricTags, BooleanSupplier closed)
             throws IOException, InterruptedException {
         workDir = SecureTempFiles.createDirectory("omb-driver-");
-        Path portFile = workDir.resolve(DriverProcessServer.PORT_FILE);
+        Path portFile = workDir.resolve("port");
         Path argFile = workDir.resolve("java.args");
         // The token reaches the child through the owner-only work directory, never argv or the
         // environment, which other local users can read; the child deletes the file once read
-        Path tokenFile = SecureTempFiles.createFile(workDir.resolve(DriverProcessServer.TOKEN_FILE));
-        String newToken = DriverProcessServer.newToken();
+        Path tokenFile = SecureTempFiles.createFile(workDir.resolve("token"));
+        String newToken = BearerTokenAuth.newToken();
         Files.writeString(tokenFile, newToken, StandardCharsets.UTF_8);
 
         List<String> jvmArgs = new ArrayList<>();
@@ -128,7 +128,7 @@ class DriverProcess {
         jvmArgs.add("-cp");
         jvmArgs.add(
                 classpath.stream().map(Path::toString).collect(Collectors.joining(File.pathSeparator)));
-        jvmArgs.add(DriverProcessMain.class.getName());
+        jvmArgs.add("io.github.mihkels.omb.worker.DriverProcessMain");
         jvmArgs.add("--port-file");
         jvmArgs.add(portFile.toString());
         jvmArgs.add("--token-file");

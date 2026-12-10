@@ -15,6 +15,7 @@ package io.github.mihkels.omb.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
@@ -172,7 +173,10 @@ class BenchmarkWorkerMetricsTest {
                     .publishPercentileHistogram()
                     .register(driver)
                     .record(Duration.ofMillis(5));
-            new WorkerStats(driver).recordMessageSent();
+            Counter.builder("messages_sent")
+                    .description("Producer messages sent")
+                    .register(driver)
+                    .increment();
 
             String merged = BenchmarkWorker.metrics(supervisor.scrape(), driver::scrape);
 

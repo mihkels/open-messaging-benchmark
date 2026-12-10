@@ -119,7 +119,7 @@ builds `target/omb-plugin`:
 To add an in-tree driver module:
 
 1. Create the module (`driver-<name>`) and add it to the `<modules>` list of the root POM.
-2. Depend on `driver-api` with `provided` scope, so it is not copied into `lib/`. The worker supplies it.
+2. Depend on `sdk-java` (`sdk/java`) with `provided` scope, so it is not copied into `lib/`. The worker supplies it.
 3. Add `src/main/plugin/plugin.yaml` like the one above.
 4. Add the module to `package/pom.xml` as a `provided` dependency with a `*:*` exclusion, so the
    reactor builds its bundle before the distribution is assembled.
@@ -135,7 +135,7 @@ they are bundled, the [compatibility rules](#compatibility-rules) decide what ha
 is a standalone Maven project (`com.example.omb:omb-driver-loopback:1.0.0`) that builds the same bundle
 layout without the benchmark's parent POM. It:
 
-- depends on `io.github.mihkels.omb:driver-api` (version property `omb.version`, kept in sync
+- depends on `io.github.mihkels.omb:sdk-java` (version property `omb.version`, kept in sync
   by release-please) with `provided` scope;
 - bundles `commons-lang3` in `lib/`, to show a third-party dependency;
 - repeats the clean, copy-dependencies and filtered resource steps of the `omb-driver-bundle` profile.
@@ -143,14 +143,14 @@ layout without the benchmark's parent POM. It:
 Build and run it from the repository root:
 
 ```bash
-mvn -q install -DskipTests                    # full reactor; installs driver-api locally
+mvn -q install -DskipTests                    # full reactor; installs sdk-java locally
 mvn -q -f examples/external-driver-plugin/pom.xml package
 OMB_PLUGIN_PATH="$PWD/examples/external-driver-plugin/target/omb-plugin" \
   bin/benchmark -d examples/external-driver-plugin/loopback.yaml \
   -o loopback-result.json e2e-tests/compose/workloads/contract.yaml
 ```
 
-The first command installs `driver-api` and the rest of the reactor into the local Maven repository, so
+The first command installs `sdk-java` and the rest of the reactor into the local Maven repository, so
 the standalone project can resolve it. `loopback.yaml` is the driver configuration:
 
 ```yaml
@@ -158,23 +158,23 @@ name: Loopback
 driverClass: com.example.omb.loopback.LoopbackBenchmarkDriver
 ```
 
-### Getting `driver-api` from Maven Central
+### Getting `sdk-java` from Maven Central
 
-Releases that change `driver-api` are published to Maven Central together with the parent POM
-`io.github.mihkels.omb:messaging-benchmark`, see [Maven Central](releasing.md#maven-central). A
+Releases that change `sdk-java` are published to Maven Central together with the parent POM
+`io.github.mihkels.omb:messaging-benchmark` (and `worker-protocol` / `metrics-otlp`), see [Maven Central](releasing.md#maven-central). A
 plugin built against such a version needs no local reactor build:
 
 ```xml
 <dependency>
     <groupId>io.github.mihkels.omb</groupId>
-    <artifactId>driver-api</artifactId>
+    <artifactId>sdk-java</artifactId>
     <version>${omb.version}</version>
     <scope>provided</scope>
 </dependency>
 ```
 
-Check [the Central listing](https://central.sonatype.com/artifact/io.github.mihkels.omb/driver-api)
-for the published versions. A release that did not change `driver-api` is not on Central; use the
+Check [the Central listing](https://central.sonatype.com/artifact/io.github.mihkels.omb/sdk-java)
+for the published versions. A release that did not change `sdk-java` is not on Central; use the
 closest earlier version, which has the same API, or `mvn install` the tag. Up to 0.6.0 the groupId
 and the Java packages were `io.openmessaging.benchmark`; those versions are not on Central. To
 migrate a plugin, change the dependency and replace `io.openmessaging.benchmark` with
@@ -196,7 +196,7 @@ front instead of with a linkage error inside the driver JVM.
 Version `1` covered two incompatible `BenchmarkDriver.initialize` signatures, so the benchmark rejects
 every version-1 bundle. To upgrade an external plugin:
 
-1. Depend on the current `driver-api` and make `initialize` accept
+1. Depend on the current `sdk-java` and make `initialize` accept
    `io.micrometer.core.instrument.MeterRegistry`.
 2. Set `driverApiVersion: 2` in `plugin.yaml`.
 3. Rebuild the bundle, including any delegate bundles it references, and install it on every
@@ -218,7 +218,7 @@ builds the classpath with the core first and checks every bundle jar that contai
 
 Boundary artifacts are the types shared between the benchmark and the driver:
 
-- `io.github.mihkels.omb:driver-api`
+- `io.github.mihkels.omb:sdk-java`
 - `io.micrometer:micrometer-core`, `micrometer-commons`, `micrometer-observation`,
   `micrometer-registry-prometheus`
 - `io.prometheus:prometheus-metrics-core`, `prometheus-metrics-model`
@@ -230,8 +230,8 @@ Annotation-only artifacts are those whose classes are not needed at run time:
 `org.jetbrains:annotations` and `org.jspecify:jspecify`.
 
 The core list is recorded at build time in `META-INF/omb/worker-runtime-artifacts.txt` of
-`benchmark-framework`. Build drivers against the same benchmark version that the workers run, and keep
-`driver-api` and Micrometer `provided`.
+`benchmark-framework` and `META-INF/omb/sdk-runtime-artifacts.txt` of `sdk-java`. Build drivers against the same benchmark version that the workers run, and keep
+`sdk-java` and Micrometer `provided`.
 
 ## Discovery
 

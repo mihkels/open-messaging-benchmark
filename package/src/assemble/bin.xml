@@ -92,9 +92,6 @@
 			<includes>
 				<include>io.github.mihkels.omb:driver-*</include>
 			</includes>
-			<excludes>
-				<exclude>io.github.mihkels.omb:driver-api</exclude>
-			</excludes>
 			<sources>
 				<includeModuleDirectory>false</includeModuleDirectory>
 				<fileSets>

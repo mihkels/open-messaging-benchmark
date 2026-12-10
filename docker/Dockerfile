@@ -41,7 +41,7 @@ RUN --mount=type=cache,target=/root/.m2 \
 FROM ${DIST_SOURCE} AS dist
 
 # Unpack, keep only the selected drivers and make everything read-only.
-FROM amazoncorretto:27-al2023-headless@sha256:50eb062ff2ecbaad147774908765c75bf33480dd80b6955b7b70b13a9457eff2 AS extract
+FROM amazoncorretto:27-al2023-headless@sha256:4c16a430540f081e441a336db2d062169d843bedb7339a767b8707d66875a792 AS extract
 COPY docker/select-drivers.sh docker/drivers.txt /tools/
 COPY --from=dist /dist.tar.gz /tmp/dist.tar.gz
 ARG DRIVERS=all
@@ -53,7 +53,7 @@ RUN set -eu; \
     if [ -d /benchmark/drivers/driver-jms ]; then mkdir -p /benchmark/drivers/driver-jms/ext; fi; \
     chmod -R a-w,a+rX /benchmark
 
-FROM amazoncorretto:27-al2023-headless@sha256:50eb062ff2ecbaad147774908765c75bf33480dd80b6955b7b70b13a9457eff2 AS runtime
+FROM amazoncorretto:27-al2023-headless@sha256:4c16a430540f081e441a336db2d062169d843bedb7339a767b8707d66875a792 AS runtime
 ARG DRIVERS=all
 ARG VERSION=dev
 ARG REVISION=unknown

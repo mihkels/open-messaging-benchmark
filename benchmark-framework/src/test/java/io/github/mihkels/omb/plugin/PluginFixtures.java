@@ -38,6 +38,10 @@ public final class PluginFixtures {
 
     private PluginFixtures() {}
 
+    public static HostRuntime emptyHostRuntime() {
+        return new HostRuntime(List.of());
+    }
+
     /**
      * Compiles {@code sources} against the driver API into {@code jar}.
      *

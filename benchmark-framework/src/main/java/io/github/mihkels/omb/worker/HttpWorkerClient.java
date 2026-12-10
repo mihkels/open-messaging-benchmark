@@ -46,6 +46,8 @@ import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.commands.WorkerHealth;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import io.netty.handler.codec.http.HttpHeaderNames;
+import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.ssl.ApplicationProtocolConfig;
 import io.netty.handler.ssl.ApplicationProtocolNames;
 import io.netty.handler.ssl.SslContextBuilder;
@@ -54,6 +56,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -61,10 +64,12 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import javax.net.ssl.SSLException;
+import org.asynchttpclient.AsyncCompletionHandler;
 import org.asynchttpclient.AsyncHttpClient;
 import org.asynchttpclient.BoundRequestBuilder;
 import org.asynchttpclient.DefaultAsyncHttpClientConfig;
 import org.asynchttpclient.Dsl;
+import org.asynchttpclient.HttpResponseBodyPart;
 import org.asynchttpclient.Response;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -83,6 +88,9 @@ public final class HttpWorkerClient implements Worker {
     /** The request and read timeout of {@link #scrapeMetrics()}. */
     public static final Duration SCRAPE_TIMEOUT = Duration.ofSeconds(10);
 
+    /** Default maximum response body size accepted from a worker or driver process (16 MiB). */
+    public static final long DEFAULT_MAX_RESPONSE_BODY_BYTES = 16L * 1024 * 1024;
+
     private static final Logger log = LoggerFactory.getLogger(HttpWorkerClient.class);
 
     private static final String CONTENT_TYPE = "Content-Type";
@@ -100,6 +108,7 @@ public final class HttpWorkerClient implements Worker {
     private final long closeTimeoutNanos;
     private final Duration requestTimeout;
     private final Duration stopTimeout;
+    private final long maxResponseBodyBytes;
     private volatile boolean lastStopSucceeded;
 
     /**
@@ -130,7 +139,27 @@ public final class HttpWorkerClient implements Worker {
      * @param caFile the PEM certificate workers present, or {@code null} for plain HTTP workers
      */
     public HttpWorkerClient(String host, @Nullable String token, @Nullable Path caFile) {
-        this(host, token, caFile, WorkerTimeouts.request(), WorkerTimeouts.stop(), false);
+        this(host, token, caFile, DEFAULT_MAX_RESPONSE_BODY_BYTES);
+    }
+
+    /**
+     * Creates a client with an explicit response body size bound.
+     *
+     * @param host the worker's base URL
+     * @param token the shared worker token, or {@code null} to send none
+     * @param caFile the PEM certificate workers present, or {@code null} for plain HTTP workers
+     * @param maxResponseBodyBytes maximum number of response body bytes accepted per request
+     */
+    public HttpWorkerClient(
+            String host, @Nullable String token, @Nullable Path caFile, long maxResponseBodyBytes) {
+        this(
+                host,
+                token,
+                caFile,
+                WorkerTimeouts.request(),
+                WorkerTimeouts.stop(),
+                false,
+                maxResponseBodyBytes);
     }
 
     /**
@@ -145,8 +174,28 @@ public final class HttpWorkerClient implements Worker {
      */
     public static HttpWorkerClient forRemoteWorker(
             String host, @Nullable String token, @Nullable Path caFile) {
+        return forRemoteWorker(host, token, caFile, DEFAULT_MAX_RESPONSE_BODY_BYTES);
+    }
+
+    /**
+     * Creates the coordinator's HTTP/2 client with an explicit response body size bound.
+     *
+     * @param host the worker's base URL
+     * @param token the shared worker token, or {@code null} to send none
+     * @param caFile the PEM certificate workers present, or {@code null} for plain HTTP workers
+     * @param maxResponseBodyBytes maximum number of response body bytes accepted per request
+     * @return the client
+     */
+    public static HttpWorkerClient forRemoteWorker(
+            String host, @Nullable String token, @Nullable Path caFile, long maxResponseBodyBytes) {
         return new HttpWorkerClient(
-                host, token, caFile, WorkerTimeouts.request(), WorkerTimeouts.stop(), true);
+                host,
+                token,
+                caFile,
+                WorkerTimeouts.request(),
+                WorkerTimeouts.stop(),
+                true,
+                maxResponseBodyBytes);
     }
 
     private HttpWorkerClient(
@@ -155,14 +204,16 @@ public final class HttpWorkerClient implements Worker {
             @Nullable Path caFile,
             Duration requestTimeout,
             Duration stopTimeout,
-            boolean h2c) {
+            boolean h2c,
+            long maxResponseBodyBytes) {
         this(
                 asyncHttpClient(clientConfig(caFile, requestTimeout).setHttp2CleartextEnabled(h2c)),
                 host,
                 token,
                 CLOSE_TIMEOUT,
                 requestTimeout,
-                stopTimeout);
+                stopTimeout,
+                maxResponseBodyBytes);
     }
 
     static DefaultAsyncHttpClientConfig.Builder clientConfig(
@@ -210,6 +261,24 @@ public final class HttpWorkerClient implements Worker {
             Duration closeTimeout,
             Duration requestTimeout,
             Duration stopTimeout) {
+        this(
+                httpClient,
+                host,
+                token,
+                closeTimeout,
+                requestTimeout,
+                stopTimeout,
+                DEFAULT_MAX_RESPONSE_BODY_BYTES);
+    }
+
+    HttpWorkerClient(
+            AsyncHttpClient httpClient,
+            String host,
+            @Nullable String token,
+            Duration closeTimeout,
+            Duration requestTimeout,
+            Duration stopTimeout,
+            long maxResponseBodyBytes) {
         this.httpClient = httpClient;
         this.requestTimeout = requestTimeout;
         this.stopTimeout = stopTimeout;
@@ -220,6 +289,11 @@ public final class HttpWorkerClient implements Worker {
         if (closeTimeoutNanos <= 0) {
             throw new IllegalArgumentException("HTTP client close timeout must be positive");
         }
+        if (maxResponseBodyBytes <= 0) {
+            throw new IllegalArgumentException(
+                    "Max response body bytes must be positive: " + maxResponseBodyBytes);
+        }
+        this.maxResponseBodyBytes = maxResponseBodyBytes;
     }
 
     @Override
@@ -308,9 +382,9 @@ public final class HttpWorkerClient implements Worker {
      */
     public String scrapeMetrics() {
         CompletableFuture<String> request =
-                timed(authorized(httpClient.prepareGet(host + METRICS_PATH)), SCRAPE_TIMEOUT)
-                        .execute()
-                        .toCompletableFuture()
+                executeBounded(
+                                timed(authorized(httpClient.prepareGet(host + METRICS_PATH)), SCRAPE_TIMEOUT),
+                                METRICS_PATH)
                         .thenApply(response -> {
                             if (response.getStatusCode() == HTTP_NOT_FOUND) {
                                 return "";
@@ -344,9 +418,7 @@ public final class HttpWorkerClient implements Worker {
     public WorkerHealth health() {
         String path = WorkerHandler.HEALTH;
         CompletableFuture<String> request =
-                timed(authorized(httpClient.prepareGet(host + path)), SCRAPE_TIMEOUT)
-                        .execute()
-                        .toCompletableFuture()
+                executeBounded(timed(authorized(httpClient.prepareGet(host + path)), SCRAPE_TIMEOUT), path)
                         .thenApply(response -> {
                             // The 503 body names the driver state, which says more than a failed check
                             if (response.getStatusCode() != HTTP_UNAVAILABLE) {
@@ -367,9 +439,7 @@ public final class HttpWorkerClient implements Worker {
     @Override
     public Optional<DriverInfo> info() {
         CompletableFuture<Optional<DriverInfo>> request =
-                timed(authorized(httpClient.prepareGet(host + INFO)), SCRAPE_TIMEOUT)
-                        .execute()
-                        .toCompletableFuture()
+                executeBounded(timed(authorized(httpClient.prepareGet(host + INFO)), SCRAPE_TIMEOUT), INFO)
                         .thenApply(response -> {
                             if (response.getStatusCode() == HTTP_NOT_FOUND) {
                                 return Optional.empty();
@@ -477,9 +547,7 @@ public final class HttpWorkerClient implements Worker {
 
     // An authorized GET of path whose body is returned once the status is 200
     private CompletableFuture<String> fetchText(String path, Duration timeout) {
-        return timed(authorized(httpClient.prepareGet(host + path)), timeout)
-                .execute()
-                .toCompletableFuture()
+        return executeBounded(timed(authorized(httpClient.prepareGet(host + path)), timeout), path)
                 .thenApply(response -> {
                     checkResponse("get", path, response);
                     return response.getResponseBody();
@@ -498,15 +566,21 @@ public final class HttpWorkerClient implements Worker {
     // An authorized POST of body to path whose response body is returned once the status is 200
     private CompletableFuture<String> postText(
             String path, String contentType, byte[] body, Duration timeout) {
-        return timed(authorized(httpClient.preparePost(host + path)), timeout)
-                .setHeader(CONTENT_TYPE, contentType)
-                .setBody(body)
-                .execute()
-                .toCompletableFuture()
+        return executeBounded(
+                        timed(authorized(httpClient.preparePost(host + path)), timeout)
+                                .setHeader(CONTENT_TYPE, contentType)
+                                .setBody(body),
+                        path)
                 .thenApply(response -> {
                     checkResponse("post", path, response);
                     return response.getResponseBody();
                 });
+    }
+
+    private CompletableFuture<Response> executeBounded(BoundRequestBuilder request, String path) {
+        return request
+                .execute(new BoundedResponseHandler(host + path, maxResponseBodyBytes))
+                .toCompletableFuture();
     }
 
     private static BoundRequestBuilder timed(BoundRequestBuilder request, Duration timeout) {
@@ -585,5 +659,74 @@ public final class HttpWorkerClient implements Worker {
 
     private static boolean isPermanentClientError(int status) {
         return status >= 400 && status < 500 && status != 408 && status != 429;
+    }
+
+    // Aborts the HTTP response before buffering more than maxBytes into memory
+    private static final class BoundedResponseHandler extends AsyncCompletionHandler<Response> {
+        private final String url;
+        private final long maxBytes;
+        private long receivedBytes;
+        private @Nullable IllegalStateException overflow;
+
+        private BoundedResponseHandler(String url, long maxBytes) {
+            this.url = url;
+            this.maxBytes = maxBytes;
+        }
+
+        @Override
+        public State onHeadersReceived(HttpHeaders headers) throws Exception {
+            String contentLengthHeader = headers.get(HttpHeaderNames.CONTENT_LENGTH);
+            if (contentLengthHeader != null) {
+                try {
+                    long contentLength = Long.parseLong(contentLengthHeader.strip());
+                    if (contentLength > maxBytes) {
+                        overflow =
+                                new IllegalStateException(
+                                        "Response from "
+                                                + url
+                                                + " has Content-Length "
+                                                + contentLength
+                                                + " bytes, exceeding limit of "
+                                                + maxBytes
+                                                + " bytes");
+                        return State.ABORT;
+                    }
+                } catch (NumberFormatException _) {
+                    // Body-part accounting still enforces the limit when Content-Length is malformed
+                }
+            }
+            return super.onHeadersReceived(headers);
+        }
+
+        @Override
+        public State onBodyPartReceived(HttpResponseBodyPart content) throws Exception {
+            if (overflow != null) {
+                return State.ABORT;
+            }
+            int partLength = content.length();
+            if (partLength > maxBytes - receivedBytes) {
+                long observed = receivedBytes + partLength;
+                overflow =
+                        new IllegalStateException(
+                                "Response from "
+                                        + url
+                                        + " exceeded limit of "
+                                        + maxBytes
+                                        + " bytes (received "
+                                        + observed
+                                        + " bytes)");
+                return State.ABORT;
+            }
+            receivedBytes += partLength;
+            return super.onBodyPartReceived(content);
+        }
+
+        @Override
+        public Response onCompleted(@Nullable Response response) {
+            if (overflow != null) {
+                throw overflow;
+            }
+            return Objects.requireNonNull(response, "HTTP response must not be null");
+        }
     }
 }

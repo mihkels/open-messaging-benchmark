@@ -922,9 +922,13 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(10);
         let counters = loop {
             let counters = worker.counters_stats().unwrap();
-            if counters.messages_received >= counters.messages_sent || Instant::now() > deadline {
+            if counters.messages_received >= counters.messages_sent {
                 break counters;
             }
+            assert!(
+                Instant::now() < deadline,
+                "Consumers did not catch up within 10 s of the delivery drain: {counters:?}"
+            );
             thread::sleep(Duration::from_millis(50));
         };
         // 2k msg/s for about 1.3 seconds, plus the two probes

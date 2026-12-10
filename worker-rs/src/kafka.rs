@@ -517,8 +517,8 @@ pub fn await_probe(acknowledged: &Receiver<std::result::Result<(), String>>, sto
 struct Receiving {
     // New groups start at the end of each partition
     from_latest: bool,
-    // Set by an assignment whose start positions could not be pinned, cleared once the poll thread takes it up
-    assigned: AtomicBool,
+    // Assigned partitions whose start positions could not be pinned, until the poll thread fixes them
+    unpinned: Mutex<Vec<(String, i32)>>,
     // The consumer knows where it starts reading in its current assignment
     ready: AtomicBool,
 }
@@ -536,15 +536,23 @@ impl ConsumerContext for Receiving {
                     || pin_start_positions(consumer, partitions)
                         .inspect_err(|e| eprintln!("Cannot pin the start positions of a Kafka consumer, retrying: {e}"))
                         .is_ok();
-                // Not ready until the poll thread fixes the start positions
-                self.ready.store(pinned, Ordering::Release);
-                self.assigned.store(!pinned, Ordering::Release);
+                let mut unpinned = lock(&self.unpinned);
+                if !pinned {
+                    unpinned.extend(partitions.elements().iter().map(|p| (p.topic().to_owned(), p.partition())));
+                }
+                // A cooperative assignment adds partitions, so earlier ones may still wait for the poll thread
+                self.ready.store(unpinned.is_empty(), Ordering::Release);
                 if cooperative { consumer.incremental_assign(partitions) } else { consumer.assign(partitions) }
             }
             // Not ready until the next assignment is prepared; nothing left to prepare meanwhile
             RDKafkaRespErr::RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS => {
                 self.ready.store(false, Ordering::Release);
-                self.assigned.store(false, Ordering::Release);
+                let mut unpinned = lock(&self.unpinned);
+                if cooperative {
+                    unpinned.retain(|(topic, partition)| partitions.find_partition(topic, *partition).is_none());
+                } else {
+                    unpinned.clear();
+                }
                 if cooperative { consumer.incremental_unassign(partitions) } else { consumer.unassign() }
             }
             _ => Err(KafkaError::Rebalance(err.into())),
@@ -574,16 +582,17 @@ fn pin_start_positions(consumer: &BaseConsumer<Receiving>, partitions: &mut Topi
     Ok(())
 }
 
-/// The retry of `pin_start_positions` once the partitions are assigned.
+/// The retry of `pin_start_positions` for assigned partitions it could not pin; the others are
+/// not moved, so nothing sent to them since is skipped.
 // shortcut: a seek can still lose to librdkafka's own `latest` lookup, as described above; it runs only after the lookups failed
-fn fix_start_positions(consumer: &BaseConsumer<Receiving>) -> KafkaResult<()> {
-    let assignment = consumer.assignment()?;
-    let committed = consumer.committed_offsets(assignment, SETUP_TIMEOUT)?;
-    for partition in committed.elements() {
-        if partition.offset() == Offset::Invalid {
-            let (_, end) = consumer.fetch_watermarks(partition.topic(), partition.partition(), SETUP_TIMEOUT)?;
-            consumer.seek(partition.topic(), partition.partition(), Offset::Offset(end), SETUP_TIMEOUT)?;
-        }
+fn fix_start_positions(consumer: &BaseConsumer<Receiving>, unpinned: &[(String, i32)]) -> KafkaResult<()> {
+    let mut positions = TopicPartitionList::new();
+    for (topic, partition) in unpinned {
+        positions.add_partition(topic, *partition);
+    }
+    pin_start_positions(consumer, &mut positions)?;
+    for partition in positions.elements() {
+        consumer.seek(partition.topic(), partition.partition(), partition.offset(), SETUP_TIMEOUT)?;
     }
     Ok(())
 }
@@ -606,13 +615,17 @@ fn consume(
     let mut logged = Instant::now() - Duration::from_secs(60);
     let mut retry = Instant::now();
     while !flow.stopping.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire) {
-        if Instant::now() >= retry && context.assigned.swap(false, Ordering::AcqRel) {
-            match fix_start_positions(consumer) {
-                Ok(()) => context.ready.store(true, Ordering::Release),
+        // Rebalances run inside poll on this thread, so the list cannot change until the next poll
+        let unpinned = lock(&context.unpinned).clone();
+        if Instant::now() >= retry && !unpinned.is_empty() {
+            match fix_start_positions(consumer, &unpinned) {
+                Ok(()) => {
+                    lock(&context.unpinned).clear();
+                    context.ready.store(true, Ordering::Release);
+                }
                 // Not ready until it works, so a setup times out instead of missing a probe
                 Err(error) => {
                     eprintln!("Cannot fix the start positions of a Kafka consumer, retrying: {error}");
-                    context.assigned.store(true, Ordering::Release);
                     retry = Instant::now() + RETRY_INTERVAL;
                 }
             }
@@ -802,9 +815,13 @@ mod tests {
         context.rebalance(&consumer, RDKafkaRespErr::RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS, &mut partitions);
         // Nothing to pin without a start at the end
         assert!(context.ready.load(Ordering::Acquire));
+        // A partition from an earlier assignment that still waits keeps the consumer not ready
+        lock(&context.unpinned).push(("t".into(), 0));
+        context.rebalance(&consumer, RDKafkaRespErr::RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS, &mut partitions);
+        assert!(!context.ready.load(Ordering::Acquire));
         context.rebalance(&consumer, RDKafkaRespErr::RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS, &mut partitions);
         assert!(!context.ready.load(Ordering::Acquire));
-        assert!(!context.assigned.load(Ordering::Acquire));
+        assert!(lock(&context.unpinned).is_empty());
     }
 
     fn registered(driver: &Driver) -> (Option<usize>, usize) {

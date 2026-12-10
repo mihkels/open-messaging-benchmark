@@ -1,0 +1,78 @@
+name: Rust SDK
+
+# sdk/rust has its own gates, so the Java build never needs Rust
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'sdk/rust/**'
+      - 'mise.toml'
+      - '.github/workflows/sdk-rust.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'sdk/rust/**'
+      - 'mise.toml'
+      - '.github/workflows/sdk-rust.yml'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_DENY_VERSION: 0.22.1
+  CARGO_AUDIT_VERSION: 0.23.0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check for Rust SDK
+        id: sdk
+        run: |
+          if [ -f sdk/rust/Cargo.toml ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "sdk/rust/Cargo.toml not present yet; skipping Rust SDK gates"
+          fi
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        if: steps.sdk.outputs.exists == 'true'
+        with:
+          install_args: rust
+          cache: false
+      - name: rustfmt
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/rust
+        run: cargo fmt --check
+      - name: clippy
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/rust
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Unit tests
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/rust
+        run: cargo test --locked
+      - name: cargo-deny
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/rust
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: mise exec "cargo-deny@$CARGO_DENY_VERSION" -- cargo-deny --locked --all-features check
+      - name: cargo-audit
+        if: steps.sdk.outputs.exists == 'true'
+        working-directory: sdk/rust
+        run: |
+          cargo install --locked --version "$CARGO_AUDIT_VERSION" cargo-audit
+          cargo audit --deny warnings

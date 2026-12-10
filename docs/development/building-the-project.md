@@ -25,11 +25,13 @@ All commands run from the repository root.
 The tool versions are pinned in
 [`mise.toml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/mise.toml):
 
-|  Tool  | Version |        Used for        |
-|--------|---------|------------------------|
-| Java   | 27      | building and running   |
-| Maven  | 3.10.0  | the build              |
-| Python | 3.15    | the documentation site |
+|  Tool  | Version |          Used for          |
+|--------|---------|----------------------------|
+| Java   | 27      | building and running       |
+| Maven  | 3.10.0  | the build                  |
+| Python | 3.15    | the documentation site     |
+| Rust   | 1.97    | `sdk/rust` and `worker-rs` |
+| Go     | 1.27.5  | `sdk/go`                   |
 
 CI builds the documentation site with Python 3.13 (`docs.yml`); any Python 3 that installs
 `docs/requirements.txt` works locally.
@@ -446,6 +448,8 @@ Other workflows:
 |----------------------|---------------------------------------------------------------------------------------------------------------------|
 | `Docker image`       | Builds the distribution once, smoke-tests and scans the image; publishes signed images from `main` and release tags |
 | `Helm chart`         | Lints the chart and local manifests, runs `kafka-contract` on kind; publishes the signed chart from release tags    |
+| `Rust SDK`           | Runs `rustfmt`, `clippy`, `cargo test`, `cargo-deny` and `cargo-audit` when `sdk/rust` changes                      |
+| `Go SDK`             | Runs `gofmt`, `go vet`, `go test`, `staticcheck` and `govulncheck` when `sdk/go` changes                            |
 | `Release`            | Maintains the release-please Release PR; see [Releasing](releasing.md)                                              |
 | `Pull request title` | Requires conventional-commit titles                                                                                 |
 | `Workflow lint`      | actionlint, zizmor, version consistency and the Docker Hub-only registry check                                      |

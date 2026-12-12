@@ -65,7 +65,7 @@ jobs:
       - name: Check versions
         run: .github/scripts/check-versions.sh
 
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install_args: java http:maven
           cache: false
@@ -149,7 +149,7 @@ jobs:
           test "$(docker run --rm omb-check:kafka ls drivers)" = driver-kafka
           test "$(docker run --rm omb-check:all ls drivers | wc -l)" -eq "$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)"
 
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install: false
           cache: false
@@ -173,7 +173,7 @@ jobs:
       # would leave alerts its image fixed open on main until the weekly scan-published run
       - name: Upload scan results
         if: always() && github.event_name == 'push' && hashFiles('trivy.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy.sarif
           category: trivy-image
@@ -242,7 +242,7 @@ jobs:
             release.args.VERSION=${{ steps.meta.outputs.version }}
             release.args.REVISION=${{ github.sha }}
 
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install: false
           cache: false
@@ -321,7 +321,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install: false
           cache: false
@@ -336,7 +336,7 @@ jobs:
 
       - name: Upload scan results
         if: always() && hashFiles('trivy.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy.sarif
           category: trivy-image

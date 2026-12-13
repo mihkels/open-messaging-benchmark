@@ -345,7 +345,7 @@ public final class PluginRegistry {
                         PluginDescriptor.CURRENT_DESCRIPTOR_VERSION,
                         "override-" + Integer.toHexString(path.hashCode()),
                         null,
-                        io.github.mihkels.omb.driver.DriverApiVersion.CURRENT,
+                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                         null,
                         List.of(driverClass),
                         classpath,

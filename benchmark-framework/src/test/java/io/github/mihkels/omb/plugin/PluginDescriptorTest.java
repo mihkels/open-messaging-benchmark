@@ -15,7 +15,6 @@ package io.github.mihkels.omb.plugin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mihkels.omb.driver.DriverApiVersion;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +33,7 @@ class PluginDescriptorTest {
                             descriptor(
                                             1,
                                             "plugin",
-                                            DriverApiVersion.CURRENT,
+                                            PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                             List.of(driver),
                                             List.of("driver.jar"),
                                             List.of(),
@@ -46,7 +45,7 @@ class PluginDescriptorTest {
                                 descriptor(
                                                 1,
                                                 "plugin",
-                                                DriverApiVersion.CURRENT,
+                                                PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                                 List.of(driver + suffix),
                                                 List.of("driver.jar"),
                                                 List.of(),
@@ -65,7 +64,7 @@ class PluginDescriptorTest {
                                 descriptor(
                                         2,
                                         "plugin",
-                                        DriverApiVersion.CURRENT,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                         List.of("test.Driver"),
                                         List.of("driver.jar"),
                                         List.of(),
@@ -75,7 +74,7 @@ class PluginDescriptorTest {
                                 descriptor(
                                         1,
                                         "../plugin",
-                                        DriverApiVersion.CURRENT,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                         List.of("test.Driver"),
                                         List.of("driver.jar"),
                                         List.of(),
@@ -85,21 +84,21 @@ class PluginDescriptorTest {
                                 descriptor(
                                         1,
                                         "plugin",
-                                        DriverApiVersion.CURRENT + 1,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION + 1,
                                         List.of("test.Driver"),
                                         List.of("driver.jar"),
                                         List.of(),
                                         List.of()),
                                 "driverApiVersion "
-                                        + (DriverApiVersion.CURRENT + 1)
+                                        + (PluginDescriptor.CURRENT_DRIVER_API_VERSION + 1)
                                         + " but this benchmark implements driverApiVersion "
-                                        + DriverApiVersion.CURRENT
+                                        + PluginDescriptor.CURRENT_DRIVER_API_VERSION
                                         + "; upgrade the benchmark"),
                         new InvalidDescriptor(
                                 descriptor(
                                         1,
                                         "plugin",
-                                        DriverApiVersion.CURRENT,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                         List.of("not-a-class"),
                                         List.of("driver.jar"),
                                         List.of(),
@@ -109,7 +108,7 @@ class PluginDescriptorTest {
                                 descriptor(
                                         1,
                                         "plugin",
-                                        DriverApiVersion.CURRENT,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                         List.of("test.Driver"),
                                         List.of(),
                                         List.of(),
@@ -119,7 +118,7 @@ class PluginDescriptorTest {
                                 descriptor(
                                         1,
                                         "plugin",
-                                        DriverApiVersion.CURRENT,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                         List.of("test.Driver"),
                                         List.of("../outside.jar"),
                                         List.of(),
@@ -129,7 +128,7 @@ class PluginDescriptorTest {
                                 descriptor(
                                         1,
                                         "plugin",
-                                        DriverApiVersion.CURRENT,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                         List.of("test.Driver"),
                                         List.of("/absolute/driver.jar"),
                                         List.of(),
@@ -140,7 +139,7 @@ class PluginDescriptorTest {
                                         1,
                                         "plugin",
                                         "1.0",
-                                        DriverApiVersion.CURRENT,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                         Runtime.version().feature() + 1,
                                         List.of("test.Driver"),
                                         List.of("driver.jar"),
@@ -152,7 +151,7 @@ class PluginDescriptorTest {
                                 descriptor(
                                         1,
                                         "plugin",
-                                        DriverApiVersion.CURRENT,
+                                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                                         List.of("test.Driver"),
                                         List.of("lib/*.jar"),
                                         List.of(),
@@ -172,7 +171,7 @@ class PluginDescriptorTest {
                 descriptor(
                         1,
                         "plugin",
-                        DriverApiVersion.CURRENT - 1,
+                        PluginDescriptor.CURRENT_DRIVER_API_VERSION - 1,
                         List.of("test.Driver"),
                         List.of("driver.jar"),
                         List.of(),
@@ -181,9 +180,12 @@ class PluginDescriptorTest {
         assertThat(descriptor.validate())
                 .anySatisfy(error ->
                         assertThat(error)
-                                .contains("bundle targets driverApiVersion " + (DriverApiVersion.CURRENT - 1))
-                                .contains("rebuild the bundle against the current driver-api")
-                                .endsWith("declare driverApiVersion: " + DriverApiVersion.CURRENT));
+                                .contains(
+                                        "bundle targets driverApiVersion "
+                                                + (PluginDescriptor.CURRENT_DRIVER_API_VERSION - 1))
+                                .contains("rebuild the bundle against the current sdk-java")
+                                .endsWith(
+                                        "declare driverApiVersion: " + PluginDescriptor.CURRENT_DRIVER_API_VERSION));
     }
 
     @Test
@@ -192,11 +194,11 @@ class PluginDescriptorTest {
                 descriptor(
                         1, "plugin", 1, List.of("test.Driver"), List.of("driver.jar"), List.of(), List.of());
 
-        assertThat(DriverApiVersion.CURRENT).isEqualTo(2);
+        assertThat(PluginDescriptor.CURRENT_DRIVER_API_VERSION).isEqualTo(2);
         assertThat(descriptor.validate())
                 .containsExactly(
                         "bundle targets driverApiVersion 1 but this benchmark implements"
-                                + " driverApiVersion 2; rebuild the bundle against the current driver-api"
+                                + " driverApiVersion 2; rebuild the bundle against the current sdk-java"
                                 + " and declare driverApiVersion: 2");
     }
 
@@ -224,7 +226,7 @@ class PluginDescriptorTest {
                         1,
                         "plugin",
                         "1.0",
-                        DriverApiVersion.CURRENT,
+                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                         Runtime.version().feature(),
                         List.of("test.Driver"),
                         List.of("driver.jar"),
@@ -255,7 +257,7 @@ class PluginDescriptorTest {
                 descriptor(
                         1,
                         "plugin",
-                        DriverApiVersion.CURRENT,
+                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                         List.of("test.Driver"),
                         List.of("driver.jar"),
                         List.of(""),
@@ -269,7 +271,7 @@ class PluginDescriptorTest {
         return descriptor(
                         1,
                         "plugin",
-                        DriverApiVersion.CURRENT,
+                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                         List.of("test.Driver"),
                         List.of(entry),
                         List.of(),
@@ -281,7 +283,7 @@ class PluginDescriptorTest {
         return descriptor(
                 1,
                 "plugin",
-                DriverApiVersion.CURRENT,
+                PluginDescriptor.CURRENT_DRIVER_API_VERSION,
                 List.of("test.Driver"),
                 List.of("driver.jar"),
                 List.of(),

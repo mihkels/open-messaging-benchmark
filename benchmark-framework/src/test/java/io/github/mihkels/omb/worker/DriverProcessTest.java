@@ -15,7 +15,7 @@ package io.github.mihkels.omb.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mihkels.omb.driver.Failures;
+import io.github.mihkels.omb.utils.Failures;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;

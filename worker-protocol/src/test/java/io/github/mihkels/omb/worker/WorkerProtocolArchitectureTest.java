@@ -50,25 +50,26 @@ class WorkerProtocolArchitectureTest {
             classes()
                     .should()
                     .resideInAnyPackage(
+                            WORKER_PACKAGE,
                             COMMANDS_PACKAGE + "..",
                             JACKSON_PACKAGE + "..",
+                            UTILS_PACKAGE,
                             DISTRIBUTOR_PACKAGE + "..",
                             PAYLOAD_PACKAGE + "..")
                     .because(
-                            "worker-protocol contains only protocol commands, Jackson codecs, and wire types");
+                            "worker-protocol contains only protocol contracts, wire DTOs, Jackson codecs,"
+                                    + " and shared worker/SDK utilities");
 
     @ArchTest
-    static final ArchRule WORKER_PROTOCOL_DOES_NOT_DEPEND_ON_DRIVER_API_OR_FRAMEWORK =
+    static final ArchRule WORKER_PROTOCOL_DOES_NOT_DEPEND_ON_SDK_OR_FRAMEWORK =
             noClasses()
                     .should()
                     .dependOnClassesThat(
                             resideInAPackage(DRIVER_API_PACKAGE + "..")
                                     .or(resideInAPackage(PLUGIN_PACKAGE + ".."))
                                     .or(resideInAPackage(METRICS_PACKAGE + ".."))
-                                    .or(resideInAPackage(ROOT_PACKAGE))
-                                    .or(resideInAPackage(WORKER_PACKAGE))
-                                    .or(resideInAPackage(UTILS_PACKAGE)))
-                    .because("worker-protocol must not depend on driver-api or benchmark-framework");
+                                    .or(resideInAPackage(ROOT_PACKAGE)))
+                    .because("worker-protocol must not depend on sdk-java or benchmark-framework");
 
     @ArchTest
     static final ArchRule WORKER_PROTOCOL_DEPENDS_ONLY_ON_ALLOWED_LIBRARIES =
@@ -77,19 +78,23 @@ class WorkerProtocolArchitectureTest {
                     .onlyDependOnClassesThat()
                     .resideInAnyPackage(
                             "java..",
+                            "com.sun.management..",
+                            WORKER_PACKAGE,
                             COMMANDS_PACKAGE + "..",
                             JACKSON_PACKAGE + "..",
+                            UTILS_PACKAGE,
                             DISTRIBUTOR_PACKAGE + "..",
                             PAYLOAD_PACKAGE + "..",
                             "com.fasterxml.jackson.annotation..",
                             "tools.jackson..",
                             "org.HdrHistogram..",
+                            "io.micrometer.core.instrument..",
                             "org.slf4j..",
                             "org.jspecify.annotations..")
                     .because(
-                            "worker-protocol is a standalone wire contract shared by the supervisor"
-                                    + " and SDKs, so it must stay free of framework, HTTP, and driver"
-                                    + " dependencies");
+                            "worker-protocol is a standalone wire and shared-utility layer for the"
+                                    + " supervisor and SDKs, so it must stay free of framework, HTTP, and"
+                                    + " driver dependencies");
 
     @ArchTest
     static final ArchRule WORKER_COMMANDS_DO_NOT_DEPEND_ON_JACKSON_MAPPERS =

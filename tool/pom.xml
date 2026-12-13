@@ -97,7 +97,7 @@
             <plugin>
                 <!--
                     Upper-bound dependency check is applied only to the host-side modules
-                    (driver-api, benchmark-framework, tool). Drivers are deliberately left out:
+                    (sdk-java, benchmark-framework, tool). Drivers are deliberately left out:
                     driver isolation lets each driver ship its own broker-client dependency versions.
                 -->
                 <groupId>org.apache.maven.plugins</groupId>

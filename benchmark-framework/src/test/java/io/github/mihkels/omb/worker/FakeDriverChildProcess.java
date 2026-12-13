@@ -69,10 +69,10 @@ public final class FakeDriverChildProcess extends DriverProcess {
     @Override
     void start(List<Path> classpath, Map<String, String> metricTags, BooleanSupplier closed)
             throws IOException, InterruptedException {
-        String newToken = DriverProcessServer.newToken();
+        String newToken = BearerTokenAuth.newToken();
         Path directory = prepareWorkDir(newToken);
-        Path portFile = directory.resolve(DriverProcessServer.PORT_FILE);
-        Path tokenFile = directory.resolve(DriverProcessServer.TOKEN_FILE);
+        Path portFile = directory.resolve(DriverProcess.PORT_FILE);
+        Path tokenFile = directory.resolve(DriverProcess.TOKEN_FILE);
 
         String testClasspath =
                 System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));

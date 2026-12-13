@@ -16,7 +16,7 @@ limitations under the License.
 
 A driver adapts one messaging system to the benchmark. It implements the service provider interface
 (SPI) in the
-[`driver-api`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-api/src/main/java/io/github/mihkels/omb/driver)
+[`sdk-java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/sdk/java/src/main/java/io/github/mihkels/omb/driver)
 module. The benchmark generates load, measures it and reports the results. The driver only creates
 topics, producers and consumers, and moves bytes.
 
@@ -74,7 +74,7 @@ The default batch methods call the corresponding single-resource method for each
 Producer and consumer batches succeed after every entry succeeds, or fail as soon as creation fails.
 
 `initialize` takes a Micrometer `MeterRegistry` since `driverApiVersion: 2`. Bundles that declare
-version `1` are rejected at discovery; rebuild them against the current `driver-api` and declare
+version `1` are rejected at discovery; rebuild them against the current `sdk-java` and declare
 `driverApiVersion: 2`. See [Compatibility rules](packaging-a-plugin.md#compatibility-rules).
 
 The requirements below define the SPI contract. Individual drivers must also meet the stated
@@ -108,7 +108,7 @@ no-argument constructor. It then calls `initialize(configurationFile, statsLogge
   (`driver-configuration*.yaml`) on remote workers. Do not resolve other files relative to its
   directory. The benchmark reads only `name` and `driverClass` from it (unknown properties are
   ignored), so the driver parses the rest. Use `DriverConfigs.read(configurationFile, MyConfig.class)`
-  from `driver-api`. It ignores unknown properties such as `name` and `driverClass`.
+  from `sdk-java`. It ignores unknown properties such as `name` and `driverClass`.
 - `statsLogger` is a host-owned Micrometer `MeterRegistry`. The driver process supplies the same
   `PrometheusMeterRegistry` used for worker statistics, so meters registered there are exposed on the
   worker's `/metrics` endpoint (see [Monitoring](../guides/monitoring.md)). Do not close the registry.

@@ -15,7 +15,7 @@ package io.github.mihkels.omb.driver;
 
 import java.nio.file.Path;
 
-/** Minimal test stub matching {@code driver-api}'s {@code DriverConfigs} FQN. */
+/** Minimal test stub matching {@code sdk-java}'s {@code DriverConfigs} FQN. */
 public final class DriverConfigs {
     private DriverConfigs() {}
 

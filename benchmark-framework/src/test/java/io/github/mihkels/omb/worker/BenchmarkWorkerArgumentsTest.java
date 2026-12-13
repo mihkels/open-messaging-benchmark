@@ -16,8 +16,11 @@ package io.github.mihkels.omb.worker;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.beust.jcommander.JCommander;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -72,5 +75,19 @@ class BenchmarkWorkerArgumentsTest {
 
         assertThat(auth).isNotNull();
         assertThat(BenchmarkWorker.refuseUnauthenticated(arguments, auth)).isEmpty();
+    }
+
+    @Test
+    void workerHasNoAuthWithoutToken() {
+        assertThat(BenchmarkWorker.authFor(parse(), Map.of())).isNull();
+    }
+
+    @Test
+    void workerReadsTokenFileFlag(@TempDir Path directory) throws Exception {
+        Path file = Files.writeString(directory.resolve("token"), "abc");
+        BearerTokenAuth fromFile =
+                BenchmarkWorker.authFor(parse("--token-file", file.toString()), Map.of());
+        assertThat(fromFile).isNotNull();
+        assertThat(fromFile.matches("Bearer abc")).isTrue();
     }
 }

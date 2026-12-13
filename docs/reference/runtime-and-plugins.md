@@ -133,7 +133,7 @@ Invalid bundles are reported with every problem found. See
 [Packaging a plugin](../development/packaging-a-plugin.md) for building one.
 
 **Version-1 bundles are rejected:** bundles declaring `driverApiVersion: 1` fail discovery with an
-error that asks for a rebuild. Rebuild them against the current `driver-api` and declare
+error that asks for a rebuild. Rebuild them against the current `sdk-java` and declare
 `driverApiVersion: 2`; see
 [Upgrading a plugin to driver API version 2](../development/packaging-a-plugin.md#upgrading-a-plugin-to-driver-api-version-2).
 

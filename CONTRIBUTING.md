@@ -169,7 +169,7 @@ go run "golang.org/x/vuln/cmd/govulncheck@v1.11.0" ./...
 - **Design decisions.** Record the decision as an
   [ADR](https://mihkels.github.io/open-messaging-benchmark/development/adr/) in
   `docs/development/adr/` in the same pull request when it:
-  - changes the `driver-api` contract or bumps `DriverApiVersion`;
+  - changes the `sdk-java` SPI contract or bumps `DriverApiVersion`;
   - adds or drops a runtime dependency or a build tool;
   - adds a hard constraint, such as a registry, an environment or a supported platform;
   - removes a component or moves it to another repository;
@@ -178,7 +178,7 @@ go run "golang.org/x/vuln/cmd/govulncheck@v1.11.0" ./...
 
   Start from `docs/development/adr/_template.md`. Use the long form of
   [ADR 0001](https://mihkels.github.io/open-messaging-benchmark/development/adr/0001-partition-telemetry/)
-  for changes to the `driver-api` contract, the wire format or the result format.
+  for changes to the `sdk-java` contract, the wire format or the result format.
 
 - **Images.** Container images and Helm charts are published only to Docker Hub
   (`docker.io/mihkels`); CI rejects other registries.

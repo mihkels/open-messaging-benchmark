@@ -13,5 +13,5 @@
  */
 package io.github.mihkels.omb.driver;
 
-/** Minimal test stub matching {@code driver-api}'s {@code BenchmarkDriver} FQN. */
+/** Minimal test stub matching {@code sdk-java}'s {@code BenchmarkDriver} FQN. */
 public interface BenchmarkDriver extends AutoCloseable {}

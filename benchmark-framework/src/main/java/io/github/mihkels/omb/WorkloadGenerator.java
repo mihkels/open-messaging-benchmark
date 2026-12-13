@@ -13,11 +13,11 @@
  */
 package io.github.mihkels.omb;
 
-import static io.github.mihkels.omb.driver.Failures.append;
+import static io.github.mihkels.omb.utils.Failures.append;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.MINUTES;
 
-import io.github.mihkels.omb.driver.Failures;
+import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.utils.RandomGenerator;
 import io.github.mihkels.omb.utils.Timer;
 import io.github.mihkels.omb.utils.payload.CompressiblePayloads;

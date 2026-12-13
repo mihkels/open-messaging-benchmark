@@ -13,7 +13,7 @@
  */
 package io.github.mihkels.omb;
 
-import static io.github.mihkels.omb.driver.Failures.append;
+import static io.github.mihkels.omb.utils.Failures.append;
 
 import com.beust.jcommander.IStringConverter;
 import com.beust.jcommander.JCommander;

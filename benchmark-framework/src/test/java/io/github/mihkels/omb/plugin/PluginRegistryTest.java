@@ -22,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
-import io.github.mihkels.omb.driver.DriverApiVersion;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URL;
@@ -110,7 +109,7 @@ class PluginRegistryTest {
 
         PluginRegistry registry = discover();
 
-        assertThat(DriverApiVersion.CURRENT).isEqualTo(2);
+        assertThat(PluginDescriptor.CURRENT_DRIVER_API_VERSION).isEqualTo(2);
         assertThat(registry.errors())
                 .anySatisfy(error ->
                         assertThat(error)

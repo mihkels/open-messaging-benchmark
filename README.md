@@ -140,7 +140,7 @@ follows the [code of conduct](CODE_OF_CONDUCT.md).
 |-------------------------------------|------------------------------------------------------------------------|
 | `benchmark-framework/`              | Coordinator, worker and plugin runtime                                 |
 | `worker-protocol/`                  | Driver process protocol DTOs, Jackson codecs, and wire config types    |
-| `driver-api/`                       | Driver SPI that plugins compile against                                |
+| `sdk/java/`                         | Java driver SPI and child worker runtime                               |
 | `driver-*/`                         | One driver plugin per messaging system, with example driver YAML files |
 | `workloads/`, `payload/`            | Example workloads and message payloads                                 |
 | `bin/`                              | `benchmark` (coordinator) and `benchmark-worker` launch scripts        |

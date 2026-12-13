@@ -38,8 +38,9 @@ import java.util.Set;
  * Module-boundary, layering, 3-JVM classpath split, and library-confinement rules for {@code
  * benchmark-framework}.
  *
- * <p>The framework talks to drivers only through {@code driver-api} and loads them in an isolated
- * driver process whose classpath strips coordinator- and supervisor-only libraries.
+ * <p>The framework does not depend on {@code sdk-java} (nor {@code driver-api}); drivers run in an
+ * isolated driver process whose classpath pairs {@code sdk-java} with the plugin bundle and strips
+ * coordinator- and supervisor-only libraries.
  */
 @AnalyzeClasses(
         packages = "io.github.mihkels.omb",
@@ -76,25 +77,13 @@ class FrameworkArchitectureTest {
             areAnyOf(
                     "driver-JVM worker classes",
                     WORKER_PACKAGE + ".BearerTokenAuth",
-                    WORKER_PACKAGE + ".DeliveryStamp",
-                    WORKER_PACKAGE + ".DeliveryVerifier",
                     WORKER_PACKAGE + ".DriverConfiguration",
-                    WORKER_PACKAGE + ".DriverProcessMain",
-                    WORKER_PACKAGE + ".DriverProcessServer",
                     WORKER_PACKAGE + ".JvmResourceMetrics",
-                    WORKER_PACKAGE + ".LatencyMetric",
-                    WORKER_PACKAGE + ".LocalWorker",
-                    WORKER_PACKAGE + ".MessageProducer",
-                    WORKER_PACKAGE + ".PartitionMetrics",
-                    WORKER_PACKAGE + ".PayloadSampler",
-                    WORKER_PACKAGE + ".RunCallbacks",
-                    WORKER_PACKAGE + ".TrackedTask",
                     WORKER_PACKAGE + ".UnsupportedCapabilityException",
                     WORKER_PACKAGE + ".WorkerClock",
                     WORKER_PACKAGE + ".Worker",
                     WORKER_PACKAGE + ".WorkerHandler",
                     WORKER_PACKAGE + ".WorkerRejectedException",
-                    WORKER_PACKAGE + ".WorkerStats",
                     WORKER_PACKAGE + ".WorkerTimeouts");
 
     private static final DescribedPredicate<JavaClass> DRIVER_JVM_PAYLOAD_CLASSES =
@@ -129,6 +118,36 @@ class FrameworkArchitectureTest {
                     WORKER_PACKAGE + ".WorkerUnhealthyException");
 
     @ArchTest
+    static final ArchRule NO_SDK_JAVA_DEPENDENCY =
+            noClasses()
+                    .should()
+                    .dependOnClassesThat(
+                            resideInAPackage(DRIVER_API_PACKAGE + "..")
+                                    .or(
+                                            areAnyOf(
+                                                    "sdk-java child worker classes",
+                                                    DRIVER_API_PACKAGE + ".ConfiguredClasses",
+                                                    WORKER_PACKAGE + ".DeliveryStamp",
+                                                    WORKER_PACKAGE + ".DeliveryVerifier",
+                                                    WORKER_PACKAGE + ".DriverProcessMain",
+                                                    WORKER_PACKAGE + ".DriverProcessServer",
+                                                    WORKER_PACKAGE + ".LatencyMetric",
+                                                    WORKER_PACKAGE + ".LocalWorker",
+                                                    WORKER_PACKAGE + ".MessageProducer",
+                                                    WORKER_PACKAGE + ".PartitionMetrics",
+                                                    WORKER_PACKAGE + ".PayloadSampler",
+                                                    WORKER_PACKAGE + ".RunCallbacks",
+                                                    WORKER_PACKAGE + ".TrackedTask",
+                                                    WORKER_PACKAGE + ".WorkerStats",
+                                                    WORKER_PACKAGE + ".UniformRateLimiter",
+                                                    DISTRIBUTOR_PACKAGE + ".KeyDistributor",
+                                                    DISTRIBUTOR_PACKAGE + ".KeyRoundRobin",
+                                                    DISTRIBUTOR_PACKAGE + ".NoKeyDistributor",
+                                                    DISTRIBUTOR_PACKAGE + ".RandomNano",
+                                                    DISTRIBUTOR_PACKAGE + ".ZipfianKeyDistributor")))
+                    .because("benchmark-framework must not depend on sdk-java or child worker core");
+
+    @ArchTest
     static final ArchRule FRAMEWORK_DOES_NOT_DEPEND_ON_CONCRETE_DRIVERS =
             noClasses()
                     .that()
@@ -137,7 +156,7 @@ class FrameworkArchitectureTest {
                     .dependOnClassesThat(
                             resideInAPackage(DRIVER_API_PACKAGE + "..")
                                     .and(not(resideInAPackage(DRIVER_API_PACKAGE))))
-                    .because("drivers are loaded only through driver-api in an isolated driver process");
+                    .because("drivers are loaded only in an isolated driver process");
 
     @ArchTest
     static final ArchRule FRAMEWORK_HAS_NO_PACKAGE_CYCLES =
@@ -184,21 +203,25 @@ class FrameworkArchitectureTest {
                             "io.netty..")
                     .because(
                             "worker.commands are wire DTOs and must not depend on worker"
-                                    + " implementations, root utils, plugins, driver-api, HTTP"
+                                    + " implementations, root utils, plugins, sdk-java, HTTP"
                                     + " servers, or HTTP clients");
 
     @ArchTest
-    static final ArchRule PLUGIN_PACKAGE_DEPENDS_ONLY_ON_PLUGIN_AND_DRIVER_API =
+    static final ArchRule PLUGIN_PACKAGE_DEPENDS_ONLY_ON_PLUGIN =
             noClasses()
                     .that()
                     .resideInAPackage(PLUGIN_PACKAGE + "..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
-                            ROOT_PACKAGE, WORKER_PACKAGE + "..", UTILS_PACKAGE + "..", METRICS_PACKAGE + "..")
+                            ROOT_PACKAGE,
+                            WORKER_PACKAGE + "..",
+                            UTILS_PACKAGE + "..",
+                            METRICS_PACKAGE + "..",
+                            DRIVER_API_PACKAGE + "..")
                     .because(
                             "plugin discovery and classpath resolution depend only on"
-                                    + " plugin and driver-api");
+                                    + " plugin and worker-protocol utilities");
 
     @ArchTest
     static final ArchRule WORKER_DOES_NOT_DEPEND_ON_COORDINATOR =
@@ -284,10 +307,7 @@ class FrameworkArchitectureTest {
                             not(
                                     areAnyOf(
                                             "HTTP server classes",
-                                            WORKER_PACKAGE + ".BearerTokenAuth",
                                             WORKER_PACKAGE + ".BenchmarkWorker",
-                                            WORKER_PACKAGE + ".DriverProcessMain",
-                                            WORKER_PACKAGE + ".DriverProcessServer",
                                             WORKER_PACKAGE + ".WorkerHandler")))
                     .should()
                     .dependOnClassesThat()
@@ -407,7 +427,5 @@ class FrameworkArchitectureTest {
     @ArchTest
     static final ArchRule NO_CONSOLE_OR_PROCESS_EXIT_OUTSIDE_CLI =
             CommonArchitectureRules.noConsoleOrProcessExitOutside(
-                    "io.github.mihkels.omb.Benchmark",
-                    "io.github.mihkels.omb.worker.BenchmarkWorker",
-                    "io.github.mihkels.omb.worker.DriverProcessMain");
+                    "io.github.mihkels.omb.Benchmark", "io.github.mihkels.omb.worker.BenchmarkWorker");
 }

@@ -373,11 +373,13 @@ def compare_distributions(baseline, candidate, unit=None):
     if base_median not in (0, None) and cand_median is not None:
         delta_percent = (cand_median / base_median - 1) * 100
         relative_delta = abs(cand_median - base_median) / abs(base_median)
-        # Allow 1e-12 relative tolerance so IEEE-754 rounding at exact spread equality does not fail,
-        # while abs_tol=0.0 ensures any non-zero shift fails when max_relative_range == 0.0.
+        # Allow 1e-12 relative tolerance so IEEE-754 rounding at exact equality or exact spread
+        # equality does not fail, while abs_tol=0.0 ensures real non-zero shifts fail when
+        # max_relative_range == 0.0.
         within_spread = (
             relative_delta <= max_relative_range
             or math.isclose(relative_delta, max_relative_range, rel_tol=1e-12, abs_tol=0.0)
+            or math.isclose(cand_median, base_median, rel_tol=1e-12, abs_tol=0.0)
         )
         passed = within_spread
     elif base_median == 0 and cand_median == 0:

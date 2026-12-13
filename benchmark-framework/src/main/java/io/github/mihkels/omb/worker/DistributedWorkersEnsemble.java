@@ -16,7 +16,7 @@ package io.github.mihkels.omb.worker;
 import static java.util.Collections.unmodifiableList;
 import static java.util.stream.Collectors.joining;
 
-import io.github.mihkels.omb.driver.Failures;
+import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.utils.ListPartition;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;

@@ -15,7 +15,6 @@ package io.github.mihkels.omb.plugin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mihkels.omb.driver.BenchmarkDriver;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -39,22 +38,16 @@ class HostRuntimeTest {
     @TempDir Path dir;
 
     @Test
-    void currentRuntimeIncludesTheFrameworkAndDriverApi() {
+    void currentRuntimeIncludesTheFrameworkAndSdkJava() {
         HostRuntime runtime = HostRuntime.current();
 
         assertThat(runtime.entries())
                 .extracting(entry -> entry.coordinates().artifactId())
-                .contains("benchmark-framework", "driver-api", "worker-protocol");
+                .contains("benchmark-framework", "sdk-java", "worker-protocol");
         assertThat(runtime.entries())
-                .anySatisfy(entry ->
-                        assertThat(entry.path())
-                                .isEqualTo(
-                                        Path.of(
-                                                BenchmarkDriver.class
-                                                        .getProtectionDomain()
-                                                        .getCodeSource()
-                                                        .getLocation()
-                                                        .getPath())));
+                .filteredOn(entry -> "sdk-java".equals(entry.coordinates().artifactId()))
+                .singleElement()
+                .satisfies(entry -> assertThat(Files.exists(entry.path())).isTrue());
     }
 
     @Test

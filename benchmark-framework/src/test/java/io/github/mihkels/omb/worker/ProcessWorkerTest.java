@@ -20,9 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import io.github.mihkels.omb.driver.Failures;
 import io.github.mihkels.omb.plugin.HostRuntime;
 import io.github.mihkels.omb.plugin.PluginRegistry;
+import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.worker.commands.DriverCapabilities;
 import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.RunContext;

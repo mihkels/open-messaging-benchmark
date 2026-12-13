@@ -13,7 +13,7 @@
  */
 package io.github.mihkels.omb.worker;
 
-import io.github.mihkels.omb.driver.Failures;
+import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.utils.SecureTempFiles;
 import java.io.File;
 import java.io.IOException;
@@ -45,6 +45,9 @@ import org.slf4j.LoggerFactory;
  */
 class DriverProcess {
     private static final Logger log = LoggerFactory.getLogger(DriverProcess.class);
+
+    static final String PORT_FILE = "port";
+    static final String TOKEN_FILE = "token";
 
     private static final List<String> FORWARDED_PROPERTIES =
             List.of(
@@ -112,11 +115,11 @@ class DriverProcess {
      */
     void start(List<Path> classpath, Map<String, String> metricTags, BooleanSupplier closed)
             throws IOException, InterruptedException {
-        String newToken = DriverProcessServer.newToken();
+        String newToken = BearerTokenAuth.newToken();
         Path directory = prepareWorkDir(newToken);
-        Path portFile = directory.resolve(DriverProcessServer.PORT_FILE);
+        Path portFile = directory.resolve(PORT_FILE);
         Path argFile = directory.resolve("java.args");
-        Path tokenFile = directory.resolve(DriverProcessServer.TOKEN_FILE);
+        Path tokenFile = directory.resolve(TOKEN_FILE);
 
         List<String> jvmArgs = new ArrayList<>();
         for (String property : FORWARDED_PROPERTIES) {
@@ -131,7 +134,7 @@ class DriverProcess {
         jvmArgs.add("-cp");
         jvmArgs.add(
                 classpath.stream().map(Path::toString).collect(Collectors.joining(File.pathSeparator)));
-        jvmArgs.add(DriverProcessMain.class.getName());
+        jvmArgs.add("io.github.mihkels.omb.worker.DriverProcessMain");
         jvmArgs.add("--port-file");
         jvmArgs.add(portFile.toString());
         jvmArgs.add("--token-file");
@@ -165,7 +168,7 @@ class DriverProcess {
         workDir = directory;
         // The token reaches the child through the owner-only work directory, never argv or the
         // environment, which other local users can read; the child deletes the file once read
-        Path tokenFile = SecureTempFiles.createFile(directory.resolve(DriverProcessServer.TOKEN_FILE));
+        Path tokenFile = SecureTempFiles.createFile(directory.resolve(TOKEN_FILE));
         Files.writeString(tokenFile, token, StandardCharsets.UTF_8);
         return directory;
     }

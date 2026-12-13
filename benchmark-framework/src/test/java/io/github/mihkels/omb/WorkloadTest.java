@@ -541,4 +541,19 @@ class WorkloadTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(message);
     }
+
+    @Test
+    void rejectsIncompleteKeyDistributionConfiguration() {
+        var mapper = io.github.mihkels.omb.worker.jackson.ObjectMappers.DEFAULT.mapper();
+        for (String json :
+                new String[] {
+                    "{\"keyDistribution\":{\"keys\":10}}",
+                    "{\"keyDistribution\":{\"exponent\":0.9}}",
+                    "{\"keyDistribution\":{\"keys\":10,\"exponent\":null}}"
+                }) {
+            assertThatThrownBy(() -> mapper.readValue(json, Workload.class))
+                    .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                    .hasRootCauseMessage("Zipfian keyDistribution requires keys and exponent");
+        }
+    }
 }

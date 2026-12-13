@@ -14,7 +14,6 @@
 package io.github.mihkels.omb.plugin;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.github.mihkels.omb.driver.DriverApiVersion;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,8 +27,8 @@ import org.jspecify.annotations.Nullable;
  * @param descriptorVersion format version of this descriptor, currently {@code 1}
  * @param id unique bundle identifier
  * @param version bundle version, informational
- * @param driverApiVersion driver SPI contract the bundle was built against, see {@link
- *     DriverApiVersion}
+ * @param driverApiVersion driver SPI contract the bundle was built against, matching {@link
+ *     #CURRENT_DRIVER_API_VERSION}
  * @param javaVersion minimum Java feature release required by the bundle, optional
  * @param drivers fully qualified {@code BenchmarkDriver} implementation classes provided
  * @param classpath required classpath entries relative to the bundle directory; files, directories
@@ -53,6 +52,9 @@ public record PluginDescriptor(
 
     public static final int CURRENT_DESCRIPTOR_VERSION = 1;
 
+    /** Expected {@code driverApiVersion} of {@code io.github.mihkels.omb:sdk-java}. */
+    public static final int CURRENT_DRIVER_API_VERSION = 2;
+
     private static final Pattern ID_PATTERN = Pattern.compile("[A-Za-z0-9._-]+");
     private static final Pattern CLASS_NAME =
             Pattern.compile(
@@ -68,11 +70,11 @@ public record PluginDescriptor(
     }
 
     private static String driverApiVersionHint(Integer declared) {
-        if (declared != null && declared > DriverApiVersion.CURRENT) {
+        if (declared != null && declared > CURRENT_DRIVER_API_VERSION) {
             return "; upgrade the benchmark to a release that supports it";
         }
-        return "; rebuild the bundle against the current driver-api and declare driverApiVersion: "
-                + DriverApiVersion.CURRENT;
+        return "; rebuild the bundle against the current sdk-java and declare driverApiVersion: "
+                + CURRENT_DRIVER_API_VERSION;
     }
 
     /** Returns every problem with this descriptor; an empty list means the descriptor is valid. */
@@ -104,12 +106,12 @@ public record PluginDescriptor(
         if (id == null || !ID_PATTERN.matcher(id).matches()) {
             errors.add("id '" + id + "' must match " + ID_PATTERN.pattern());
         }
-        if (driverApiVersion == null || driverApiVersion != DriverApiVersion.CURRENT) {
+        if (driverApiVersion == null || driverApiVersion != CURRENT_DRIVER_API_VERSION) {
             errors.add(
                     "bundle targets driverApiVersion "
                             + driverApiVersion
                             + " but this benchmark implements driverApiVersion "
-                            + DriverApiVersion.CURRENT
+                            + CURRENT_DRIVER_API_VERSION
                             + driverApiVersionHint(driverApiVersion));
         }
         int runtimeJava = Runtime.version().feature();

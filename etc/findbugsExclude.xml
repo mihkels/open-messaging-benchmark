@@ -26,6 +26,16 @@
     <Bug pattern="EI_EXPOSE_REP" />
   </Match>
   <Match>
+    <Class name="io.github.mihkels.omb.utils.Failures" />
+    <Method name="failure" />
+    <Bug pattern="EI_EXPOSE_REP" />
+  </Match>
+  <!-- DriverConfiguration fields are populated by Jackson YAML binding and read in sdk-java. -->
+  <Match>
+    <Class name="io.github.mihkels.omb.worker.DriverConfiguration" />
+    <Bug pattern="UUF_UNUSED_PUBLIC_OR_PROTECTED_FIELD" />
+  </Match>
+  <Match>
     <Class name="io.github.mihkels.omb.driver.pulsar.config.PulsarClientConfig$AuthenticationConfiguration" />
     <Bug pattern="UWF_UNWRITTEN_PUBLIC_OR_PROTECTED_FIELD" />
   </Match>

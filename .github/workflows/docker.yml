@@ -7,9 +7,9 @@ name: Docker image
 # release keeps them. A weekly scheduled run (or a manual dispatch) scans the published latest image
 # so code scanning stays current between releases.
 # Pull requests never see registry credentials: only the publish job uses the dockerhub
-# environment, and it runs for v* tags only. Pull requests restore the Maven repository that pushes
-# to main save in "Build and test" (pull request caches are scoped to their own ref) and release
-# tags use none, so nothing a pull request writes can end up in a published image.
+# environment, and it runs for v* tags only. Pull requests restore the tools and Maven repository
+# that pushes to main save in "Build and test" (pull request caches are scoped to their own ref) and
+# release tags use none, so nothing a pull request writes can end up in a published image.
 
 on:
   pull_request:
@@ -65,10 +65,15 @@ jobs:
       - name: Check versions
         run: .github/scripts/check-versions.sh
 
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      # zizmor cannot evaluate the cache expression: release tags, the only runs that publish, use none
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0 # zizmor: ignore[cache-poisoning]
         with:
-          install_args: java http:maven
-          cache: false
+          # The cache key hashes this list, so it must match "Build and test", which writes the cache
+          install_args: java http:maven python
+          # Release tags install tools fresh, like their Maven dependencies
+          cache: ${{ github.ref_type != 'tag' }}
+          cache_save: false
+          cache_key_prefix: mise-v1-jvm
 
       # Release tags resolve dependencies fresh; pull requests restore the Maven
       # repository that pushes to main save in "Build and test"

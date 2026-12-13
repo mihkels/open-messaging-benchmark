@@ -216,7 +216,9 @@ final class DriverProcessServer implements AutoCloseable {
 
             try {
                 dispatch(exchange, method, path, body);
-            } catch (Exception e) {
+            } catch (Throwable e) {
+                // Includes errors such as NoClassDefFoundError from a driver's classpath; uncaught, they
+                // would close the connection without a response
                 log.error("Request {} {} failed", method, path, e);
                 ErrorResponse.Kind kind = errorKind(e);
                 int status = kind == ErrorResponse.Kind.INTERNAL ? HTTP_INTERNAL_ERROR : HTTP_BAD_REQUEST;

@@ -255,6 +255,25 @@ class DriverProcessServerTest {
     }
 
     @Test
+    void reportsAnErrorThrownByTheDriverAsAnInternalError() throws Exception {
+        when(worker.createTopics(any())).thenThrow(new NoClassDefFoundError("com/example/Client"));
+
+        HttpResponse<String> response =
+                send(
+                        "POST",
+                        DriverProcessServer.CREATE_TOPICS,
+                        "application/json",
+                        ObjectMappers.DEFAULT.writer().writeValueAsString(new TopicsInfo(1, 1)),
+                        BearerTokenAuth.BEARER_PREFIX + TOKEN);
+
+        assertThat(response.statusCode()).isEqualTo(500);
+        ErrorResponse error =
+                ObjectMappers.DEFAULT.mapper().readValue(response.body(), ErrorResponse.class);
+        assertThat(error.kind()).isEqualTo(ErrorResponse.Kind.INTERNAL);
+        assertThat(error.message()).contains("com/example/Client");
+    }
+
+    @Test
     void rejectsBrowserOriginUnknownPathsAndInitializesContextAndTopics() throws Exception {
         String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
         var mapper = ObjectMappers.DEFAULT.mapper();

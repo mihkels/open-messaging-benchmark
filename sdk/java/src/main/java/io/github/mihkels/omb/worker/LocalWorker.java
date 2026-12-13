@@ -836,7 +836,7 @@ public final class LocalWorker implements Worker {
             }
         }
 
-        private void quiesced(Throwable failure) {
+        private void quiesced(@Nullable Throwable failure) {
             try {
                 if (failure != null) {
                     run.recordCleanupFailure(unwrap(failure));
@@ -846,7 +846,7 @@ public final class LocalWorker implements Worker {
             }
         }
 
-        private void completed(T value, Throwable failure, boolean tracksQuiescence) {
+        private void completed(T value, @Nullable Throwable failure, boolean tracksQuiescence) {
             try {
                 Throwable outcome = failure == null ? null : unwrap(failure);
                 if (outcome == null) {
@@ -900,7 +900,7 @@ public final class LocalWorker implements Worker {
         }
     }
 
-    private static void closeUntransferred(List<? extends AutoCloseable> resources) {
+    private static void closeUntransferred(@Nullable List<? extends AutoCloseable> resources) {
         if (resources == null) {
             return;
         }

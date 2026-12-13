@@ -38,6 +38,10 @@ Each bundle still loads its own copy in its own JVM. To patch a jar in one bundl
 
 ## `plugin.yaml`
 
+All bundles in this repository still use `descriptorVersion: 1`, which this page describes. A
+`descriptorVersion: 2` bundle declares a `command` to launch instead of a classpath; its fields are in
+[Runtime and plugins](../reference/runtime-and-plugins.md#pluginyaml).
+
 The descriptor of the example loopback driver,
 [`examples/external-driver-plugin/src/main/plugin/plugin.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/examples/external-driver-plugin/src/main/plugin/plugin.yaml),
 before Maven resource filtering:
@@ -61,7 +65,7 @@ The fields, as defined by
 
 |           Field            | Required |                                                     Rules                                                     |
 |----------------------------|----------|---------------------------------------------------------------------------------------------------------------|
-| `descriptorVersion`        | yes      | Must be `1`                                                                                                   |
+| `descriptorVersion`        | yes      | `1` for the fields in this table                                                                              |
 | `id`                       | yes      | Letters, digits, `.`, `_` and `-` only. Must be unique among installed bundles                                |
 | `version`                  | no       | Informational, shown in logs and error messages                                                               |
 | `driverApiVersion`         | yes      | Must equal the benchmark's driver API version, currently `2`                                                  |
@@ -267,15 +271,10 @@ bundles on every driver initialization, so no restart is needed. See
 
 ## `--driver-location`
 
-The coordinator option `--driver-location <path>` loads the driver from a given location instead of
-from discovery. It is applied in **local mode only**; with `--workers` or `--workers-file` it is
+The coordinator option `--driver-location <path>` loads the driver from a given
+`descriptorVersion: 2` bundle directory instead of from discovery. It is applied in **local mode only**; with `--workers` or `--workers-file` it is
 ignored and a warning is logged. `--legacy-driver-name` is a deprecated alias.
 
-|            Location             |                                  What is loaded                                   |
-|---------------------------------|-----------------------------------------------------------------------------------|
-| Directory with `plugin.yaml`    | That bundle. Its `drivers` list must contain the `driverClass` of the driver YAML |
-| Directory without `plugin.yaml` | `target/classes`, `*.jar` and `lib/*.jar` in that directory, whichever exist      |
-| A `.jar` file                   | Only that jar                                                                     |
-
-Bundles named through `classReferenceProperties` are still taken from discovery. This option is meant for
-trying out a driver during development. Use a regular bundle for real runs.
+If the driver YAML sets `driver`, the bundle's `id` must match it. Jars, unpackaged module directories
+and `descriptorVersion: 1` bundles are rejected, so the option does not work with the bundles built in
+this repository yet. To try out one of those, put it on the plugin path (`OMB_PLUGIN_PATH`) instead.

@@ -48,6 +48,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -172,6 +173,75 @@ class DriverProcessTest {
             restoreProperty("omb.log.format", oldLogFormat);
             restoreProperty(JvmOptions.PROPERTY, oldJvmOpts);
         }
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void commandLogDirectoryIsAbsoluteBecauseTheCommandRunsInTheBundleDirectory() {
+        String oldLogName = System.getProperty("omb.log.name");
+        try {
+            assertThat(commandLogDir("logs", null)).isEqualTo(Path.of("logs").toAbsolutePath());
+            assertThat(commandLogDir(null, "logs/benchmark-worker"))
+                    .isEqualTo(Path.of("logs").toAbsolutePath());
+            assertThat(commandLogDir(null, "benchmark-worker")).isEqualTo(Path.of("").toAbsolutePath());
+            assertThat(commandLogDir(" ", null)).isEqualTo(Path.of("").toAbsolutePath());
+        } finally {
+            restoreProperty("omb.log.name", oldLogName);
+        }
+    }
+
+    private static Path commandLogDir(String envLogDir, String logName) {
+        restoreProperty("omb.log.name", logName);
+        Map<String, String> env = new HashMap<>();
+        if (envLogDir != null) {
+            env.put("OMB_LOG_DIR", envLogDir);
+        }
+        DriverProcess.configureCommandEnvironment(env);
+        return Path.of(env.get("OMB_LOG_DIR"));
+    }
+
+    @Test
+    void shutdownKillsADriverStartedWithoutExec() throws Exception {
+        Path childPid = dir.resolve("child.pid");
+        // The child ignores the closed input, like a hung driver
+        Process wrapper =
+                new ProcessBuilder(
+                                "/bin/sh",
+                                "-c",
+                                "sleep 120 </dev/null & echo $! > \"$0.tmp\"; mv \"$0.tmp\" \"$0\"; wait",
+                                childPid.toString())
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (!Files.exists(childPid) && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        ProcessHandle child =
+                ProcessHandle.of(Long.parseLong(Files.readString(childPid).trim())).orElseThrow();
+        assertThat(child.isAlive()).isTrue();
+
+        new DriverProcess("wrapped driver", wrapper).stopOnShutdown();
+
+        assertThat(wrapper.isAlive()).isFalse();
+        assertThat(child.isAlive()).isFalse();
+    }
+
+    @Test
+    void stopKillsADriverStartedWithoutExec() throws Exception {
+        Process leaf =
+                new ProcessBuilder("sleep", "120").redirectErrorStream(true).start();
+        TimedOutProcess wrapper =
+                new TimedOutProcess() {
+                    @Override
+                    public Stream<ProcessHandle> descendants() {
+                        return Stream.of(leaf.toHandle());
+                    }
+                };
+
+        new DriverProcess("wrapped driver", wrapper).stop(new Failures());
+
+        assertThat(leaf.waitFor(5, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
@@ -466,6 +536,11 @@ class DriverProcessTest {
                 throw new IllegalThreadStateException("process is still running");
             }
             return 137;
+        }
+
+        @Override
+        public Stream<ProcessHandle> descendants() {
+            return Stream.empty();
         }
 
         @Override

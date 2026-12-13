@@ -199,19 +199,25 @@ Two consequences matter for driver authors:
 ## Isolated driver JVM (`ProcessWorker` and `DriverProcessMain`)
 
 [`ProcessWorker`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/ProcessWorker.java)
-runs the selected driver in a child JVM. It resolves the bundle(s) and classpath and delegates the
-child JVM to the package-private `DriverProcess`. On every `initializeDriver` call:
+runs the selected driver in a child process. It resolves the bundle(s) and delegates the child to the
+package-private `DriverProcess`. On every `initializeDriver` call:
 
 1. the previous driver process is stopped, if one is running;
-2. `ProcessWorker` reads `driverClass` from the driver YAML and resolves the plugin bundle(s) through
-   `PluginRegistry`, or from its driver location when `--driver-location` is used in local mode;
-3. `ProcessWorker` builds the classpath with `RuntimeClasspath` and logs any warnings;
-4. `DriverProcess` starts `java` from its own `java.home`. It passes an argument file in a
-   temporary `omb-driver-*` directory, removes the `CLASSPATH` environment variable, and inherits
-   stdout and stderr;
+2. `ProcessWorker` reads `driver` (a `descriptorVersion: 2` bundle ID) or `driverClass` (a version 1
+   driver) from the driver YAML and resolves the plugin bundle(s) through `PluginRegistry`. With
+   `--driver-location` in local mode it loads the version 2 bundle in that directory instead;
+3. for a version 1 driver, `ProcessWorker` builds the classpath with `RuntimeClasspath` and logs any
+   warnings;
+4. `DriverProcess` starts the child, removing `CLASSPATH` and the worker token from its environment and
+   inheriting stdout and stderr. A version 2 bundle runs its `command` in the bundle directory. A
+   version 1 driver runs `java` from the supervisor's `java.home`, with an argument file in a
+   temporary `omb-driver-*` directory;
 5. `DriverProcess` waits up to `omb.driver.startupTimeoutSeconds` (default 120 s) for the child to
    write its port file;
 6. `ProcessWorker` sends the driver YAML via `POST /initialize-driver`.
+
+The rest of this section describes version 1 drivers; what a version 2 command receives is listed in
+[Runtime and plugins](../reference/runtime-and-plugins.md#pluginyaml).
 
 The child JVM options come from the `omb.driver.jvmOpts` system property or the
 `OMB_DRIVER_JVM_OPTS` environment variable. The launch scripts always set `OMB_DRIVER_JVM_OPTS` from
@@ -240,7 +246,8 @@ Process lifetime:
 - `ProcessWorker.stopAll()` stops only the producers, consumers and driver inside the child. The
   process keeps running until the next driver is initialized or the worker is closed.
 - To terminate the child, the supervisor closes stdin and waits 10 s. If the process is still running,
-  it destroys it and waits 5 s, then kills it forcibly and waits another 5 s.
+  it destroys it and waits 5 s, then kills it forcibly and waits another 5 s. Child processes of the
+  command are destroyed with it, so a launch script that does not `exec` leaves no driver behind.
 - If a forwarded call fails and the child has exited, the error message includes the exit code.
 
 ## Plugin discovery and the shared runtime

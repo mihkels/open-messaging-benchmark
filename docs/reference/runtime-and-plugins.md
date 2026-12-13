@@ -131,12 +131,15 @@ Descriptor version 2 bundles declare a self-contained command rather than a Java
 When launching a `descriptorVersion: 2` bundle, the supervisor runs `command[0]` with working
 directory set to the bundle directory, followed by remaining `command` elements, `--port-file`,
 `--token-file`, and any `--tag key=value` flags. `CLASSPATH` and `OMB_WORKER_TOKEN` are stripped from
-the child environment; `OMB_JAVA_HOME`, `OMB_LOG_DIR`, `OMB_LOG_FORMAT`, and `OMB_DRIVER_JVM_OPTS`
-are forwarded when configured.
+the child environment. `OMB_JAVA_HOME` and `OMB_LOG_DIR` are always set; `OMB_LOG_DIR` is the absolute
+path of the supervisor's log directory. `OMB_LOG_FORMAT` and `OMB_DRIVER_JVM_OPTS` are forwarded when
+configured.
 
 `descriptorVersion: 1` bundles (`driverApiVersion: 2`, `drivers`, `classpath`, `optionalClasspath`,
 `classReferenceProperties`, `javaVersion`) remain temporarily supported as a fallback and must not
-mix v2 fields (`protocolVersion`, `command`); v2 bundles reject v1 fields.
+mix v2 fields (`protocolVersion`, `command`); v2 bundles reject v1 fields. All bundles shipped with
+the benchmark still use version 1; its fields are described in
+[Packaging a plugin](../development/packaging-a-plugin.md#pluginyaml).
 
 Invalid bundles are reported with every problem found. See
 [Packaging a plugin](../development/packaging-a-plugin.md) for building one.

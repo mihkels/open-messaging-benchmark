@@ -173,16 +173,14 @@ class DriverProcess {
             }
         }
 
-        String envLogDir = env.get(LOG_DIR_ENV);
-        if (envLogDir == null || envLogDir.isBlank()) {
-            String logName = System.getProperty(LOG_NAME_PROPERTY);
-            if (logName != null && !logName.isBlank()) {
-                Path parent = Path.of(logName).getParent();
-                if (parent != null) {
-                    env.put(LOG_DIR_ENV, parent.toString());
-                }
-            }
+        // Absolute, because the command runs in the bundle directory, which may be read-only, while
+        // its log belongs next to the supervisor's
+        String logDir = env.get(LOG_DIR_ENV);
+        if (logDir == null || logDir.isBlank()) {
+            Path parent = Path.of(System.getProperty(LOG_NAME_PROPERTY, "")).getParent();
+            logDir = parent == null ? "" : parent.toString();
         }
+        env.put(LOG_DIR_ENV, Path.of(logDir).toAbsolutePath().normalize().toString());
 
         String logFormat = System.getProperty(LOG_FORMAT_PROPERTY);
         if (logFormat != null && !logFormat.isBlank()) {
@@ -426,10 +424,12 @@ class DriverProcess {
         try {
             if (!closing.waitFor(10, TimeUnit.SECONDS)) {
                 failures.add(new TimeoutException(DRIVER_PROCESS + closing.pid() + " did not stop"));
+                List<ProcessHandle> children = closing.descendants().toList();
+                children.forEach(ProcessHandle::destroy);
                 closing.destroy();
-                if (!closing.waitFor(5, TimeUnit.SECONDS)) {
-                    closing.destroyForcibly();
-                    if (!closing.waitFor(5, TimeUnit.SECONDS)) {
+                if (!awaitExit(closing, children)) {
+                    killForcibly(closing, children);
+                    if (!awaitExit(closing, children)) {
                         failures.add(
                                 new TimeoutException(
                                         DRIVER_PROCESS + closing.pid() + " did not exit after being killed"));
@@ -438,9 +438,10 @@ class DriverProcess {
             }
         } catch (InterruptedException e) {
             failures.addInterruption(e);
-            closing.destroyForcibly();
+            List<ProcessHandle> children = closing.descendants().toList();
+            killForcibly(closing, children);
             try {
-                if (!closing.waitFor(5, TimeUnit.SECONDS)) {
+                if (!awaitExit(closing, children)) {
                     failures.add(
                             new TimeoutException("Interrupted driver process did not exit after being killed"));
                 }
@@ -456,6 +457,28 @@ class DriverProcess {
             }
             processStopped = true;
         }
+    }
+
+    // A command that starts the driver without exec has it as a child, which outlives a kill of the
+    // command alone. Callers list the children first: once the command exits, they are orphans.
+    private static void killForcibly(Process command, List<ProcessHandle> children) {
+        children.forEach(ProcessHandle::destroyForcibly);
+        command.destroyForcibly();
+    }
+
+    private static boolean awaitExit(Process command, List<ProcessHandle> children)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        if (!command.waitFor(5, TimeUnit.SECONDS)) {
+            return false;
+        }
+        while (children.stream().anyMatch(ProcessHandle::isAlive)) {
+            if (System.nanoTime() > deadline) {
+                return false;
+            }
+            Thread.sleep(50);
+        }
+        return true;
     }
 
     boolean isStopped() {
@@ -480,13 +503,14 @@ class DriverProcess {
         try {
             if (!current.waitFor(5, TimeUnit.SECONDS)) {
                 log.warn("Driver process {} did not stop during shutdown, killing it", current.pid());
-                current.destroyForcibly();
-                if (!current.waitFor(5, TimeUnit.SECONDS)) {
+                List<ProcessHandle> children = current.descendants().toList();
+                killForcibly(current, children);
+                if (!awaitExit(current, children)) {
                     log.error("Driver process {} did not exit after being killed", current.pid());
                 }
             }
         } catch (InterruptedException _) {
-            current.destroyForcibly();
+            killForcibly(current, current.descendants().toList());
             Thread.currentThread().interrupt();
         }
         if (!current.isAlive() && directory != null) {

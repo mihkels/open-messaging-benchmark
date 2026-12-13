@@ -79,8 +79,9 @@ bundle directory, and invokes `command` with the following appended flags:
 
 ### Environment variables
 
-- **Forwarded / provided:** `OMB_LOG_DIR`, `OMB_LOG_FORMAT`, `OMB_JAVA_HOME`, and
-  `OMB_DRIVER_JVM_OPTS` (when set).
+- **Always set:** `OMB_LOG_DIR`, the absolute path of the supervisor's log directory, and
+  `OMB_JAVA_HOME`.
+- **Forwarded when set:** `OMB_LOG_FORMAT` and `OMB_DRIVER_JVM_OPTS`.
 - **Removed:** `CLASSPATH` and `OMB_WORKER_TOKEN` are stripped from the child environment so the
   driver cannot inherit host classpath entries or the public worker API token.
 

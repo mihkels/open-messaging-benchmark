@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 
 class ZipfianKeyDistributorTest {
+    // SEM-MSG-03: Zipfian alias table over zipf-0..zipf-(keys-1) with (i+1)^(-exponent) weights
     @Test
     void samplesExpectedTopShares() {
         int keys = 1000;

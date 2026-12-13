@@ -20,6 +20,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class RandomNanoTest {
+    // SEM-MSG-02: RANDOM_NANO selects uniformly from the 10_000-key pool
     @Test
     void spreadsKeysAcrossTheWholeRange() {
         KeyDistributor distributor = KeyDistributor.build(KeyDistributorType.RANDOM_NANO);

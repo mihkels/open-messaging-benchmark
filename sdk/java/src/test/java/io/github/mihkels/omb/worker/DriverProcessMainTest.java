@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class DriverProcessMainTest {
 
+    // PROTO-LAUNCH-02: accepts repeated --tag key=value arguments
     @Test
     void parsesTagArguments() {
         assertThat(DriverProcessMain.commonTags(List.of("run_id=r-1", "driver=Kafka", "empty=")))
@@ -55,6 +56,7 @@ class DriverProcessMainTest {
         }
     }
 
+    // PROTO-LAUNCH-01: --port-file and --token-file appear at most once
     @Test
     void rejectsARepeatedFileFlag() {
         Path first = DriverProcessMain.once(null, "--port-file", "/tmp/a");

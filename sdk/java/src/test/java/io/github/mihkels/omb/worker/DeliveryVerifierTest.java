@@ -67,6 +67,7 @@ class DeliveryVerifierTest {
         assertThat(buffer.order()).isEqualTo(ByteOrder.LITTLE_ENDIAN);
     }
 
+    // SEM-VER-05: payloads shorter than 20 bytes or without 0x4F4D4256 magic are unstamped
     @Test
     void unstampedAndShortPayloadsAreNotStamped() {
         assertThat(DeliveryStamp.isStamped(new byte[10])).isFalse();
@@ -77,6 +78,7 @@ class DeliveryVerifierTest {
                 .hasSize(DeliveryStamp.LENGTH);
     }
 
+    // SEM-VER-07: 65_536-entry sliding bitset classifies NEW, NEW_OUT_OF_ORDER, and DUPLICATE
     @Test
     void windowTellsNewReorderedAndDuplicateNumbers() {
         SequenceWindow window = new SequenceWindow();
@@ -106,6 +108,7 @@ class DeliveryVerifierTest {
         assertThat(window.record(size + 2)).isEqualTo(Outcome.DUPLICATE);
     }
 
+    // SEM-VER-05, SEM-VER-08: unstamped payloads ignored; classification updates verification totals
     @Test
     void sharesStatePerSubscriptionAndIgnoresUnstampedMessages() {
         WorkerStats stats = new WorkerStats(new SimpleMeterRegistry());

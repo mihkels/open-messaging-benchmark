@@ -38,6 +38,7 @@ class LatencyMetricTest {
         assertThat(registry.get("clamped").timer().count()).isEqualTo(2);
     }
 
+    // SEM-LAT-05: negative end-to-end latencies are skipped while zero is recorded
     @Test
     void skewTolerantMetricRecordsZeroSkipsNegativesAndClampsAboveTheMaximum() {
         LatencyMetric metric = LatencyMetric.skewTolerant(1_000, "skewed", "test", registry);

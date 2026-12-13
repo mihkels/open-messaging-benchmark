@@ -1,0 +1,81 @@
+{
+  "clauseIds" : [ "SEM-RATE-02" ],
+  "description" : "Uniform rate limiter slot spacing intervalNs = round(1_000_000_000.0 / opsPerSec) using half-up rounding, covering sub-1, integer, exact half-tie, and high rates.",
+  "cases" : [ {
+    "name" : "sub-1-millihertz",
+    "opsPerSec" : 0.001,
+    "expectedIntervalNs" : 1000000000000
+  }, {
+    "name" : "sub-1-tenth",
+    "opsPerSec" : 0.1,
+    "expectedIntervalNs" : 10000000000
+  }, {
+    "name" : "sub-1-quarter",
+    "opsPerSec" : 0.25,
+    "expectedIntervalNs" : 4000000000
+  }, {
+    "name" : "sub-1-repeating",
+    "opsPerSec" : 0.3,
+    "expectedIntervalNs" : 3333333333
+  }, {
+    "name" : "sub-1-half",
+    "opsPerSec" : 0.5,
+    "expectedIntervalNs" : 2000000000
+  }, {
+    "name" : "integer-1",
+    "opsPerSec" : 1.0,
+    "expectedIntervalNs" : 1000000000
+  }, {
+    "name" : "integer-3-round-down",
+    "opsPerSec" : 3.0,
+    "expectedIntervalNs" : 333333333
+  }, {
+    "name" : "integer-6-round-up",
+    "opsPerSec" : 6.0,
+    "expectedIntervalNs" : 166666667
+  }, {
+    "name" : "integer-7",
+    "opsPerSec" : 7.0,
+    "expectedIntervalNs" : 142857143
+  }, {
+    "name" : "exact-half-tie-1024",
+    "opsPerSec" : 1024.0,
+    "expectedIntervalNs" : 976563
+  }, {
+    "name" : "exact-half-tie-5120",
+    "opsPerSec" : 5120.0,
+    "expectedIntervalNs" : 195313
+  }, {
+    "name" : "exact-half-tie-25600",
+    "opsPerSec" : 25600.0,
+    "expectedIntervalNs" : 39063
+  }, {
+    "name" : "exact-half-tie-16m",
+    "opsPerSec" : 1.6E7,
+    "expectedIntervalNs" : 63
+  }, {
+    "name" : "exact-half-tie-400m",
+    "opsPerSec" : 4.0E8,
+    "expectedIntervalNs" : 3
+  }, {
+    "name" : "exact-half-tie-2b",
+    "opsPerSec" : 2.0E9,
+    "expectedIntervalNs" : 1
+  }, {
+    "name" : "high-rate-4b-rounds-zero",
+    "opsPerSec" : 4.0E9,
+    "expectedIntervalNs" : 0
+  }, {
+    "name" : "integer-1000",
+    "opsPerSec" : 1000.0,
+    "expectedIntervalNs" : 1000000
+  }, {
+    "name" : "high-rate-1m",
+    "opsPerSec" : 1000000.0,
+    "expectedIntervalNs" : 1000
+  }, {
+    "name" : "high-rate-10m",
+    "opsPerSec" : 1.0E7,
+    "expectedIntervalNs" : 100
+  } ]
+}

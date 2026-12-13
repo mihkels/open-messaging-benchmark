@@ -41,6 +41,18 @@ coordinator ──worker API (HTTP/2 / TLS)──> worker supervisor (Java)
 - **Public worker API vs. driver process protocol:** `GET /health` and `POST /set-run-id` belong to
   the supervisor's public worker API and are not served by the driver child process.
 
+## Clause identifiers
+
+Every normative launch, handshake, and HTTP transport rule has a stable, unique clause ID of the
+form `PROTO-<SECTION>-NN` with one rule per clause so conformance tests and SDK code can cite it
+directly. Clause IDs are **never reused or renumbered**; retired rules remain marked deprecated
+rather than having their numbers reassigned.
+
+| Section prefix |                     Scope                      |
+|----------------|------------------------------------------------|
+| `PROTO-LAUNCH` | CLI flags, token/port handshake, and stdin EOF |
+| `PROTO-HTTP`   | HTTP/1.1 auth, media types, and endpoint rules |
+
 ## Launch contract
 
 Before spawning a driver process, the supervisor creates an owner-only temporary work directory
@@ -58,24 +70,24 @@ bundle directory, and invokes `command` with the following appended flags:
 | `--token-file` | yes      | Path inside the work directory holding the 32-byte base64url bearer token                   |
 | `--tag`        | zero+    | Repeated `key=value` metric tags (`run_id`, `workload`, `driver`) when run tags are present |
 
-- `--port-file` and `--token-file` appear at most once; a missing or repeated flag must fail startup
-  with exit status `2`.
-- Every protocol v1 driver executable **must accept** repeated `--tag key=value` flags without
-  failing; acting on them (for example, attaching them to metrics) is optional in v1, so drivers
-  that omit metrics ignore them.
+- **PROTO-LAUNCH-01:** `--port-file` and `--token-file` appear at most once; a missing or repeated
+  flag must fail startup with exit status `2`.
+- **PROTO-LAUNCH-02:** Every protocol v1 driver executable **must accept** repeated `--tag key=value`
+  flags without failing; acting on them (for example, attaching them to metrics) is optional in v1,
+  so drivers that omit metrics ignore them.
 
 ### Work directory handshake
 
-1. **Read and delete the token:** the child reads the UTF-8 bearer token from `--token-file` (32
-   random bytes, base64url-encoded without padding), trims surrounding whitespace, rejects an empty
-   token, and **deletes `--token-file`** immediately after reading it so the secret does not stay on
-   disk.
-2. **Bind loopback:** the child opens an HTTP/1.1 server bound strictly to `127.0.0.1` on an
-   ephemeral port (`port 0`).
-3. **Write the port atomically:** the child writes the decimal ASCII port number to a sibling
-   temporary file (such as `port.tmp`) and atomically renames it onto `--port-file`. The supervisor
-   polls for `--port-file` up to the startup timeout (`120` seconds by default, configured via
-   `omb.driver.startupTimeoutSeconds`).
+1. **PROTO-LAUNCH-03 (Read and delete the token):** the child reads the UTF-8 bearer token from
+   `--token-file` (32 random bytes, base64url-encoded without padding), trims surrounding
+   whitespace, rejects an empty token, and **deletes `--token-file`** immediately after reading it
+   so the secret does not stay on disk.
+2. **PROTO-LAUNCH-04 (Bind loopback):** the child opens an HTTP/1.1 server bound strictly to
+   `127.0.0.1` on an ephemeral port (`port 0`).
+3. **PROTO-LAUNCH-05 (Write the port atomically):** the child writes the decimal ASCII port number
+   to a sibling temporary file (such as `port.tmp`) and atomically renames it onto `--port-file`.
+   The supervisor polls for `--port-file` up to the startup timeout (`120` seconds by default,
+   configured via `omb.driver.startupTimeoutSeconds`).
 
 ### Environment variables
 
@@ -86,10 +98,10 @@ bundle directory, and invokes `command` with the following appended flags:
 
 ### Lifetime and exit codes
 
-- **Stdin EOF means exit:** the supervisor keeps standard input connected as a pipe (`PIPE`) and
-  never writes to it. When standard input reaches `EOF` (because the supervisor closed it or died),
-  the driver process must run an orderly shutdown (closing its HTTP server and driver resources) and
-  exit with status `0` promptly.
+- **PROTO-LAUNCH-06 (Stdin EOF means exit):** the supervisor keeps standard input connected as a
+  pipe (`PIPE`) and never writes to it. When standard input reaches `EOF` (because the supervisor
+  closed it or died), the driver process must run an orderly shutdown (closing its HTTP server and
+  driver resources) and exit with status `0` promptly.
 - **Supervisor escalation:** during an ordinary stop (`DriverProcess.stop`), the supervisor waits up
   to `10` seconds after closing stdin, sends `SIGTERM`, waits `5` seconds, and sends `SIGKILL` if
   the child is still alive (or force-kills it immediately if the stop wait is interrupted). During
@@ -103,11 +115,12 @@ bundle directory, and invokes `command` with the following appended flags:
 
 - **Transport:** plain `HTTP/1.1` over `127.0.0.1:<port>`. TLS and HTTP/2 remain on the
   coordinator-to-supervisor leg.
-- **Authentication:** every endpoint requires `Authorization: Bearer <token>` matching the token
-  from `--token-file` in constant time. Missing or invalid tokens return `401` with
-  `WWW-Authenticate: Bearer`.
-- **Content-Type on `POST`:** every `POST` request must use `Content-Type: application/json` (or
-  `application/yaml` for `POST /initialize-driver`); other media types return `415`.
+- **PROTO-HTTP-01 (Authentication):** every endpoint requires `Authorization: Bearer <token>`
+  matching the token from `--token-file` in constant time. Missing or invalid tokens return `401`
+  with `WWW-Authenticate: Bearer`.
+- **PROTO-HTTP-02 (`Content-Type` on `POST`):** every `POST` request must use
+  `Content-Type: application/json` (or `application/yaml` for `POST /initialize-driver`); other
+  media types return `415`.
 - **Error body:** `400` and `500` responses return JSON `{"kind": "<kind>", "message": "<text>"}`
   without Java class names:
   - `invalid_request` (`400`): malformed JSON/YAML, missing required fields, or invalid driver
@@ -140,24 +153,33 @@ bundle directory, and invokes `command` with the following appended flags:
 
 ### `GET /info` lifecycle
 
-1. **Pre-init (right after startup):** `client` and `capabilities` are `null` or omitted;
-   `protocolVersion`, `sdk`, and `runtime` are populated so the supervisor can check protocol
-   compatibility before sending configuration.
-2. **Post-init (after `POST /initialize-driver`):** `client` (for example `"kafka-clients 4.0.0"` or
-   `"librdkafka 2.16.0"`) and `capabilities` (`headers`, `partitionTelemetry`,
-   `sharedSubscriptions`) reflect the initialized driver and configuration. Both remain available
-   after `POST /stop-all` until the process exits. If `POST /stop-all` fails or times out, the
-   supervisor does not treat `GET /info` as proof of cleanup and retires the child process (closing
-   stdin, escalating if needed, and confirming exit) before starting another driver.
+- **PROTO-HTTP-03:** `GET /info` follows three lifecycle states:
+  1. **Pre-init (right after startup):** `client` and `capabilities` are `null` or omitted;
+     `protocolVersion`, `sdk`, and `runtime` are populated so the supervisor can check protocol
+     compatibility before sending configuration.
+  2. **Post-init (after `POST /initialize-driver`):** `client` (for example `"kafka-clients 4.0.0"`
+     or `"librdkafka 2.16.0"`) and `capabilities` (`headers`, `partitionTelemetry`,
+     `sharedSubscriptions`) reflect the initialized driver and configuration. Both remain available
+     after `POST /stop-all` until the process exits. If `POST /stop-all` fails or times out, the
+     supervisor does not treat `GET /info` as proof of cleanup and retires the child process
+     (closing stdin, escalating if needed, and confirming exit) before starting another driver.
+
+### Initialization and metrics
+
+- **PROTO-HTTP-04:** `POST /initialize-driver` accepts the raw driver configuration YAML inline in
+  the request body and resolves any relative paths (such as `captureFile` or keystore paths) from
+  the bundle working directory (`cwd`).
+- **PROTO-HTTP-05:** `GET /metrics` is optional in protocol v1: when implemented, it returns
+  Prometheus text exposition metrics with status `200`; otherwise it returns `404`, which the
+  supervisor tolerates.
 
 ### Histograms and `load.gc`
 
-- All latency histograms (`publishLatency`, `publishDelayLatency`, `publishScheduleLatency`,
-  `endToEndLatency`, and per-partition histograms) are serialized as base64-encoded **HdrHistogram V2
-  compressed** byte buffers (`Histogram.encodeIntoCompressedByteBuffer`).
-- `PeriodStats.load.gc` is optional and nullable so runtimes without stop-the-world garbage
-  collection omit it or send `null`.
-- `GET /period-stats` and `GET /cumulative-latencies` consume and reset their respective measurement
-  window on read and are not replayable; if a response is lost in transit, the supervisor treats the
-  poll as failed rather than retrying for the same window.
+- **PROTO-HTTP-06:** `GET /period-stats` and `GET /cumulative-latencies` consume and reset their
+  respective measurement window on read and are not replayable (if a response is lost in transit,
+  the supervisor treats the poll as failed rather than retrying for the same window). All latency
+  histograms (`publishLatency`, `publishDelayLatency`, `publishScheduleLatency`, `endToEndLatency`,
+  and per-partition histograms) are serialized as base64-encoded **HdrHistogram V2 compressed**
+  byte buffers (`Histogram.encodeIntoCompressedByteBuffer`). `PeriodStats.load.gc` is optional and
+  nullable so runtimes without stop-the-world garbage collection omit it or send `null`.
 

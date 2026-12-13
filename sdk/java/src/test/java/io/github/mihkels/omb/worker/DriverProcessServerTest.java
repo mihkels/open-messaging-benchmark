@@ -105,6 +105,7 @@ class DriverProcessServerTest {
         }
     }
 
+    // PROTO-HTTP-01, SEM-ERR-04: Bearer token validated in constant time; missing/invalid returns 401
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "Bearer ", "Bearer wrong-token", "Basic abc"})
@@ -138,6 +139,7 @@ class DriverProcessServerTest {
         verifyNoInteractions(worker);
     }
 
+    // PROTO-HTTP-04, PROTO-HTTP-05: inline YAML /initialize-driver and /metrics endpoint
     @Test
     void servesMetricsAndInitializesFromYamlWithTheTokenWithoutLocalPathRoute() throws Exception {
         String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
@@ -175,6 +177,7 @@ class DriverProcessServerTest {
                 .isEqualTo(404);
     }
 
+    // PROTO-HTTP-03: GET /info JSON payload
     @Test
     void servesDriverInfoWhenPresentAnd404WhenEmpty() throws Exception {
         String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
@@ -199,6 +202,8 @@ class DriverProcessServerTest {
         assertThat(actual).isEqualTo(expected);
     }
 
+    // PROTO-HTTP-02, SEM-ERR-01, SEM-ERR-02, SEM-ERR-03, SEM-ERR-04, SEM-ERR-05: 415 media-type
+    // check and ErrorResponse JSON mapping without Java class names
     @Test
     void rejectsUnsupportedPostContentTypesAndMapsErrors() throws Exception {
         String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
@@ -353,6 +358,7 @@ class DriverProcessServerTest {
         verify(worker).createProducers(List.of("topic-1"));
     }
 
+    // PROTO-HTTP-06: /period-stats and /cumulative-latencies routes
     @Test
     void forwardsProducerConsumerStatsRoutesAndEnforcesLifecycleState() throws Exception {
         String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
@@ -456,6 +462,7 @@ class DriverProcessServerTest {
         assertThat(tokens).hasSize(100);
     }
 
+    // PROTO-LAUNCH-03: reads UTF-8 token, trims whitespace, and deletes --token-file
     @Test
     void readsAndDeletesTheTokenFile() throws IOException {
         Path tokenFile = SecureTempFiles.createFile(tempDir.resolve(DriverProcessServer.TOKEN_FILE));

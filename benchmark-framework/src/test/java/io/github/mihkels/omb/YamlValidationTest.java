@@ -134,13 +134,28 @@ class YamlValidationTest {
     }
 
     @Test
-    void driverConfigurationWithoutADriverClassIsRejected() throws IOException {
-        String file = write("driver", "name: fixture\nbrokerUrl: localhost\n").toString();
+    void driverConfigurationRequiresDriverOrDriverClass() throws IOException {
+        String missing = write("driver-missing", "name: fixture\nbrokerUrl: localhost\n").toString();
 
-        assertThatThrownBy(() -> Benchmark.readDriverConfig(file))
+        assertThatThrownBy(() -> Benchmark.readDriverConfig(missing))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(
-                        "Invalid driver configuration " + file + ": required property 'driverClass' not found");
+                .hasMessageContaining("Invalid driver configuration " + missing)
+                .hasMessageContaining("driver");
+
+        String blank = write("driver-blank", "name: fixture\ndriver: \"   \"\n").toString();
+        assertThatThrownBy(() -> Benchmark.readDriverConfig(blank))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid driver configuration " + blank + ": driver must not be blank");
+
+        String v2Only = write("driver-v2", "name: fixture\ndriver: kafka\n").toString();
+        assertThat(Benchmark.readDriverConfig(v2Only)).containsEntry("driver", "kafka");
+
+        String both =
+                write("driver-both", "name: fixture\ndriver: kafka\ndriverClass: com.example.Driver\n")
+                        .toString();
+        assertThat(Benchmark.readDriverConfig(both))
+                .containsEntry("driver", "kafka")
+                .containsEntry("driverClass", "com.example.Driver");
     }
 
     private void assertRejected(String yaml, String violation) throws IOException {

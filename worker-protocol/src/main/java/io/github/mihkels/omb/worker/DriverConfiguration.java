@@ -18,5 +18,8 @@ import org.jspecify.annotations.Nullable;
 public class DriverConfiguration {
     public @Nullable String name;
 
+    public @Nullable String driver;
+
+    // Temporary v1 fallback; #631 makes driver required and drops driverClass from the schema
     public @Nullable String driverClass;
 }

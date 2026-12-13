@@ -147,9 +147,9 @@ public final class Benchmark {
         @Parameter(
                 names = {"--driver-location", "--legacy-driver-name"},
                 description =
-                        "Load the driver from this plugin bundle directory, unpackaged driver module"
-                                + " directory or jar instead of the installed plugin bundles (local runs only)."
-                                + " --legacy-driver-name is a deprecated alias")
+                        "Load the driver from this descriptor v2 plugin bundle directory instead of the"
+                                + " installed plugin bundles (local runs only). --legacy-driver-name is a"
+                                + " deprecated alias")
         public @Nullable String driverLocation;
 
         @Parameter(description = "Workloads")
@@ -352,7 +352,28 @@ public final class Benchmark {
     static Map<String, Object> readDriverConfig(String path) {
         JsonNode document = mapper.readTree(new File(path));
         YamlSchemas.validate(YamlSchemas.DRIVER, document, "Invalid driver configuration " + path);
-        return driverConfigReader.readValue(document);
+        Map<String, Object> config = driverConfigReader.readValue(document);
+        String driver = nonBlankString(config, "driver", path);
+        // Temporary v1 fallback: #631 makes driver required and rejects driverClass without driver
+        String driverClass = nonBlankString(config, "driverClass", path);
+        if (driver == null && driverClass == null) {
+            throw new IllegalArgumentException(
+                    "Invalid driver configuration " + path + ": must specify a driver (or driverClass)");
+        }
+        return config;
+    }
+
+    private static @Nullable String nonBlankString(
+            Map<String, Object> config, String key, String path) {
+        if (!config.containsKey(key)) {
+            return null;
+        }
+        Object value = config.get(key);
+        if (!(value instanceof String s) || s.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Invalid driver configuration " + path + ": " + key + " must not be blank");
+        }
+        return s;
     }
 
     // Workloads keyed and ordered by file name without extension

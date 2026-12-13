@@ -169,6 +169,52 @@ public final class PluginFixtures {
     }
 
     /**
+     * Writes a {@code descriptorVersion: 2} {@code plugin.yaml} to {@code dir}.
+     *
+     * @param dir the bundle directory
+     * @param id the plugin id
+     * @param command the command argv list
+     * @param extraYaml additional descriptor content
+     * @return {@code dir}
+     * @throws IOException if the descriptor cannot be written
+     */
+    public static Path v2Descriptor(Path dir, String id, List<String> command, String extraYaml)
+            throws IOException {
+        Files.createDirectories(dir);
+        String yaml =
+                """
+                descriptorVersion: 2
+                id: %s
+                version: 1.0
+                protocolVersion: 1
+                command:
+                %s%s"""
+                        .formatted(
+                                id,
+                                command.stream().map(arg -> "  - " + arg + "\n").collect(Collectors.joining()),
+                                extraYaml);
+        Files.writeString(dir.resolve(PluginBundle.DESCRIPTOR_FILE), yaml);
+        return dir;
+    }
+
+    /**
+     * Writes an executable POSIX shell script inside {@code file} with mode {@code 0755}.
+     *
+     * @param file the script path to write
+     * @param scriptBody the shell script contents
+     * @return {@code file}
+     * @throws IOException if the file cannot be written or marked executable
+     */
+    public static Path executableScript(Path file, String scriptBody) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, scriptBody, StandardCharsets.UTF_8);
+        if (!file.toFile().setExecutable(true)) {
+            throw new IOException("Could not mark " + file + " executable");
+        }
+        return file;
+    }
+
+    /**
      * Source of a driver whose topic name prefix is computed by {@code prefixExpression}.
      *
      * @param className the fully qualified driver class name

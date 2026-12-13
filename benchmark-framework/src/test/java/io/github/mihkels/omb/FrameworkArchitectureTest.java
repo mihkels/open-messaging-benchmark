@@ -212,16 +212,17 @@ class FrameworkArchitectureTest {
                     .that()
                     .resideInAPackage(PLUGIN_PACKAGE + "..")
                     .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(
-                            ROOT_PACKAGE,
-                            WORKER_PACKAGE + "..",
-                            UTILS_PACKAGE + "..",
-                            METRICS_PACKAGE + "..",
-                            DRIVER_API_PACKAGE + "..")
+                    .dependOnClassesThat(
+                            resideInAnyPackage(
+                                            ROOT_PACKAGE,
+                                            WORKER_PACKAGE + "..",
+                                            UTILS_PACKAGE + "..",
+                                            METRICS_PACKAGE + "..",
+                                            DRIVER_API_PACKAGE + "..")
+                                    .and(not(resideInAPackage(COMMANDS_PACKAGE + ".."))))
                     .because(
                             "plugin discovery and classpath resolution depend only on"
-                                    + " plugin and worker-protocol utilities");
+                                    + " plugin and worker-protocol command metadata");
 
     @ArchTest
     static final ArchRule WORKER_DOES_NOT_DEPEND_ON_COORDINATOR =

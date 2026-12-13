@@ -13,6 +13,7 @@
  */
 package io.github.mihkels.omb.worker;
 
+import io.github.mihkels.omb.plugin.PluginBundle;
 import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.utils.SecureTempFiles;
 import java.io.File;
@@ -58,6 +59,10 @@ class DriverProcess {
                     WorkerTimeouts.REQUEST_PROPERTY,
                     WorkerTimeouts.STOP_PROPERTY);
     private static final String LOG_NAME_PROPERTY = "omb.log.name";
+    private static final String LOG_FORMAT_PROPERTY = "omb.log.format";
+    private static final String JAVA_HOME_ENV = "OMB_JAVA_HOME";
+    private static final String LOG_DIR_ENV = "OMB_LOG_DIR";
+    private static final String LOG_FORMAT_ENV = "OMB_LOG_FORMAT";
     private static final String DRIVER_PROCESS = "Driver process ";
     private static final String DRIVER_LOG_NAME = "benchmark-driver";
 
@@ -104,7 +109,96 @@ class DriverProcess {
     }
 
     /**
+     * Starts the descriptor v2 bundle executable and waits until it serves the worker API.
+     *
+     * @param bundle the validated {@code descriptorVersion: 2} plugin bundle
+     * @param metricTags common tags of every metric of the process, such as the run id
+     * @param closed whether the owning worker was closed meanwhile, in which case the process is told
+     *     to exit
+     * @throws IOException if the bundle directory, executable, or work directory cannot be accessed
+     * @throws InterruptedException if interrupted while waiting for the process
+     */
+    void start(PluginBundle bundle, Map<String, String> metricTags, BooleanSupplier closed)
+            throws IOException, InterruptedException {
+        if (!bundle.descriptor().isV2()) {
+            throw new IllegalArgumentException(
+                    "Descriptor v2 bundle is required to start driver command, got descriptorVersion "
+                            + bundle.descriptor().descriptorVersion());
+        }
+        Path realBundleDir = bundle.directory().toRealPath();
+        Path executable = bundle.executable();
+
+        String newToken = BearerTokenAuth.newToken();
+        Path directory = prepareWorkDir(newToken);
+        Path portFile = directory.resolve(PORT_FILE);
+        Path tokenFile = directory.resolve(TOKEN_FILE);
+
+        List<String> declaredCommand = bundle.descriptor().command();
+        List<String> argv = new ArrayList<>(declaredCommand.size() + 4 + metricTags.size() * 2);
+        argv.add(executable.toString());
+        for (int i = 1; i < declaredCommand.size(); i++) {
+            argv.add(declaredCommand.get(i));
+        }
+        argv.add("--port-file");
+        argv.add(portFile.toString());
+        argv.add("--token-file");
+        argv.add(tokenFile.toString());
+        metricTags.forEach((key, value) -> {
+            argv.add("--tag");
+            argv.add(key + "=" + value);
+        });
+
+        ProcessBuilder builder =
+                new ProcessBuilder(argv)
+                        .directory(realBundleDir.toFile())
+                        .redirectOutput(ProcessBuilder.Redirect.INHERIT)
+                        .redirectError(ProcessBuilder.Redirect.INHERIT)
+                        .redirectInput(ProcessBuilder.Redirect.PIPE);
+        configureCommandEnvironment(builder.environment());
+        log.debug("Driver process command: {} in {}", argv, realBundleDir);
+        launchAndConnect(builder, portFile, newToken, closed);
+    }
+
+    static void configureCommandEnvironment(Map<String, String> env) {
+        env.remove("CLASSPATH");
+        // The child checks its own per-process token and has no use for the public worker token,
+        // so the public token is not passed down to it
+        env.remove(BearerTokenAuth.TOKEN_ENV);
+
+        String envJavaHome = env.get(JAVA_HOME_ENV);
+        if (envJavaHome == null || envJavaHome.isBlank()) {
+            String javaHome = System.getProperty("java.home");
+            if (javaHome != null && !javaHome.isBlank()) {
+                env.put(JAVA_HOME_ENV, javaHome);
+            }
+        }
+
+        String envLogDir = env.get(LOG_DIR_ENV);
+        if (envLogDir == null || envLogDir.isBlank()) {
+            String logName = System.getProperty(LOG_NAME_PROPERTY);
+            if (logName != null && !logName.isBlank()) {
+                Path parent = Path.of(logName).getParent();
+                if (parent != null) {
+                    env.put(LOG_DIR_ENV, parent.toString());
+                }
+            }
+        }
+
+        String logFormat = System.getProperty(LOG_FORMAT_PROPERTY);
+        if (logFormat != null && !logFormat.isBlank()) {
+            env.put(LOG_FORMAT_ENV, logFormat);
+        }
+
+        String jvmOpts = System.getProperty(JvmOptions.PROPERTY);
+        if (jvmOpts != null && !jvmOpts.isBlank()) {
+            env.put(JvmOptions.ENV, jvmOpts);
+        }
+    }
+
+    /**
      * Starts the JVM and waits until it serves the worker API.
+     *
+     * <p>Temporary v1 fallback; removed in #631.
      *
      * @param classpath the driver process classpath
      * @param metricTags common tags of every metric of the process, such as the run id

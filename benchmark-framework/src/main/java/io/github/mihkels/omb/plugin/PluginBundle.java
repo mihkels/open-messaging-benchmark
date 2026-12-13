@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
 import java.util.ArrayList;
@@ -24,11 +25,13 @@ import java.util.List;
 import java.util.regex.PatternSyntaxException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
- * A driver plugin bundle: a directory with a {@code plugin.yaml} descriptor and its jars.
+ * A driver plugin bundle: a directory with a {@code plugin.yaml} descriptor and its executable or
+ * jars.
  *
  * @param directory the bundle directory
  * @param descriptor the parsed descriptor
@@ -36,6 +39,18 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 public record PluginBundle(Path directory, PluginDescriptor descriptor) {
 
     public static final String DESCRIPTOR_FILE = "plugin.yaml";
+
+    // Temporary v1 fallback; removed in #631
+    private static final List<String> V1_ONLY_FIELDS =
+            List.of(
+                    "driverApiVersion",
+                    "javaVersion",
+                    "drivers",
+                    "classpath",
+                    "optionalClasspath",
+                    "classReferenceProperties");
+    // Temporary v1 fallback; removed in #631
+    private static final List<String> V2_ONLY_FIELDS = List.of("protocolVersion", "command");
 
     private static final ObjectMapper MAPPER =
             YAMLMapper.builder()
@@ -50,9 +65,14 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
         if (!Files.isRegularFile(file)) {
             throw new PluginException("Plugin bundle " + dir + " has no " + DESCRIPTOR_FILE);
         }
+        JsonNode tree;
         PluginDescriptor descriptor;
         try {
-            descriptor = MAPPER.readValue(file.toFile(), PluginDescriptor.class);
+            tree = MAPPER.readTree(file.toFile());
+            if (tree == null || tree.isMissingNode() || tree.isNull()) {
+                throw new PluginException("Invalid plugin descriptor " + file + ": file is empty");
+            }
+            descriptor = MAPPER.treeToValue(tree, PluginDescriptor.class);
         } catch (JacksonException e) {
             throw new PluginException(
                     "Invalid plugin descriptor " + file + ": " + e.getOriginalMessage(), e);
@@ -60,25 +80,154 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
         if (descriptor == null) {
             throw new PluginException("Invalid plugin descriptor " + file + ": file is empty");
         }
-        List<String> errors = descriptor.validate();
+        List<String> errors = new ArrayList<>(descriptor.validate());
+        rejectExplicitNullFields(tree, descriptor, errors);
         if (!errors.isEmpty()) {
             throw new PluginException(
                     "Invalid plugin descriptor " + file + ":\n  - " + String.join("\n  - ", errors));
         }
         PluginBundle bundle = new PluginBundle(dir, descriptor);
-        bundle.classpath(); // fail fast on missing jars
+        if (descriptor.isV2()) {
+            bundle.executable(); // fail fast on missing or unsafe executable
+        } else {
+            // Temporary v1 fallback; removed in #631
+            bundle.classpath(); // fail fast on missing jars
+        }
         return bundle;
     }
 
+    private static void rejectExplicitNullFields(
+            JsonNode tree, PluginDescriptor descriptor, List<String> errors) {
+        if (!tree.isObject()) {
+            return;
+        }
+        if (descriptor.isV2()) {
+            for (String field : V1_ONLY_FIELDS) {
+                if (tree.has(field) && tree.get(field).isNull()) {
+                    errors.add(field + " is not allowed in descriptorVersion 2");
+                }
+            }
+        } else if (descriptor.isV1()) {
+            // Temporary v1 fallback; removed in #631
+            for (String field : V2_ONLY_FIELDS) {
+                if (tree.has(field) && tree.get(field).isNull()) {
+                    errors.add(field + " is not allowed in descriptorVersion 1");
+                }
+            }
+        }
+    }
+
     public String id() {
-        return descriptor.id();
+        String id = descriptor.id();
+        return id == null ? "" : id;
+    }
+
+    /**
+     * Resolves and validates the executable for a {@code descriptorVersion: 2} bundle, checking that
+     * the path and symlink target remain strictly inside the canonical bundle directory.
+     *
+     * @return the canonical path to the executable inside the bundle directory
+     */
+    public Path executable() {
+        if (!descriptor.isV2()) {
+            throw new IllegalStateException(
+                    "executable() is only supported for descriptorVersion 2 bundles");
+        }
+        List<String> command = descriptor.command();
+        if (command.isEmpty()) {
+            throw new PluginException("Plugin bundle '" + id() + "' at " + directory + " has no command");
+        }
+        String commandFirst = command.getFirst();
+        if (commandFirst == null || commandFirst.isBlank()) {
+            throw new PluginException(
+                    "Plugin bundle '" + id() + "' at " + directory + ": command executable is blank");
+        }
+        Path relative;
+        try {
+            relative = Path.of(commandFirst.replace('\\', '/'));
+        } catch (InvalidPathException e) {
+            throw new PluginException(
+                    "Plugin bundle '" + id() + "': invalid command executable '" + commandFirst + "'", e);
+        }
+        if (relative.isAbsolute()
+                || commandFirst.startsWith("/")
+                || commandFirst.startsWith("\\")
+                || commandFirst.contains("*")
+                || commandFirst.contains("?")) {
+            throw new PluginException(
+                    "Plugin bundle '"
+                            + id()
+                            + "': command executable '"
+                            + commandFirst
+                            + "' must be a relative path without wildcards");
+        }
+        Path realDir;
+        try {
+            realDir = directory.toRealPath();
+        } catch (IOException e) {
+            throw new PluginException(
+                    "Cannot resolve plugin bundle directory " + directory + " for '" + id() + "'", e);
+        }
+        Path candidate = realDir.resolve(relative).normalize();
+        if (!candidate.startsWith(realDir) || candidate.equals(realDir)) {
+            throw new PluginException(
+                    "Plugin bundle '"
+                            + id()
+                            + "': command executable '"
+                            + commandFirst
+                            + "' escapes "
+                            + realDir);
+        }
+        if (!Files.isRegularFile(candidate)) {
+            throw new PluginException(
+                    "Plugin bundle '"
+                            + id()
+                            + "' at "
+                            + directory
+                            + ": command executable '"
+                            + commandFirst
+                            + "' does not exist or is not a regular file");
+        }
+        if (!Files.isExecutable(candidate)) {
+            throw new PluginException(
+                    "Plugin bundle '"
+                            + id()
+                            + "' at "
+                            + directory
+                            + ": command executable '"
+                            + commandFirst
+                            + "' is not executable");
+        }
+        Path realExecutable;
+        try {
+            realExecutable = candidate.toRealPath();
+        } catch (IOException e) {
+            throw new PluginException(
+                    "Cannot resolve command executable '" + commandFirst + "' in bundle '" + id() + "'", e);
+        }
+        if (!realExecutable.startsWith(realDir) || realExecutable.equals(realDir)) {
+            throw new PluginException(
+                    "Plugin bundle '"
+                            + id()
+                            + "': command executable '"
+                            + commandFirst
+                            + "' resolves outside "
+                            + realDir);
+        }
+        return realExecutable;
     }
 
     /**
      * Resolves the bundle classpath to existing absolute paths, in declaration order. Plain entries
      * must exist, wildcard entries may match nothing.
+     *
+     * <p>Temporary v1 fallback; removed in #631.
      */
     public List<Path> classpath() {
+        if (!descriptor.isV1()) {
+            throw new IllegalStateException(
+                    "classpath() is only supported for descriptorVersion 1 bundles");
+        }
         List<Path> result = new ArrayList<>();
         for (String entry : descriptor.classpath()) {
             List<Path> resolved = resolve(entry);

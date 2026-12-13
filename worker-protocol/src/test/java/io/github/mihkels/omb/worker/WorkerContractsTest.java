@@ -84,8 +84,10 @@ class WorkerContractsTest {
 
         DriverConfiguration configuration = new DriverConfiguration();
         configuration.name = "kafka";
+        configuration.driver = "kafka";
         configuration.driverClass = "com.example.Driver";
         assertThat(configuration.name).isEqualTo("kafka");
+        assertThat(configuration.driver).isEqualTo("kafka");
         assertThat(configuration.driverClass).isEqualTo("com.example.Driver");
     }
 

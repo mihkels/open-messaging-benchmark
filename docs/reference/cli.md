@@ -44,7 +44,7 @@ bin/benchmark [options] <workload.yaml>...
 | `--fail-on-warning`     |                       | Exit with status `3` when a completed run's validity is `warning` or `invalid`                                                                                                                   |
 | `--repeat`              | Count                 | Run each combination this many times and write a summary of the run-to-run spread; overrides the workload's `repeat`. Default `1`. See [Behavior](#behavior)                                     |
 | `-c`, `--csv`           | Directory             | Convert all `*.json` results in the directory to `results-<epoch seconds>.csv` in the current directory and exit                                                                                 |
-| `--driver-location`     | Path                  | Local mode only: load the driver from this plugin bundle directory, driver module directory or jar instead of the installed plugins                                                              |
+| `--driver-location`     | Path                  | Local mode only: load the driver from this descriptor v2 plugin bundle directory instead of the installed plugins                                                                                |
 | `-h`, `--help`          |                       | Print usage and exit                                                                                                                                                                             |
 
 Positional arguments are workload files. `--legacy-driver-name` is accepted as a deprecated alias of

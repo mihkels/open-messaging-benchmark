@@ -38,6 +38,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.apache.pulsar.PulsarVersion;
 import org.apache.pulsar.client.admin.PulsarAdmin;
 import org.apache.pulsar.client.admin.PulsarAdminBuilder;
 import org.apache.pulsar.client.admin.PulsarAdminException;
@@ -650,6 +651,24 @@ class PulsarBenchmarkDriverTest {
         assertThat(driver.getTopicNamePrefix()).startsWith("persistent://benchmark/ns-");
         driver.close();
         return clientBuilder;
+    }
+
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new PulsarBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^pulsar-client \\S*\\d\\S*$");
+
+        try (var version = mockStatic(PulsarVersion.class)) {
+            version.when(PulsarVersion::getVersion).thenReturn("unknown");
+            assertThat(new PulsarBenchmarkDriver().clientLibrary())
+                    .isPresent()
+                    .get()
+                    .asString()
+                    .matches("^pulsar-client \\S*\\d\\S*$");
+        }
     }
 
     private static void set(Object target, String name, Object value) throws Exception {

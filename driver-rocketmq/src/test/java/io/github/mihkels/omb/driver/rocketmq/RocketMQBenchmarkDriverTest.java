@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -131,6 +132,21 @@ class RocketMQBenchmarkDriverTest {
         verify(driver.admin).shutdown();
         driver.close();
         verify(shared, times(1)).shutdown();
+    }
+
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new RocketMQBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^rocketmq-client \\S*\\d\\S*$");
+
+        assertThat(RocketMQBenchmarkDriver.clientLibrary(Optional.of("rocketmq-client")))
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^rocketmq-client \\S*\\d\\S*$");
     }
 
     private static Path configPath() {

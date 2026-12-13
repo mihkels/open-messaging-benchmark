@@ -28,17 +28,28 @@ import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.jms.config.JMSConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import javax.jms.Connection;
 import javax.jms.ConnectionFactory;
 import javax.jms.JMSContext;
@@ -47,6 +58,7 @@ import javax.jms.MessageConsumer;
 import javax.jms.Session;
 import javax.jms.Topic;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 public class JMSBenchmarkDriverTest {
     @Test
@@ -70,6 +82,189 @@ public class JMSBenchmarkDriverTest {
     @Test
     void supportsHeaders() {
         assertTrue(new JMSBenchmarkDriver().supportsHeaders());
+    }
+
+    @Test
+    void reportsJmsApiBeforeInitAndFallsBackWhenFactoryLacksMetadata() throws Exception {
+        JMSBenchmarkDriver driver = new JMSBenchmarkDriver();
+        Optional<String> preInit = driver.clientLibrary();
+        assertTrue(preInit.isPresent());
+        assertTrue(preInit.get().matches("^jakarta\\.jms-api \\S*\\d\\S*$"));
+
+        set(driver, "connectionFactory", new NoArgFactory());
+        assertEquals(preInit, driver.clientLibrary());
+    }
+
+    @Test
+    void reportsInitializedJmsProviderFromManifestAndPomProperties(@TempDir Path temp)
+            throws Exception {
+        byte[] factoryBytes = readClassBytes(NoArgFactory.class);
+        Path manifestJar = temp.resolve("manifest-provider.jar");
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_TITLE, "demo-jms-provider");
+        manifest.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_VERSION, "2.4.0");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(manifestJar), manifest)) {
+            writeJarEntry(out, NoArgFactory.class, factoryBytes);
+        }
+        try (URLClassLoader loader = providerClassLoader(manifestJar)) {
+            ConnectionFactory factory =
+                    (ConnectionFactory)
+                            Class.forName(NoArgFactory.class.getName(), true, loader)
+                                    .getConstructor()
+                                    .newInstance();
+            JMSBenchmarkDriver driver = new JMSBenchmarkDriver();
+            set(driver, "connectionFactory", factory);
+            assertEquals(Optional.of("demo-jms-provider 2.4.0"), driver.clientLibrary());
+        }
+
+        Path pomJar = temp.resolve("pom-provider.jar");
+        Manifest emptyManifest = new Manifest();
+        emptyManifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(pomJar), emptyManifest)) {
+            writeJarEntry(out, NoArgFactory.class, factoryBytes);
+            out.putNextEntry(new JarEntry("META-INF/maven/com.example/pom-jms/pom.xml"));
+            out.write("<project/>".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+            out.putNextEntry(new JarEntry("META-INF/maven/com.example/pom-jms/pom.properties"));
+            out.write("artifactId=pom-jms\nversion=3.1.0\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        try (URLClassLoader loader = providerClassLoader(pomJar)) {
+            ConnectionFactory factory =
+                    (ConnectionFactory)
+                            Class.forName(NoArgFactory.class.getName(), true, loader)
+                                    .getConstructor()
+                                    .newInstance();
+            JMSBenchmarkDriver driver = new JMSBenchmarkDriver();
+            set(driver, "connectionFactory", factory);
+            assertEquals(Optional.of("pom-jms 3.1.0"), driver.clientLibrary());
+        }
+
+        Path titleOnlyManifestJar = temp.resolve("title-only-provider.jar");
+        Manifest titleOnlyManifest = new Manifest();
+        titleOnlyManifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        titleOnlyManifest.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_TITLE, "titled-jms");
+        titleOnlyManifest.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_VERSION, "unknown");
+        try (JarOutputStream out =
+                new JarOutputStream(Files.newOutputStream(titleOnlyManifestJar), titleOnlyManifest)) {
+            writeJarEntry(out, NoArgFactory.class, factoryBytes);
+            out.putNextEntry(new JarEntry("META-INF/maven/com.example/titled-jms/pom.properties"));
+            out.write("artifactId=ignored\nversion=4.2.0\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        try (URLClassLoader loader = providerClassLoader(titleOnlyManifestJar)) {
+            ConnectionFactory factory =
+                    (ConnectionFactory)
+                            Class.forName(NoArgFactory.class.getName(), true, loader)
+                                    .getConstructor()
+                                    .newInstance();
+            JMSBenchmarkDriver driver = new JMSBenchmarkDriver();
+            set(driver, "connectionFactory", factory);
+            assertEquals(Optional.of("titled-jms 4.2.0"), driver.clientLibrary());
+        }
+
+        Path blankPomJar = temp.resolve("blank-pom-provider.jar");
+        Manifest blankVersionManifest = new Manifest();
+        blankVersionManifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        blankVersionManifest.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_TITLE, "   ");
+        try (JarOutputStream out =
+                new JarOutputStream(Files.newOutputStream(blankPomJar), blankVersionManifest)) {
+            writeJarEntry(out, NoArgFactory.class, factoryBytes);
+            out.putNextEntry(new JarEntry("META-INF/maven/com.example/blank-jms/pom.properties"));
+            out.write("artifactId=blank-jms\nversion=unknown\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        try (URLClassLoader loader = providerClassLoader(blankPomJar)) {
+            ConnectionFactory factory =
+                    (ConnectionFactory)
+                            Class.forName(NoArgFactory.class.getName(), true, loader)
+                                    .getConstructor()
+                                    .newInstance();
+            JMSBenchmarkDriver driver = new JMSBenchmarkDriver();
+            set(driver, "connectionFactory", factory);
+            assertTrue(driver.clientLibrary().orElseThrow().matches("^jakarta\\.jms-api \\S*\\d\\S*$"));
+        }
+
+        ClassLoader noCodeSourceLoader =
+                new ClassLoader(JMSBenchmarkDriverTest.class.getClassLoader()) {
+                    @Override
+                    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                        if (NoArgFactory.class.getName().equals(name)) {
+                            Class<?> loaded = findLoadedClass(name);
+                            if (loaded == null) {
+                                loaded = defineClass(name, factoryBytes, 0, factoryBytes.length);
+                            }
+                            if (resolve) {
+                                resolveClass(loaded);
+                            }
+                            return loaded;
+                        }
+                        return super.loadClass(name, resolve);
+                    }
+                };
+        ConnectionFactory noSourceFactory =
+                (ConnectionFactory)
+                        Class.forName(NoArgFactory.class.getName(), true, noCodeSourceLoader)
+                                .getConstructor()
+                                .newInstance();
+        JMSBenchmarkDriver noSourceDriver = new JMSBenchmarkDriver();
+        set(noSourceDriver, "connectionFactory", noSourceFactory);
+        assertTrue(
+                noSourceDriver.clientLibrary().orElseThrow().matches("^jakarta\\.jms-api \\S*\\d\\S*$"));
+
+        Path corruptJar = temp.resolve("corrupt-provider.jar");
+        try (JarOutputStream out =
+                new JarOutputStream(Files.newOutputStream(corruptJar), emptyManifest)) {
+            writeJarEntry(out, NoArgFactory.class, factoryBytes);
+        }
+        try (URLClassLoader loader = providerClassLoader(corruptJar)) {
+            ConnectionFactory factory =
+                    (ConnectionFactory)
+                            Class.forName(NoArgFactory.class.getName(), true, loader)
+                                    .getConstructor()
+                                    .newInstance();
+            Files.writeString(corruptJar, "not-a-jar");
+            JMSBenchmarkDriver driver = new JMSBenchmarkDriver();
+            set(driver, "connectionFactory", factory);
+            assertTrue(driver.clientLibrary().orElseThrow().matches("^jakarta\\.jms-api \\S*\\d\\S*$"));
+        }
+    }
+
+    private static URLClassLoader providerClassLoader(Path jar) throws Exception {
+        return new URLClassLoader(
+                new URL[] {jar.toUri().toURL()}, JMSBenchmarkDriverTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (NoArgFactory.class.getName().equals(name)) {
+                    Class<?> loaded = findLoadedClass(name);
+                    if (loaded == null) {
+                        loaded = findClass(name);
+                    }
+                    if (resolve) {
+                        resolveClass(loaded);
+                    }
+                    return loaded;
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+    }
+
+    private static byte[] readClassBytes(Class<?> type) throws IOException {
+        String resource = type.getName().replace('.', '/') + ".class";
+        try (InputStream in = type.getClassLoader().getResourceAsStream(resource)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            in.transferTo(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static void writeJarEntry(JarOutputStream out, Class<?> type, byte[] bytes)
+            throws IOException {
+        out.putNextEntry(new JarEntry(type.getName().replace('.', '/') + ".class"));
+        out.write(bytes);
+        out.closeEntry();
     }
 
     @Test

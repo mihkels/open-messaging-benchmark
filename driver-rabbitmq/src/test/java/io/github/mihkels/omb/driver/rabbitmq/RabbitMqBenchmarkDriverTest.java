@@ -278,6 +278,15 @@ class RabbitMqBenchmarkDriverTest {
         Object invoke(String method, Object[] args) throws Throwable;
     }
 
+    @Test
+    void reportsClientLibraryWithVersion() {
+        Optional<String> library = new RabbitMqBenchmarkDriver().clientLibrary();
+        assertTrue(library.isPresent());
+        assertTrue(
+                library.get().matches("^amqp-client \\S*\\d\\S*$"),
+                () -> "Unexpected client library value: " + library.get());
+    }
+
     private static final class TestProducer implements BenchmarkProducer {
         private final AtomicInteger closes = new AtomicInteger();
 

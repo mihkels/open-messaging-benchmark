@@ -326,6 +326,15 @@ class PravegaBenchmarkDriverTest {
         verify(fixture.streams).close();
     }
 
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new PravegaBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^pravega-client \\S*\\d\\S*$");
+    }
+
     private static final class Fixture {
         private final PravegaBenchmarkDriver driver = new PravegaBenchmarkDriver();
         private final StreamManager streams = mock(StreamManager.class);

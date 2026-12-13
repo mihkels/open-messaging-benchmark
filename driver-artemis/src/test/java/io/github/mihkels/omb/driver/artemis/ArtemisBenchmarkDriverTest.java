@@ -220,6 +220,15 @@ class ArtemisBenchmarkDriverTest {
                 .withCauseInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new ArtemisBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^artemis-core-client \\S*\\d\\S*$");
+    }
+
     private static void setField(ArtemisBenchmarkDriver driver, String name, Object value)
             throws ReflectiveOperationException {
         Field field = ArtemisBenchmarkDriver.class.getDeclaredField(name);

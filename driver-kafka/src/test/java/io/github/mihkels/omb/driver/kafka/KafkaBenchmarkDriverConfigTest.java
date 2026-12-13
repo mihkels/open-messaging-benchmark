@@ -13,6 +13,7 @@
  */
 package io.github.mihkels.omb.driver.kafka;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -112,6 +113,15 @@ class KafkaBenchmarkDriverConfigTest {
             assertThrows(MismatchedInputException.class, () -> driver.initialize(configuration, registry));
             clients.verifyNoInteractions();
         }
+    }
+
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new KafkaBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^kafka-clients \\S*\\d\\S*$");
     }
 
     private static Object field(KafkaBenchmarkDriver driver, String name) throws Exception {

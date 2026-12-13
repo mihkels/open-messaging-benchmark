@@ -187,4 +187,13 @@ class NatsStreamingBenchmarkDriverTest {
         assertThatThrownBy(() -> driver.createProducer("after-close").join())
                 .hasCauseInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new NatsStreamingBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^java-nats-streaming \\S*\\d\\S*$");
+    }
 }

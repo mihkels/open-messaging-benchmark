@@ -17,6 +17,7 @@ import com.github.brainlag.nsq.NSQProducer;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.Failures;
@@ -38,6 +39,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -78,6 +80,12 @@ public class NsqBenchmarkDriver implements BenchmarkDriver {
     @Override
     public String getTopicNamePrefix() {
         return "Nsq-Benchmark";
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        return ClientLibraries.fromClass(
+                "nsq-client", NSQProducer.class, "com.github.brainlag", "nsq-client");
     }
 
     @Override

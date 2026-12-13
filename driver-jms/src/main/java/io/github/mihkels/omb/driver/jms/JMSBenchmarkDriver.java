@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.jms;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConfiguredClasses;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
@@ -23,15 +24,23 @@ import io.github.mihkels.omb.driver.Failures;
 import io.github.mihkels.omb.driver.jms.config.JMSConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringReader;
 import java.lang.reflect.Constructor;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.CodeSource;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 import javax.jms.Connection;
 import javax.jms.ConnectionFactory;
@@ -165,6 +174,77 @@ public class JMSBenchmarkDriver implements BenchmarkDriver {
             return delegate.getTopicNamePrefix();
         }
         return config.topicNamePrefix;
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        ConnectionFactory factory = connectionFactory;
+        if (factory != null) {
+            Optional<String> provider = detectProviderLibrary(factory.getClass());
+            if (provider.isPresent()) {
+                return provider;
+            }
+        }
+        return ClientLibraries.fromClass(
+                "jakarta.jms-api", ConnectionFactory.class, "jakarta.jms", "jakarta.jms-api");
+    }
+
+    private static Optional<String> detectProviderLibrary(Class<?> factoryClass) {
+        Package pkg = factoryClass.getPackage();
+        String title = null;
+        String version = null;
+        if (pkg != null) {
+            title = normalizeToken(pkg.getImplementationTitle());
+            version = normalizeToken(pkg.getImplementationVersion());
+            if (title != null && version != null) {
+                return ClientLibraries.format(title, version);
+            }
+        }
+        return detectProviderFromJar(factoryClass, title, version);
+    }
+
+    private static Optional<String> detectProviderFromJar(
+            Class<?> factoryClass, @Nullable String title, @Nullable String version) {
+        CodeSource source = factoryClass.getProtectionDomain().getCodeSource();
+        if (source == null || source.getLocation() == null) {
+            return Optional.empty();
+        }
+        try {
+            Path location = Path.of(source.getLocation().toURI());
+            if (!Files.isRegularFile(location)) {
+                return Optional.empty();
+            }
+            try (JarFile jar = new JarFile(location.toFile())) {
+                Enumeration<JarEntry> entries = jar.entries();
+                while (entries.hasMoreElements()) {
+                    JarEntry entry = entries.nextElement();
+                    String entryName = entry.getName();
+                    if (entryName.startsWith("META-INF/maven/") && entryName.endsWith("/pom.properties")) {
+                        Properties props = new Properties();
+                        try (InputStream in = jar.getInputStream(entry)) {
+                            props.load(in);
+                        }
+                        String name = title != null ? title : normalizeToken(props.getProperty("artifactId"));
+                        String resolvedVersion =
+                                version != null ? version : normalizeToken(props.getProperty("version"));
+                        if (name != null && resolvedVersion != null) {
+                            return ClientLibraries.format(name, resolvedVersion);
+                        }
+                    }
+                }
+            }
+        } catch (IOException | URISyntaxException | RuntimeException e) {
+            log.debug("Failed to inspect JMS provider metadata for {}", factoryClass.getName(), e);
+        }
+        return Optional.empty();
+    }
+
+    private static @Nullable String normalizeToken(@Nullable String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.strip();
+        return trimmed.isEmpty() || "unknown".equalsIgnoreCase(trimmed) ? null : trimmed;
     }
 
     @Override

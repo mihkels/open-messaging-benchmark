@@ -24,6 +24,7 @@ import dlshade.org.apache.distributedlog.api.namespace.NamespaceBuilder;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.ResourceCreator;
@@ -34,6 +35,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -109,6 +111,15 @@ public class DlogBenchmarkDriver implements BenchmarkDriver {
     @Override
     public String getTopicNamePrefix() {
         return "test-stream";
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        return ClientLibraries.fromClass(
+                "distributedlog-core-shaded",
+                NamespaceBuilder.class,
+                "org.apache.distributedlog",
+                "distributedlog-core-shaded");
     }
 
     @Override

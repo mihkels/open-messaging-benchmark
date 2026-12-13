@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.rocketmq;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.Failures;
@@ -26,6 +27,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -296,6 +298,15 @@ public class RocketMQ5BenchmarkDriver implements BenchmarkDriver {
 
     public boolean isAdminAclEnabled() {
         return !rmqClientConfig.adminAccessKey.isBlank() && !rmqClientConfig.adminSecretKey.isBlank();
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        return ClientLibraries.fromClass(
+                "rocketmq-client-java",
+                ClientServiceProvider.class,
+                "org.apache.rocketmq",
+                "rocketmq-client-java");
     }
 
     @Override

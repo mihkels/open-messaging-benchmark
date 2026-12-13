@@ -121,4 +121,38 @@ class KopBenchmarkDriverTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("bootstrap.servers is not set");
     }
+
+    @Test
+    void reportsActiveClientLibrariesWithVersions() throws Exception {
+        KopBenchmarkDriver driver = new KopBenchmarkDriver();
+        assertThat(driver.clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^kafka-clients \\S*\\d\\S* / pulsar-client \\S*\\d\\S*$");
+
+        var configField = KopBenchmarkDriver.class.getDeclaredField("config");
+        configField.setAccessible(true);
+
+        configField.set(driver, new Config(ClientType.KAFKA, ClientType.KAFKA, null, 100L, ""));
+        assertThat(driver.clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^kafka-clients \\S*\\d\\S*$");
+
+        configField.set(driver, new Config(ClientType.PULSAR, ClientType.KAFKA, null, 100L, ""));
+        assertThat(driver.clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^kafka-clients \\S*\\d\\S* / pulsar-client \\S*\\d\\S*$");
+
+        configField.set(driver, new Config(ClientType.KAFKA, ClientType.PULSAR, null, 100L, ""));
+        assertThat(driver.clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^kafka-clients \\S*\\d\\S* / pulsar-client \\S*\\d\\S*$");
+    }
 }

@@ -70,6 +70,15 @@ import org.junit.jupiter.api.Test;
 
 class MqttBenchmarkDriverTest {
     @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new MqttBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^hivemq-mqtt-client \\S*\\d\\S*$");
+    }
+
+    @Test
     void serverUriWithoutPortUsesMqttDefaultPort() {
         assertThat(MqttBenchmarkDriver.parseServerUri("tcp://broker").getPort()).isEqualTo(1883);
         assertThat(MqttBenchmarkDriver.parseServerUri("broker").getPort()).isEqualTo(1883);

@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.pulsar;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConfiguredClasses;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
@@ -29,10 +30,12 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.apache.pulsar.PulsarVersion;
 import org.apache.pulsar.client.admin.PulsarAdmin;
 import org.apache.pulsar.client.admin.PulsarAdminBuilder;
 import org.apache.pulsar.client.admin.PulsarAdminException;
@@ -184,6 +187,26 @@ public class PulsarBenchmarkDriver implements BenchmarkDriver {
             failures.closeRestoringInterruptNow(admin);
             throw failure;
         }
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        return resolveClientLibrary();
+    }
+
+    /**
+     * Resolves the {@code pulsar-client} library identifier and version.
+     *
+     * @return the formatted {@code pulsar-client} identifier
+     */
+    public static Optional<String> resolveClientLibrary() {
+        Optional<String> fromVersion =
+                ClientLibraries.format("pulsar-client", PulsarVersion.getVersion());
+        if (fromVersion.filter(value -> value.indexOf(' ') >= 0).isPresent()) {
+            return fromVersion;
+        }
+        return ClientLibraries.fromClass(
+                "pulsar-client", PulsarClient.class, "org.apache.pulsar", "pulsar-client-all");
     }
 
     // Batches are bounded by delay and bytes only, and sends never time out, so slow brokers show up

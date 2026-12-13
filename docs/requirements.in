@@ -18,7 +18,7 @@
 #
 
 # Zensical is in beta, so the version is pinned exactly.
-zensical==0.1.5
+zensical==0.1.6
 
 # Zensical cannot run MkDocs plugins yet, so llms.txt is generated from the built site instead.
 llmstxt-standalone==0.2.0

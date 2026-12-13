@@ -39,6 +39,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -126,15 +128,22 @@ public class KopBenchmarkDriver implements BenchmarkDriver {
 
     @Override
     public Optional<String> clientLibrary() {
-        String kafka = KafkaBenchmarkDriver.resolveClientLibrary().orElse("kafka-clients");
         Config current = config;
-        if (current != null
-                && current.producerType() == ClientType.KAFKA
-                && current.consumerType() == ClientType.KAFKA) {
-            return Optional.of(kafka);
+        if (current == null) {
+            return Optional.empty();
         }
-        String pulsar = PulsarBenchmarkDriver.resolveClientLibrary().orElse("pulsar-client");
-        return Optional.of(kafka + " / " + pulsar);
+        // Producer client first, so that Kafka-to-Pulsar and Pulsar-to-Kafka stay separate series
+        return Optional.of(
+                Stream.of(current.producerType(), current.consumerType())
+                        .distinct()
+                        .map(KopBenchmarkDriver::clientLibrary)
+                        .collect(Collectors.joining(" / ")));
+    }
+
+    private static String clientLibrary(ClientType type) {
+        return type == ClientType.KAFKA
+                ? KafkaBenchmarkDriver.resolveClientLibrary().orElse("kafka-clients")
+                : PulsarBenchmarkDriver.resolveClientLibrary().orElse("pulsar-client");
     }
 
     @Override

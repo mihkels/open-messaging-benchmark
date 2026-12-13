@@ -104,6 +104,11 @@ provider. Put the provider jar, with all its dependencies (an "all" or fat jar),
 
 Jars added after the process started are not picked up; restart the workers.
 
+Results record the provider in `metadata.workerClient`, taken from the jar's manifest or, when that
+names no implementation, from the file name. Keep the version in the file name
+(`pulsar-jms-all-6.0.11.jar`), so that runs with different provider versions are not compared as one
+client.
+
 Two scripts add a provider to the distribution tarball in `package/target/` (run
 `mvn clean install -DskipTests` first; the scripts need exactly one
 `openmessaging-benchmark-*-bin.tar.gz` there):

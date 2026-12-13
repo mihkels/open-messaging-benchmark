@@ -123,36 +123,22 @@ class KopBenchmarkDriverTest {
     }
 
     @Test
-    void reportsActiveClientLibrariesWithVersions() throws Exception {
-        KopBenchmarkDriver driver = new KopBenchmarkDriver();
-        assertThat(driver.clientLibrary())
-                .isPresent()
-                .get()
-                .asString()
-                .matches("^kafka-clients \\S*\\d\\S* / pulsar-client \\S*\\d\\S*$");
+    void reportsTheProducerAndConsumerClientLibrariesInThatOrder() throws Exception {
+        assertThat(new KopBenchmarkDriver().clientLibrary()).isEmpty();
 
+        String kafka = "kafka-clients \\S*\\d\\S*";
+        String pulsar = "pulsar-client \\S*\\d\\S*";
+        assertThat(clientLibrary(ClientType.KAFKA, ClientType.KAFKA)).matches(kafka);
+        assertThat(clientLibrary(ClientType.PULSAR, ClientType.PULSAR)).matches(pulsar);
+        assertThat(clientLibrary(ClientType.KAFKA, ClientType.PULSAR)).matches(kafka + " / " + pulsar);
+        assertThat(clientLibrary(ClientType.PULSAR, ClientType.KAFKA)).matches(pulsar + " / " + kafka);
+    }
+
+    private static String clientLibrary(ClientType producer, ClientType consumer) throws Exception {
+        KopBenchmarkDriver driver = new KopBenchmarkDriver();
         var configField = KopBenchmarkDriver.class.getDeclaredField("config");
         configField.setAccessible(true);
-
-        configField.set(driver, new Config(ClientType.KAFKA, ClientType.KAFKA, null, 100L, ""));
-        assertThat(driver.clientLibrary())
-                .isPresent()
-                .get()
-                .asString()
-                .matches("^kafka-clients \\S*\\d\\S*$");
-
-        configField.set(driver, new Config(ClientType.PULSAR, ClientType.KAFKA, null, 100L, ""));
-        assertThat(driver.clientLibrary())
-                .isPresent()
-                .get()
-                .asString()
-                .matches("^kafka-clients \\S*\\d\\S* / pulsar-client \\S*\\d\\S*$");
-
-        configField.set(driver, new Config(ClientType.KAFKA, ClientType.PULSAR, null, 100L, ""));
-        assertThat(driver.clientLibrary())
-                .isPresent()
-                .get()
-                .asString()
-                .matches("^kafka-clients \\S*\\d\\S* / pulsar-client \\S*\\d\\S*$");
+        configField.set(driver, new Config(producer, consumer, null, 100L, ""));
+        return driver.clientLibrary().orElseThrow();
     }
 }

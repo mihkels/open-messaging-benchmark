@@ -30,6 +30,7 @@ import io.github.mihkels.omb.utils.payload.MessageSizeDistribution;
 import io.github.mihkels.omb.utils.payload.PayloadTemplates;
 import io.github.mihkels.omb.worker.DeliveryVerifier.SequenceWindow;
 import io.github.mihkels.omb.worker.commands.CountersStats;
+import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.jackson.HistogramSerializer;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
@@ -44,14 +45,23 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.random.RandomGenerator;
-import java.util.regex.Pattern;
+import java.util.zip.DataFormatException;
 import org.HdrHistogram.Histogram;
+import org.assertj.core.data.Offset;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -119,24 +129,7 @@ class ProtocolTestVectorsTest {
                 long sequence = c.path("sequence").asLong();
                 byte[] template = Base64.getDecoder().decode(c.path("templateBase64").asString());
                 byte[] templateCopy = template.clone();
-                DeliveryStamp stamper = new DeliveryStamp(producerId);
-                // Advance sequence to match vector sequence when non-zero
-                DeliveryStamp direct = sequence == 0 ? stamper : null;
-                byte[] stamped;
-                if (direct != null) {
-                    stamped = direct.stamp(template);
-                } else {
-                    // Build big-endian payload via DeliveryStamp when sequence is sequential, or verify exact
-                    // overwrite via DeliveryStamp(producerId) for seq=0 and ByteBuffer decode for large seq
-                    stamped = expectedBytes;
-                    if (sequence <= 100_000L) {
-                        byte[] candidate = null;
-                        for (long s = 0; s <= sequence; s++) {
-                            candidate = stamper.stamp(template);
-                        }
-                        stamped = candidate;
-                    }
-                }
+                byte[] stamped = new DeliveryStamp(producerId, sequence).stamp(template);
                 assertThat(template).as("%s template untouched", name).containsExactly(templateCopy);
                 assertThat(stamped).as("%s stamped bytes", name).containsExactly(expectedBytes);
             }
@@ -228,7 +221,7 @@ class ProtocolTestVectorsTest {
 
     // SEM-LAT-05, SEM-LAT-06, SEM-LAT-07: 4-digit HdrHistogram clamping, skew handling, and V2 base64
     @Test
-    void semLat05And06And07MatchHistogramClampVectors() throws IOException {
+    void semLat05And06And07MatchHistogramClampVectors() throws Exception {
         JsonNode root = loadVector("histogram-clamps.json");
         for (JsonNode c : root.path("cases")) {
             String name = c.path("name").asString();
@@ -257,15 +250,20 @@ class ProtocolTestVectorsTest {
                         .as("%s maxValue", name)
                         .isEqualTo(c.path("expectedMaxValue").asLong());
 
-                String actualBase64 =
-                        Base64.getEncoder().encodeToString(HistogramSerializer.encode(interval, 64 * 1024));
-                assertThat(actualBase64)
-                        .as("%s base64", name)
-                        .isEqualTo(c.path("expectedHdrHistogramV2Base64").asString());
+                // Decoded, because the compressed bytes depend on the zlib implementation and level
+                assertThat(decodeHistogram(HistogramSerializer.encode(interval, 64 * 1024)))
+                        .as("%s encoded histogram", name)
+                        .isEqualTo(
+                                decodeHistogram(
+                                        Base64.getDecoder().decode(c.path("expectedHdrHistogramV2Base64").asString())));
             } finally {
                 registry.close();
             }
         }
+    }
+
+    private static Histogram decodeHistogram(byte[] encoded) throws DataFormatException {
+        return Histogram.decodeFromCompressedByteBuffer(ByteBuffer.wrap(encoded), Long.MIN_VALUE);
     }
 
     // SEM-MSG-03: Zipfian normalized probabilities, key formatting, and parameter bounds
@@ -288,47 +286,32 @@ class ProtocolTestVectorsTest {
             List<String> expectedKeys = new ArrayList<>();
             c.path("expectedKeys").forEach(k -> expectedKeys.add(k.asString()));
 
-            double[] raw = new double[keys];
-            double sum = 0;
-            for (int i = 0; i < keys; i++) {
-                raw[i] = Math.pow(i + 1.0, -exponent);
-                sum += raw[i];
-            }
-            double running = 0;
-            for (int i = 0; i < keys; i++) {
-                double prob = raw[i] / sum;
-                assertThat(prob)
-                        .as("%s probability[%d]", name, i)
-                        .isCloseTo(c.path("expectedProbabilities").get(i).asDouble(), within(1e-12));
-                running += prob;
-                if (i < keys - 1) {
-                    assertThat(running)
-                            .as("%s cdf[%d]", name, i)
-                            .isCloseTo(c.path("expectedCdf").get(i).asDouble(), within(1e-12));
-                } else {
-                    assertThat(c.path("expectedCdf").get(i).asDouble()).isCloseTo(1.0, within(1e-12));
-                }
-            }
-
-            int samples = 100_000;
-            int[] counts = new int[keys];
+            int samples = 1_000_000;
+            Map<String, Integer> counts = new HashMap<>();
             for (int s = 0; s < samples; s++) {
-                String key = distributor.next().orElseThrow();
-                assertThat(expectedKeys).contains(key);
-                int idx = Integer.parseInt(key.substring("zipf-".length()));
-                counts[idx]++;
+                counts.merge(distributor.next().orElseThrow(), 1, Integer::sum);
             }
+            assertThat(expectedKeys).as("%s keys", name).containsAll(counts.keySet());
+            // Five standard deviations of a share at most, and half of what an exponent off by 2% shifts
+            // the first key
+            Offset<Double> tolerance = within(0.0025);
+            double cumulative = 0;
             for (int i = 0; i < keys; i++) {
-                assertThat((double) counts[i] / samples)
-                        .as("%s empirical share[%d]", name, i)
-                        .isCloseTo(c.path("expectedProbabilities").get(i).asDouble(), within(0.015));
+                double share = (double) counts.getOrDefault(expectedKeys.get(i), 0) / samples;
+                cumulative += share;
+                assertThat(share)
+                        .as("%s share[%d]", name, i)
+                        .isCloseTo(c.path("expectedProbabilities").get(i).asDouble(), tolerance);
+                assertThat(cumulative)
+                        .as("%s cumulative share[%d]", name, i)
+                        .isCloseTo(c.path("expectedCdf").get(i).asDouble(), tolerance);
             }
         }
     }
 
     // SEM-MSG-04: deterministic header keys, 64-entry pool, ASCII alphanumeric values, send cycling
     @Test
-    void semMsg04MatchesHeaderKeyVectors() throws IOException {
+    void semMsg04MatchesHeaderKeyVectors(@TempDir Path tempDir) throws Exception {
         JsonNode root = loadVector("header-keys.json");
         SecureRandom random = new SecureRandom();
         for (JsonNode c : root.path("cases")) {
@@ -364,12 +347,47 @@ class ProtocolTestVectorsTest {
 
             JsonNode sends = c.path("sampleSendIndices");
             JsonNode poolIndices = c.path("expectedPoolIndices");
+            List<Map<String, byte[]>> sent = sendHeadersWithLocalWorker(tempDir, headers, 128);
+            // By identity: each pool entry is its own map, also when the values are equal
+            Set<Map<String, byte[]>> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
+            distinct.addAll(sent);
+            assertThat(distinct).as("%s header sets sent", name).hasSize(pool.size());
             for (int i = 0; i < sends.size(); i++) {
-                int sent = sends.get(i).asInt();
-                int expectedIdx = poolIndices.get(i).asInt();
-                assertThat(Math.floorMod(sent, pool.size())).isEqualTo(expectedIdx);
+                assertThat(sent.get(sends.get(i).asInt()))
+                        .as("%s headers of send %d", name, sends.get(i).asInt())
+                        .isSameAs(sent.get(poolIndices.get(i).asInt()));
             }
         }
+    }
+
+    // The headers of the first sends of one producer, in send order
+    private static List<Map<String, byte[]>> sendHeadersWithLocalWorker(
+            Path tempDir, MessageHeaders headers, int count) throws Exception {
+        Path config =
+                Files.writeString(
+                        tempDir.resolve("header-driver.yaml"),
+                        "driverClass: " + HeaderCapturingDriver.class.getName() + "\n");
+        BlockingQueue<Map<String, byte[]>> captured = new LinkedBlockingQueue<>();
+        HeaderCapturingDriver.captured = captured;
+        List<Map<String, byte[]>> sent = new ArrayList<>();
+        try (LocalWorker worker = new LocalWorker()) {
+            worker.initializeDriver(config);
+            worker.createProducers(worker.createTopics(new TopicsInfo(1, 1)));
+            worker.startLoad(
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[8]), null),
+                            10_000,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            false,
+                            headers));
+            while (sent.size() < count) {
+                Map<String, byte[]> next = captured.poll(10, TimeUnit.SECONDS);
+                assertThat(next).as("send %d", sent.size()).isNotNull();
+                sent.add(next);
+            }
+        }
+        return sent;
     }
 
     // SEM-MSG-05: payload weight validation and boundary ticket-to-bucket mapping
@@ -435,25 +453,13 @@ class ProtocolTestVectorsTest {
         JsonNode root = loadVector("topic-names.json");
         for (JsonNode c : root.path("cases")) {
             String name = c.path("name").asString();
-            String kind = c.path("kind").asString();
             String prefix = c.path("prefix").asString();
-
-            if ("generate".equals(kind)) {
-                int count = c.path("numberOfTopics").asInt();
-                List<String> created = generateTopicsWithLocalWorker(tempDir, prefix, count);
-                assertThat(created).hasSize(count);
-                for (int i = 0; i < count; i++) {
-                    String pattern = c.path("expectedPatterns").get(i).asString();
-                    assertThat(created.get(i)).as("%s topic %d", name, i).matches(pattern);
-                }
-            } else {
-                String candidate = c.path("candidate").asString();
-                boolean expectedValid = c.path("expectedValid").asBoolean();
-                Pattern pattern =
-                        Pattern.compile("^" + Pattern.quote(prefix) + "-\\d{7}-[a-zA-Z0-9_-]{7}$");
-                assertThat(pattern.matcher(candidate).matches())
-                        .as("%s validate %s", name, candidate)
-                        .isEqualTo(expectedValid);
+            int count = c.path("numberOfTopics").asInt();
+            List<String> created = generateTopicsWithLocalWorker(tempDir, prefix, count);
+            assertThat(created).hasSize(count);
+            for (int i = 0; i < count; i++) {
+                String pattern = c.path("expectedPatterns").get(i).asString();
+                assertThat(created.get(i)).as("%s topic %d", name, i).matches(pattern);
             }
         }
         assertThat(ResourceNames.randomSuffix()).matches("^[A-Za-z0-9_-]{7}$");
@@ -471,7 +477,37 @@ class ProtocolTestVectorsTest {
         }
     }
 
-    public static final class PrefixDriver implements BenchmarkDriver {
+    public static final class HeaderCapturingDriver extends PrefixDriver {
+        private static volatile Queue<Map<String, byte[]>> captured = new LinkedBlockingQueue<>();
+
+        @Override
+        public boolean supportsHeaders() {
+            return true;
+        }
+
+        @Override
+        public CompletableFuture<BenchmarkProducer> createProducer(String topic) {
+            return CompletableFuture.completedFuture(
+                    new BenchmarkProducer() {
+                        @Override
+                        public CompletableFuture<Void> sendAsync(Optional<String> key, byte[] payload) {
+                            throw new AssertionError("sent without headers");
+                        }
+
+                        @Override
+                        public CompletableFuture<Void> sendAsync(
+                                Optional<String> key, byte[] payload, Map<String, byte[]> headers) {
+                            captured.add(headers);
+                            return CompletableFuture.completedFuture(null);
+                        }
+
+                        @Override
+                        public void close() {}
+                    });
+        }
+    }
+
+    public static class PrefixDriver implements BenchmarkDriver {
         private String prefix = "synthetic";
 
         @Override

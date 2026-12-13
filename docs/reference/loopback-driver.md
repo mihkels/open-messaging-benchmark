@@ -71,7 +71,7 @@ such as `name` or `driver` are ignored by the driver unless noted):
 | `receiveRate`         | number  | `0`          | Finite `>= 0`; independent receive generator rate (`ops/s`)                   |
 | `receivePayloadSize`  | integer | `1024`       | Must be `> 0`; payload size in bytes for `receiveRate` receives               |
 | `closeTimeoutMillis`  | integer | `5000`       | Must be `> 0`; drain deadline in milliseconds on `close()` / `stop-all`       |
-| `captureFile`         | string  | optional     | Path to an NDJSON message capture file (resolved relative to bundle `cwd`)    |
+| `captureFile`         | string  | optional     | Absolute path of an NDJSON message capture file; a relative path is invalid   |
 | `delayMillis`         | integer | `0`          | Must be `>= 0`; fixed delay in milliseconds added before ack/delivery         |
 | `duplicateEvery`      | integer | `0`          | Must be `>= 0`; when `> 0`, delivers every `N`-th message twice               |
 | `reorderWindow`       | integer | `0`          | Must be `>= 0`; when `> 0`, reorders deliveries across a window of `N`        |
@@ -103,8 +103,9 @@ subscriptions), allowing consumer-only worker runs to be benchmarked without act
 
 When `captureFile` is set, the driver records one newline-delimited JSON (NDJSON) object per
 `sendAsync` call so conformance tests can inspect produced keys, headers, payload sizes, and
-delivery stamps (`SEM-MSG-*`, `SEM-VER-*`). Relative paths resolve against the bundle working
-directory (`PROTO-HTTP-04`).
+delivery stamps (`SEM-MSG-*`, `SEM-VER-*`). The path must be absolute, because relative paths would
+resolve against the bundle directory (`PROTO-HTTP-04`), which may be read-only. The conformance kit
+points it into the work directory it creates for the driver.
 
 Each line is a JSON object with:
 
@@ -132,15 +133,23 @@ when inspecting load payloads.
 ### In-driver fault switches
 
 All fault counters use 1-based send sequence numbers per driver instance (`n = 1, 2, 3, ...`) and
-are disabled when set to `0`:
+are disabled when set to `0`.
+
+Readiness probes (key `"key"` and a 10-byte zero payload, `SEM-MSG-07`) are exempt: they do not
+advance `n`, no fault applies to them, and they are delivered at once, bypassing the reorder window.
+Otherwise `reorderWindow` would hold them back and the run would time out waiting for them, and `n`
+would depend on how many producers were probed.
 
 - **`delayMillis`:** holds send acknowledgement and delivery for `delayMillis` milliseconds.
 - **`duplicateEvery`:** when `n % duplicateEvery == 0` (and not skipped), delivers the message
   twice to each selected subscription consumer, exercising `SEM-VER-07` and `SEM-VER-08`
   `duplicated` counters.
-- **`reorderWindow`:** buffers up to `reorderWindow` consecutive messages and flushes each full
-  window (and any remainder on drain/close) in reverse order so messages arrive out of sequence while
-  remaining inside the `65_536`-entry sliding window, exercising `NEW_OUT_OF_ORDER` (`outOfOrder`).
+- **`reorderWindow`:** buffers up to `reorderWindow` consecutive messages and delivers each full
+  window in reverse order. Only delivery is held back; sends are acknowledged without waiting for the
+  window. A partial window is delivered, also in reverse order, once no message has joined it for
+  `100` ms and on drain/close, so the last messages of a load arrive during `DELIVERY_DRAIN`.
+  Messages arrive out of sequence while remaining inside the `65_536`-entry sliding window,
+  exercising `NEW_OUT_OF_ORDER` (`outOfOrder`).
 - **`dropStampEvery`:** when `n % dropStampEvery == 0`, zeroes the leading 20 bytes of the delivered
   copy before invoking consumer callbacks. Consumers still count `messagesReceived` and
   `bytesReceived`, while delivery verification skips the message per `SEM-VER-05`.

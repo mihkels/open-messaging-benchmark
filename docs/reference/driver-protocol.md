@@ -167,7 +167,7 @@ bundle directory, and invokes `command` with the following appended flags:
 ### Initialization and metrics
 
 - **PROTO-HTTP-04:** `POST /initialize-driver` accepts the raw driver configuration YAML inline in
-  the request body and resolves any relative paths (such as `captureFile` or keystore paths) from
+  the request body and resolves any relative paths (such as keystore paths) from
   the bundle working directory (`cwd`).
 - **PROTO-HTTP-05:** `GET /metrics` is optional in protocol v1: when implemented, it returns
   Prometheus text exposition metrics with status `200`; otherwise it returns `404`, which the

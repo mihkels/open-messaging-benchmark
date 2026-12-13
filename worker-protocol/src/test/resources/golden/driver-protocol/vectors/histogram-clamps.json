@@ -1,6 +1,6 @@
 {
   "clauseIds" : [ "SEM-LAT-06", "SEM-LAT-05", "SEM-LAT-07" ],
-  "description" : "4-significant-digit HdrHistogram clamping and V2 compressed base64 encoding for publish/delay/schedule (60s max) vs end-to-end (skew-tolerant, 12h max).",
+  "description" : "4-significant-digit HdrHistogram clamping and V2 compressed base64 encoding for publish/delay/schedule (60s max) vs end-to-end (skew-tolerant, 12h max). Compare expectedHdrHistogramV2Base64 after decoding: its compressed bytes depend on the zlib implementation and level.",
   "cases" : [ {
     "name" : "end-to-end-negative-skipped",
     "metric" : "endToEndLatency",

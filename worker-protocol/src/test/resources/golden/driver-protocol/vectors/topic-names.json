@@ -1,65 +1,20 @@
 {
   "clauseIds" : [ "SEM-MSG-06" ],
-  "description" : "Topic naming format <prefix>-<7-digit zero-padded index>-<7 random chars from [a-zA-Z0-9_-]> and validation patterns.",
+  "description" : "Topic naming format <prefix>-<7-digit zero-padded index>-<7 random chars from [a-zA-Z0-9_-]>.",
   "cases" : [ {
     "name" : "zero-topics",
-    "kind" : "generate",
     "prefix" : "synthetic",
     "numberOfTopics" : 0,
     "expectedPatterns" : [ ]
   }, {
     "name" : "three-synthetic-topics",
-    "kind" : "generate",
     "prefix" : "synthetic",
     "numberOfTopics" : 3,
     "expectedPatterns" : [ "^synthetic-0000000-[a-zA-Z0-9_-]{7}$", "^synthetic-0000001-[a-zA-Z0-9_-]{7}$", "^synthetic-0000002-[a-zA-Z0-9_-]{7}$" ]
   }, {
     "name" : "ten-kafka-topics",
-    "kind" : "generate",
     "prefix" : "kafka",
     "numberOfTopics" : 10,
     "expectedPatterns" : [ "^kafka-0000000-[a-zA-Z0-9_-]{7}$", "^kafka-0000001-[a-zA-Z0-9_-]{7}$", "^kafka-0000002-[a-zA-Z0-9_-]{7}$", "^kafka-0000003-[a-zA-Z0-9_-]{7}$", "^kafka-0000004-[a-zA-Z0-9_-]{7}$", "^kafka-0000005-[a-zA-Z0-9_-]{7}$", "^kafka-0000006-[a-zA-Z0-9_-]{7}$", "^kafka-0000007-[a-zA-Z0-9_-]{7}$", "^kafka-0000008-[a-zA-Z0-9_-]{7}$", "^kafka-0000009-[a-zA-Z0-9_-]{7}$" ]
-  }, {
-    "name" : "valid-with-underscore-and-hyphen",
-    "kind" : "validate",
-    "prefix" : "synthetic",
-    "candidate" : "synthetic-0000000-AbCdE_-",
-    "expectedValid" : true
-  }, {
-    "name" : "valid-index-42",
-    "kind" : "validate",
-    "prefix" : "synthetic",
-    "candidate" : "synthetic-0000042-0123456",
-    "expectedValid" : true
-  }, {
-    "name" : "invalid-unpadded-index",
-    "kind" : "validate",
-    "prefix" : "synthetic",
-    "candidate" : "synthetic-42-AbCdEfG",
-    "expectedValid" : false
-  }, {
-    "name" : "invalid-6-char-suffix",
-    "kind" : "validate",
-    "prefix" : "synthetic",
-    "candidate" : "synthetic-0000000-AbCdEf",
-    "expectedValid" : false
-  }, {
-    "name" : "invalid-8-char-suffix",
-    "kind" : "validate",
-    "prefix" : "synthetic",
-    "candidate" : "synthetic-0000000-AbCdEfGh",
-    "expectedValid" : false
-  }, {
-    "name" : "invalid-suffix-character",
-    "kind" : "validate",
-    "prefix" : "synthetic",
-    "candidate" : "synthetic-0000000-AbCdEf$",
-    "expectedValid" : false
-  }, {
-    "name" : "invalid-wrong-prefix",
-    "kind" : "validate",
-    "prefix" : "synthetic",
-    "candidate" : "other-0000000-AbCdEfG",
-    "expectedValid" : false
   } ]
 }

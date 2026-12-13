@@ -39,6 +39,12 @@ class SemanticsClauseCoverageTest {
     private static final Pattern CLAUSE_PATTERN =
             Pattern.compile("\\b(?:SEM|PROTO)-[A-Z]+-[0-9]+\\b");
 
+    // Only a comment directly above a test method cites a clause, so a mention elsewhere or one left
+    // behind by a deleted test does not count. Whether the test proves the clause is up to review.
+    private static final Pattern TEST_COMMENT =
+            Pattern.compile(
+                    "((?:^[ \\t]*//.*\\R)+)[ \\t]*@(?:Test|ParameterizedTest)\\b", Pattern.MULTILINE);
+
     /**
      * Clauses not unit-tested inside {@code sdk/java} because they govern spawned child-process
      * launch/bundle boundaries or end-to-end loopback wire capture verified by the {@code
@@ -97,9 +103,12 @@ class SemanticsClauseCoverageTest {
                             .toList();
             for (Path file : javaFiles) {
                 String content = Files.readString(file);
-                Matcher matcher = CLAUSE_PATTERN.matcher(content);
-                while (matcher.find()) {
-                    citations.computeIfAbsent(matcher.group(), k -> new HashSet<>()).add(file);
+                Matcher comments = TEST_COMMENT.matcher(content);
+                while (comments.find()) {
+                    Matcher matcher = CLAUSE_PATTERN.matcher(comments.group(1));
+                    while (matcher.find()) {
+                        citations.computeIfAbsent(matcher.group(), k -> new HashSet<>()).add(file);
+                    }
                 }
             }
         }

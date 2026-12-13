@@ -42,6 +42,9 @@ below.
 
 - JDK 27 and Maven 3.9 or newer (3.10.0 recommended). `mise install` installs the versions pinned in
   [`mise.toml`](mise.toml).
+- Rust 1.97 (with `rustfmt` and `clippy`) and Go 1.27.5, also pinned in [`mise.toml`](mise.toml),
+  only when working on `sdk/rust` (or `worker-rs`) or `sdk/go`. The Java build does not need either
+  toolchain.
 - Python 3, only to preview the documentation site.
 - Docker, only to build images and run the end-to-end suites.
 
@@ -106,6 +109,29 @@ CI also generates `llms.txt` from the built site. To check it locally:
 "$DOCS_VENV/bin/llmstxt-standalone" build
 ```
 
+### Rust and Go SDK checks
+
+Run the Rust checks inside `sdk/rust` (and `worker-rs`, which uses `worker-rs/rust-toolchain.toml`
+until migrated):
+
+```bash
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+mise exec "cargo-deny@0.22.1" -- cargo-deny --locked --all-features check
+cargo audit --deny warnings
+```
+
+Run the Go checks inside `sdk/go`:
+
+```bash
+test -z "$(gofmt -l .)"
+go vet ./...
+go test ./...
+mise exec "staticcheck@2026.2.2" -- staticcheck ./...
+go run "golang.org/x/vuln/cmd/govulncheck@v1.11.0" ./...
+```
+
 ## Development guides
 
 - [Architecture](https://mihkels.github.io/open-messaging-benchmark/development/architecture/)
@@ -124,7 +150,10 @@ CI also generates `llms.txt` from the built site. To check it locally:
   same way and reference the issue, for example `fix: Close consumers on shutdown, ref: #123`.
 - **Checks.** `mvn verify` must pass: the Maven Enforcer rules, Spotless formatting, license headers,
   Checkstyle, Error Prone with NullAway, SpotBugs, the ArchUnit architecture tests and the JaCoCo
-  coverage thresholds.
+  coverage thresholds. Changes under `sdk/rust` or `sdk/go` run separate path-filtered Rust
+  (`rustfmt`, `clippy`, `cargo test`, `cargo-deny`, `cargo-audit`) and Go (`gofmt`, `go vet`,
+  `go test`, `staticcheck`, `govulncheck`) workflows without requiring those toolchains for Java
+  builds.
 - **Tests.** Cover behavior changes with unit tests. A new driver also needs a Testcontainers contract
   and a Compose case; see
   [Testcontainers end-to-end tests](https://mihkels.github.io/open-messaging-benchmark/development/testing-a-driver/#testcontainers-end-to-end-tests)

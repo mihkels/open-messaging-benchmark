@@ -47,15 +47,18 @@ content here, link to it.
 
 ## Build and check
 
-Use the tool versions from `mise.toml` (JDK 27, Maven 3.10). `mvn clean verify` must pass; it runs
-Enforcer, Spotless, license headers, Checkstyle, Error Prone with NullAway (JSpecify mode), SpotBugs,
-the ArchUnit tests and the JaCoCo thresholds. Fix findings; suppress only verified false positives at
-the smallest scope, with a comment explaining why.
+Use the tool versions from `mise.toml` (JDK 27, Maven 3.10, Rust 1.97, Go 1.27.5). `mvn clean verify`
+must pass for Java changes; it runs Enforcer, Spotless, license headers, Checkstyle, Error Prone with
+NullAway (JSpecify mode), SpotBugs, the ArchUnit tests and the JaCoCo thresholds. Fix findings;
+suppress only verified false positives at the smallest scope, with a comment explaining why.
 
 - Build only some drivers: `mvn -Domb.selectDrivers -Pdriver-kafka package`.
 - In a linked Git worktree the license check fails because JGit cannot read worktrees. Append `-Dlicense.skip` locally, and still add license headers to new files covered by the root `pom.xml` license check.
 - After editing Markdown run the root formatter, which module builds skip:
   `mvn -q -N -Dlicense.skip spotless:apply`, then `mvn -Dlicense.skip spotless:check`.
+- Rust and Go SDKs use separate path-filtered CI workflows (`.github/workflows/sdk-rust.yml` and
+  `.github/workflows/sdk-go.yml`), so Java builds never need Rust or Go. Run the Rust gates in
+  `sdk/rust` and Go gates in `sdk/go` as documented in [`CONTRIBUTING.md`](CONTRIBUTING.md#rust-and-go-sdk-checks).
 - Docs changes: build the site with `zensical build --clean --strict` from a virtual environment
   outside the checkout (see `CONTRIBUTING.md`).
 - e2e needs Docker: `mvn -pl e2e-tests -am -De2e verify` and `e2e-tests/compose/run-e2e.sh --cases <case>`.

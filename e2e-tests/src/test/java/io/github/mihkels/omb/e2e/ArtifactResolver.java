@@ -47,9 +47,10 @@ final class ArtifactResolver {
                 URI uri = URI.create(fields[1].trim());
                 String checksum = fields[2].trim();
                 String filename = Path.of(uri.getPath()).getFileName().toString();
-                Path cache = root.resolve("e2e-tests/target/testcontainers-artifacts");
+                // Shared with run-e2e.sh, whose --fetch-artifacts option fills it before the CI lanes start
+                Path cache = root.resolve("e2e-tests/target/e2e-cache").resolve(name);
                 Files.createDirectories(cache);
-                Path artifact = cache.resolve(checksum + "-" + filename);
+                Path artifact = cache.resolve(filename);
                 if (!Files.isRegularFile(artifact)) {
                     download(uri, artifact, checksum);
                 }

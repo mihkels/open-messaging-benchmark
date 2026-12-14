@@ -219,8 +219,9 @@ fetch_artifact() {
     mkdir -p "$dir"
     if [ ! -f "$file" ] || [ "$(sha256_of "$file")" != "$sha" ]; then
         log "Downloading $url" >&2
-        # Maven Central rate-limits shared CI addresses with HTTP 429 for longer than a few seconds
-        curl -fsSL --retry 7 --retry-max-time 300 -o "$file.tmp" "$url" || { rm -f "$file.tmp"; return 1; }
+        # Maven Central rate-limits shared CI addresses with HTTP 429 for longer than a few seconds.
+        # The backoff doubles from one second, so the time limit ends the retries, not their number.
+        curl -fsSL --retry 10 --retry-max-time 300 -o "$file.tmp" "$url" || { rm -f "$file.tmp"; return 1; }
         if [ "$(sha256_of "$file.tmp")" != "$sha" ]; then
             log "Checksum mismatch for $url" >&2
             rm -f "$file.tmp"

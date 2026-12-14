@@ -51,10 +51,9 @@ final class ArtifactResolver {
                 Path cache = root.resolve("e2e-tests/target/e2e-cache").resolve(name);
                 Files.createDirectories(cache);
                 Path artifact = cache.resolve(filename);
-                if (!Files.isRegularFile(artifact)) {
+                if (!Files.isRegularFile(artifact) || !sha256(artifact).equalsIgnoreCase(checksum)) {
                     download(uri, artifact, checksum);
                 }
-                verify(artifact, checksum);
                 return artifact;
             }
         }
@@ -89,14 +88,18 @@ final class ArtifactResolver {
     }
 
     static void verify(Path artifact, String expected) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (InputStream input = new DigestInputStream(Files.newInputStream(artifact), digest)) {
-            input.transferTo(OutputStream.nullOutputStream());
-        }
-        String actual = HexFormat.of().formatHex(digest.digest());
+        String actual = sha256(artifact);
         if (!actual.equalsIgnoreCase(expected)) {
             throw new IllegalStateException(
                     "SHA-256 mismatch for " + artifact + ": expected " + expected + ", got " + actual);
         }
+    }
+
+    private static String sha256(Path artifact) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new DigestInputStream(Files.newInputStream(artifact), digest)) {
+            input.transferTo(OutputStream.nullOutputStream());
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 }

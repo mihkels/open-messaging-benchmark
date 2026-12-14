@@ -74,7 +74,7 @@ such as `name` or `driver` are ignored by the driver unless noted):
 | `captureFile`         | string  | optional     | Absolute path of an NDJSON message capture file; a relative path is invalid   |
 | `delayMillis`         | integer | `0`          | Must be `>= 0`; fixed delay in milliseconds added before ack/delivery         |
 | `duplicateEvery`      | integer | `0`          | Must be `>= 0`; when `> 0`, delivers every `N`-th message twice               |
-| `reorderWindow`       | integer | `0`          | Must be `>= 0`; when `> 0`, reorders deliveries across a window of `N`        |
+| `reorderWindow`       | integer | `0`          | `0` to `65536`; when `> 0`, reorders deliveries across a window of `N`        |
 | `dropStampEvery`      | integer | `0`          | Must be `>= 0`; when `> 0`, clears the `OMBV` stamp on every `N`-th message   |
 | `stallAfterMessages`  | integer | `0`          | Must be `>= 0`; number of sends before injecting a stall                      |
 | `stallDurationMillis` | integer | `0`          | Must be `>= 0`; stall duration in milliseconds once triggered                 |
@@ -85,7 +85,8 @@ Invalid configuration values must fail `POST /initialize-driver` with HTTP `400`
 ### Modes
 
 - **`sync`:** delivers to matching subscriptions inline on the sending thread before completing the
-  send future.
+  send future. `reorderWindow > 0` overrides this: a message held in the window is acknowledged first
+  and delivered with its window.
 - **`async`:** enqueues each send onto a bounded queue of size `queueCapacity` serviced by `threads`
   workers. When the queue is full, the send future completes exceptionally so `messageSendErrors`
   increments (`SEM-STAT-03`). Implementations that do not support `"async"` must reject it with
@@ -149,7 +150,8 @@ would depend on how many producers were probed.
   window. A partial window is delivered, also in reverse order, once no message has joined it for
   `100` ms and on drain/close, so the last messages of a load arrive during `DELIVERY_DRAIN`.
   Messages arrive out of sequence while remaining inside the `65_536`-entry sliding window,
-  exercising `NEW_OUT_OF_ORDER` (`outOfOrder`).
+  exercising `NEW_OUT_OF_ORDER` (`outOfOrder`). A larger `reorderWindow` is invalid, because the
+  verifier would count the oldest messages of a full window as duplicates.
 - **`dropStampEvery`:** when `n % dropStampEvery == 0`, zeroes the leading 20 bytes of the delivered
   copy before invoking consumer callbacks. Consumers still count `messagesReceived` and
   `bytesReceived`, while delivery verification skips the message per `SEM-VER-05`.

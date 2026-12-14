@@ -24,7 +24,7 @@ fail a CI job when a metric regresses.
 Build the project once, then pass the baseline file first and the candidate file second:
 
 ```bash
-mvn -DskipTests install
+package/build-dist.sh
 bin/benchmark-report diff baseline.json candidate.json
 ```
 
@@ -181,7 +181,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "27"
-      - run: mvn -B -DskipTests install
+      - run: package/build-dist.sh kafka
 
       # Start the broker under test here
 

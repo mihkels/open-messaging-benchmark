@@ -44,7 +44,7 @@ class YamlSchemaTest {
     private static final String BASE_ID =
             "https://mihkels.github.io/open-messaging-benchmark/reference/";
     private static final String UPDATE_COMMAND =
-            "mvn -pl :benchmark-framework test -Dtest=YamlSchemaTest -DupdateSchema=true";
+            "mvn -f framework -pl benchmark-framework test -Dtest=YamlSchemaTest -DupdateSchema=true";
 
     private static final Set<String> REQUIRED_WORKLOAD_FIELDS =
             Set.of(

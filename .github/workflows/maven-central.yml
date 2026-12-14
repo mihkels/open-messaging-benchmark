@@ -1,6 +1,6 @@
 name: Maven Central
 
-# Publishes the parent POM and sdk-java (with worker-protocol and metrics-otlp) to Maven Central
+# Publishes sdk-java (with worker-protocol, metrics-otlp and their two parent POMs) to Maven Central
 # from release tags, so external driver authors can depend on sdk-java without building the
 # benchmark (#494, #629).
 #
@@ -59,7 +59,7 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          # shortcut: only sdk/java counts; dependency bumps in the root pom.xml do not trigger a publish
+          # shortcut: only sdk/java counts; a change to the shared parent pom.xml alone does not publish
           prev=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$TAG^" 2>/dev/null || true)
           if [[ "$FORCE" == "true" ]]; then
             reason="forced"
@@ -110,7 +110,7 @@ jobs:
             </servers>
           </settings>
           EOF
-      - name: Deploy parent POM and sdk-java
+      - name: Deploy the Java SDK
         env:
           CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
@@ -118,5 +118,5 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
           AUTO_PUBLISH: ${{ vars.MAVEN_CENTRAL_AUTO_PUBLISH == 'true' }}
         run: >-
-          mvn --no-transfer-progress --batch-mode -Pcentral -pl .,:metrics-otlp,:worker-protocol,:sdk-java deploy
+          mvn --no-transfer-progress --batch-mode -f sdk/java -Pcentral deploy
           -Dcentral.autoPublish="$AUTO_PUBLISH"

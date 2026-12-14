@@ -48,7 +48,7 @@ docker run -d --name nsqd --network nsq -p 4150:4150 -p 4151:4151 nsqio/nsq:v1.3
 ## Usage
 
 Edit `nsqdHost`, `lookupHost` and, if needed, `nsqdHttpPort` in `nsq.yaml`, then run from the repository root (after
-`mvn -DskipTests install`) or from `/benchmark` in the container image:
+`package/build-dist.sh`) or from `/benchmark` in the container image:
 
 ```bash
 bin/benchmark --drivers drivers/java/nsq/nsq.yaml workloads/1-topic-1-partition-1kb.yaml

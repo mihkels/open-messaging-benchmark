@@ -24,7 +24,8 @@ No broker, Docker, Prometheus server, or Python package installation is required
 Use the repository's JDK and Maven from `mise.toml`, plus Python 3:
 
 ```bash
-mvn --no-transfer-progress --batch-mode -Pperformance -pl :performance-harness -am install
+package/build-dist.sh --sdk-only
+mvn -f framework -Pperformance -pl performance-harness -am install
 python3 -m unittest discover -s framework/performance-harness/tests -v
 bin/framework-performance run --smoke --topology process --rate 1000 \
   --processors 2 --repetitions 1 --output /tmp/omb-resource-smoke

@@ -43,7 +43,7 @@ docker run -d --name mqtt -p 1883:1883 eclipse-mosquitto:2.0.22 \
 
 Edit `mqtt5.yaml`: `client.serverUri` (always include the port), `client.username`/`client.password` if needed,
 `client.qos` (0, 1 or 2; default 1), and the consumer options `cleanSession`, `sessionExpiryInterval` and
-`receiveMaximum`. Then run from the repository root (after `mvn -DskipTests install`) or from `/benchmark` in the
+`receiveMaximum`. Then run from the repository root (after `package/build-dist.sh`) or from `/benchmark` in the
 container image:
 
 ```bash

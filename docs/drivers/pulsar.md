@@ -149,7 +149,7 @@ What to change for your environment:
 
 Save the file, for example as `pulsar-local.yaml`, and run a local-mode benchmark. In local mode the
 coordinator starts the driver in a child JVM; no worker is needed. Run the command from the
-repository root after `mvn -DskipTests install`, or from `/benchmark` inside the benchmark image,
+repository root after `package/build-dist.sh`, or from `/benchmark` inside the benchmark image,
 where the same relative paths exist:
 
 ```bash

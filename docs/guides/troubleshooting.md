@@ -27,7 +27,7 @@ lists the known driver classes and the searched directories.
 
 - Check the spelling against the driver page.
 - Run from a distribution, the Docker image or a source checkout built with
-  `mvn -DskipTests install`. Plugins are looked up in `<home>/drivers/*`, in
+  `package/build-dist.sh`. Plugins are looked up in `<home>/drivers/*`, in
   `<home>/drivers/<language>/*/target/omb-plugin` and in `OMB_PLUGIN_PATH`. See
   [Runtime and plugins](../reference/runtime-and-plugins.md).
 - In distributed mode, each worker must have the plugin installed. The configuration is sent to the

@@ -37,14 +37,14 @@
         <dependencies>
             <dependency>
                 <groupId>io.github.mihkels.omb</groupId>
-                <artifactId>framework-parent</artifactId>
+                <artifactId>drivers-java-parent</artifactId>
                 <version>${project.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
             <dependency>
                 <groupId>io.github.mihkels.omb</groupId>
-                <artifactId>drivers-java-parent</artifactId>
+                <artifactId>framework-parent</artifactId>
                 <version>${project.version}</version>
                 <type>pom</type>
                 <scope>import</scope>

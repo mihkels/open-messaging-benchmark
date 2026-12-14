@@ -32,8 +32,7 @@ docker buildx bake multiarch-amd64 multiarch-arm64    # :local-amd64 and :local-
 `docker build -f docker/Dockerfile --build-arg DRIVERS=kafka .` works too. `DRIVERS` is `all` or
 a comma-separated list from [`drivers.txt`](drivers.txt); unknown names fail the build.
 
-Selecting drivers shortens the build: Maven builds only the selected driver modules (the
-`-Domb.selectDrivers -Pdriver-<name>` profiles, see
+Selecting drivers shortens the build: Maven builds only the selected driver modules (see
 [Building the project](../docs/development/building-the-project.md#building-selected-drivers)), and
 the image contains only their plugins and configuration files. The Maven repository is kept in a
 BuildKit cache mount, so later builds do not download dependencies again.

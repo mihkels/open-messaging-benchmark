@@ -199,7 +199,8 @@ public final class Failures {
     }
 
     /**
-     * Strips {@link CompletionException} and {@link ExecutionException} wrappers.
+     * Strips {@link java.util.concurrent.CompletionException} and {@link
+     * java.util.concurrent.ExecutionException} wrappers.
      *
      * @param failure the possibly wrapped failure
      * @return the underlying cause

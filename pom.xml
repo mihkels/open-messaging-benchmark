@@ -736,8 +736,8 @@
         </profile>
         <profile>
             <!--
-                Maven Central release of the parent POM and sdk-java only (issue #494):
-                mvn -Pcentral -pl .,:metrics-otlp,:worker-protocol,:sdk-java deploy
+                Maven Central release of the Java SDK and its parent POMs only (issue #494):
+                mvn -f sdk/java -Pcentral deploy
                 Signing uses the BouncyCastle signer, which reads the armored key from MAVEN_GPG_KEY and
                 its passphrase from MAVEN_GPG_PASSPHRASE. The Portal user token comes from the server
                 "central" in settings.xml. See docs/development/releasing.md#maven-central.
@@ -798,6 +798,10 @@
                             <autoPublish>${central.autoPublish}</autoPublish>
                             <skipPublishing>${central.skipPublishing}</skipPublishing>
                             <waitUntil>validated</waitUntil>
+                            <!-- Test rules for this repository's modules -->
+                            <excludeArtifacts>
+                                <excludeArtifact>architecture-rules</excludeArtifact>
+                            </excludeArtifacts>
                         </configuration>
                     </plugin>
                 </plugins>

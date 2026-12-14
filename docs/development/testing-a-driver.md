@@ -16,11 +16,11 @@ limitations under the License.
 
 A driver can be tested at three levels:
 
-|          Level           |               Command                |         Needs          | Runs in CI |
-|--------------------------|--------------------------------------|------------------------|------------|
-| Unit tests               | `mvn -pl :driver-<name> -am verify`  | JDK and Maven          | yes        |
-| Testcontainers e2e tests | `mvn -pl e2e-tests -am -De2e verify` | JDK, Maven and Docker  | no         |
-| Compose regression suite | `e2e-tests/compose/run-e2e.sh`       | Docker with Compose v2 | no         |
+|          Level           |                   Command                   |         Needs          | Runs in CI |
+|--------------------------|---------------------------------------------|------------------------|------------|
+| Unit tests               | `mvn -f drivers/java -pl <name> -am verify` | JDK and Maven          | yes        |
+| Testcontainers e2e tests | `mvn -f e2e-tests -De2e verify`             | JDK, Maven and Docker  | no         |
+| Compose regression suite | `e2e-tests/compose/run-e2e.sh`              | Docker with Compose v2 | no         |
 
 All commands run from the repository root.
 
@@ -33,15 +33,17 @@ All commands run from the repository root.
 Unit tests live in `drivers/java/<name>/src/test/java` and run with Maven Surefire:
 
 ```bash
-mvn -pl :driver-<name> -am verify
+package/build-dist.sh --sdk-only
+mvn -f drivers/java -pl <name> -am verify
 ```
 
-`-am` also builds the modules the driver depends on, such as `sdk-java`. Every driver module and
+The first command installs the Java SDK the drivers build against; repeat it after you change `sdk/java`.
+`-am` also builds drivers the driver depends on, which only `kop` has. Every driver module and
 `sdk-java` have unit tests. The framework's own tests, including the plugin loader and supervisor worker,
 are in `benchmark-framework`:
 
 ```bash
-mvn -pl :benchmark-framework -am verify
+mvn -f framework -pl benchmark-framework -am verify
 ```
 
 Good candidates for unit tests in a driver:
@@ -52,7 +54,7 @@ Good candidates for unit tests in a driver:
   [Implementing a driver](implementing-a-driver.md#end-to-end-publish-timestamp));
 - `close()` after a failed or partial `initialize`.
 
-CI runs `mvn verify` for the whole reactor on every pull request (see
+On a pull request, CI runs `mvn verify` for the drivers it changes and for everything when the SDK changes (see
 [Building the project](building-the-project.md#continuous-integration)).
 
 ## Testcontainers end-to-end tests
@@ -63,16 +65,17 @@ them with the `e2e` property, which activates the `e2e-tests` profile. They requ
 Docker, and network access to the broker images and pinned provider artifacts:
 
 ```bash
-mvn -pl e2e-tests -am -De2e verify
+package/build-dist.sh
+mvn -f e2e-tests -De2e verify
 ```
 
 - The tests are named `*IT.java` and run with Maven Failsafe, so the `verify` phase is required. Surefire
   is skipped in this module.
-- The profile builds the plugin bundles and binary distribution. Tests use the same isolated
+- `package/build-dist.sh` builds the plugin bundles and the binary distribution the tests run. Repeat it after a
+  code change. Tests use the same isolated
   `ProcessWorker` driver JVM as the benchmark: either from the host against mapped ports, or from a
   packaged benchmark container sharing a network with the broker. The latter handles advertised or fixed
-  broker addresses without binding their fixed ports on the host. Maven also runs upstream unit tests
-  when building the required modules, including for a selected integration test.
+  broker addresses without binding their fixed ports on the host.
 - Each functional check sends readiness probes and a small burst of messages at a low rate, then stops as
   soon as it observes delivery and no publish errors. The delivery polling deadline is 30 seconds; broker
   startup, worker operations and cleanup may take longer. There are no throughput or load-test thresholds.
@@ -88,12 +91,10 @@ mvn -pl e2e-tests -am -De2e verify
 - The license Maven plugin can fail in a linked Git worktree because it treats the worktree as a bare
   repository. Run the full command in a regular clone if that happens.
 
-Run a subset using Failsafe's test selector. The `failIfNoSpecifiedTests` setting prevents the upstream
-reactor modules, which do not have these integration tests, from rejecting the selection:
+Run a subset using Failsafe's test selector:
 
 ```bash
-mvn -pl e2e-tests -am -De2e -Dit.test=KafkaE2eIT,RedisE2eIT \
-  -Dfailsafe.failIfNoSpecifiedTests=false verify
+mvn -f e2e-tests -De2e -Dit.test=KafkaE2eIT,RedisE2eIT verify
 ```
 
 The suite writes `e2e-tests/target/testcontainers-coverage.txt` from the plugin IDs in the shipped
@@ -134,8 +135,7 @@ The Kafka JMS provider is licensed and is never downloaded by the suite. Its tes
 unless enabled. To run it, supply your own provider fat jar:
 
 ```bash
-mvn -pl e2e-tests -am -De2e -Dit.test=JmsKafkaOptionalE2eIT \
-  -Dfailsafe.failIfNoSpecifiedTests=false \
+mvn -f e2e-tests -De2e -Dit.test=JmsKafkaOptionalE2eIT \
   -Domb.e2e.jms.kafka.enabled=true -Domb.e2e.jms.kafka.jar=/path/to/provider-fat.jar verify
 ```
 
@@ -144,7 +144,7 @@ Enabling the case without a usable jar fails rather than silently skipping it.
 To add a test for a new driver:
 
 1. Extend `BaseE2eIT` and start the broker with Testcontainers, using mapped ports or `NetworkBenchmark`
-   for discovery-sensitive brokers. The `package` dependency in the opt-in profile builds shipped bundles.
+   for discovery-sensitive brokers. `package/build-dist.sh` builds the bundles they run.
 2. Run an isolated-process smoke check, call `validateResults`, and check actual broker resources or messages.
 3. Annotate the contract method with `@DriverContract("<plugin-id>")` so its executed outcome appears in
    the coverage report. An added plugin without an executed contract is reported as `NOT_EXECUTED`.

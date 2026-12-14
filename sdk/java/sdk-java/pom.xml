@@ -179,7 +179,7 @@
     <profiles>
         <profile>
             <!--
-                Opt-in PIT mutation testing: mvn -Pmutation verify -pl :sdk-java
+                Opt-in PIT mutation testing: mvn -f sdk/java -Pmutation verify -pl sdk-java -am
                 Report: target/pit-reports/index.html (and mutations.xml).
             -->
             <id>mutation</id>

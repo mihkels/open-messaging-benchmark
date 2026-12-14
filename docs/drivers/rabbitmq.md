@@ -101,7 +101,7 @@ Change the host in `amqpUris` to your broker. Put credentials in the URI, for ex
 `amqp://benchmark:secret@rabbit-1.example.com:5672`; without credentials the client uses `guest`/`guest`, and
 without a port it uses the AMQP default port.
 
-Run a local-mode benchmark from the repository root (after a full `mvn -DskipTests install`) or from `/benchmark`
+Run a local-mode benchmark from the repository root (after `package/build-dist.sh`) or from `/benchmark`
 in the container image; the relative paths are the same in both:
 
 ```bash

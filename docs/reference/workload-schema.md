@@ -51,7 +51,7 @@ schemas with the command below and commit the result. The build fails while the 
 stale.
 
 ```bash
-mvn -pl :benchmark-framework test -Dtest=YamlSchemaTest -DupdateSchema=true
+mvn -f framework -pl benchmark-framework test -Dtest=YamlSchemaTest -DupdateSchema=true
 ```
 
 ## Fields

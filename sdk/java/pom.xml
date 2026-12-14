@@ -25,7 +25,7 @@
     </parent>
     <artifactId>sdk-java-parent</artifactId>
     <packaging>pom</packaging>
-    <name>Messaging Benchmark Java SDK</name>
+    <name>Messaging Benchmark Java SDK Parent</name>
     <description>Build root of the Java SDK. Owns the dependency versions that the framework and the drivers import.</description>
     <modules>
         <module>architecture-rules</module>
@@ -141,4 +141,13 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+    <profiles>
+        <profile>
+            <!-- Central validates one deployment at a time, so the shared parent has to be part of it -->
+            <id>central</id>
+            <modules>
+                <module>../..</module>
+            </modules>
+        </profile>
+    </profiles>
 </project>

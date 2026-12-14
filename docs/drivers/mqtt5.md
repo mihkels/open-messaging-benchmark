@@ -97,7 +97,7 @@ consumer:
 It does not set `qos`, so QoS 1 is used. Change `serverUri` to your broker and fill in `username` and `password` if
 the broker requires them.
 
-Run a local-mode benchmark from the repository root (after a full `mvn -DskipTests install`) or from `/benchmark`
+Run a local-mode benchmark from the repository root (after `package/build-dist.sh`) or from `/benchmark`
 in the container image:
 
 ```bash

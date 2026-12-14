@@ -57,7 +57,7 @@ def classpath():
     plugin = MODULE / "target/omb-plugin"
     if not path.is_file() or not plugin.is_dir():
         raise ValueError(
-            "Build first: mvn -Pperformance -pl :performance-harness -am "
+            "Build first: package/build-dist.sh --sdk-only && mvn -f framework -Pperformance -pl performance-harness -am "
             "--no-transfer-progress --batch-mode install -DskipTests"
         )
     return os.pathsep.join([str(MODULE / "target/classes"), path.read_text().strip()])

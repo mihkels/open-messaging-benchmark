@@ -123,13 +123,12 @@ builds `target/omb-plugin`:
 To add an in-tree driver module:
 
 1. Create the module in `drivers/java/<name>` with the artifactId `driver-<name>` and add it to the
-   `<modules>` list of the root POM.
+   `<modules>` list of `drivers/java/pom.xml` and to `docker/drivers.txt`.
 2. Depend on `sdk-java` (`sdk/java/sdk-java`) with `provided` scope, so it is not copied into `lib/`. The worker supplies it.
 3. Add `src/main/plugin/plugin.yaml` like the one above.
-4. Add the module to `package/pom.xml` as a `provided` dependency with a `*:*` exclusion, so the
-   reactor builds its bundle before the distribution is assembled.
-5. Build the reactor. The bundle appears in `drivers/java/<name>/target/omb-plugin`, and the distribution
-   copies it to `drivers/driver-<name>/`.
+4. Add its `target/omb-plugin` directory to `package/src/assemble/bin.xml`, like the other drivers.
+5. Run `package/build-dist.sh <name>`. The bundle appears in `drivers/java/<name>/target/omb-plugin`, and the distribution
+   copies it to `drivers/driver-<name>/`. The script fails if the distribution misses a bundle.
 
 Dependencies that the benchmark core already provides, such as Micrometer, can also be `provided`. If
 they are bundled, the [compatibility rules](#compatibility-rules) decide what happens to them.
@@ -148,14 +147,14 @@ layout without the benchmark's parent POM. It:
 Build and run it from the repository root:
 
 ```bash
-mvn -q install -DskipTests                    # full reactor; installs sdk-java locally
+package/build-dist.sh kafka                   # the benchmark; installs sdk-java locally
 mvn -q -f examples/external-driver-plugin/pom.xml package
 OMB_PLUGIN_PATH="$PWD/examples/external-driver-plugin/target/omb-plugin" \
   bin/benchmark -d examples/external-driver-plugin/loopback.yaml \
   -o loopback-result.json e2e-tests/compose/workloads/contract.yaml
 ```
 
-The first command installs `sdk-java` and the rest of the reactor into the local Maven repository, so
+The first command builds the benchmark and installs `sdk-java` into the local Maven repository, so
 the standalone project can resolve it. `loopback.yaml` is the driver configuration:
 
 ```yaml
@@ -165,9 +164,9 @@ driverClass: com.example.omb.loopback.LoopbackBenchmarkDriver
 
 ### Getting `sdk-java` from Maven Central
 
-Releases that change `sdk-java` are published to Maven Central together with the parent POM
-`io.github.mihkels.omb:messaging-benchmark` (and `worker-protocol` / `metrics-otlp`), see [Maven Central](releasing.md#maven-central). A
-plugin built against such a version needs no local reactor build:
+Releases that change `sdk-java` are published to Maven Central together with their parent
+POMs, `worker-protocol` and `metrics-otlp`, see [Maven Central](releasing.md#maven-central). A
+plugin built against such a version needs no local build of the benchmark:
 
 ```xml
 <dependency>
@@ -180,7 +179,7 @@ plugin built against such a version needs no local reactor build:
 
 Check [the Central listing](https://central.sonatype.com/artifact/io.github.mihkels.omb/sdk-java)
 for the published versions. A release that did not change `sdk-java` is not on Central; use the
-closest earlier version, which has the same API, or `mvn install` the tag. Up to 0.6.0 the groupId
+closest earlier version, which has the same API, or run `package/build-dist.sh --sdk-only` on the tag (`mvn install` up to 0.6.0). Up to 0.6.0 the groupId
 and the Java packages were `io.openmessaging.benchmark`; those versions are not on Central. To
 migrate a plugin, change the dependency and replace `io.openmessaging.benchmark` with
 `io.github.mihkels.omb` in imports and in `plugin.yaml`.

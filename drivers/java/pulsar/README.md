@@ -48,7 +48,7 @@ docker run -d --name pulsar -p 6650:6650 -p 8080:8080 \
 ## Usage
 
 Copy `pulsar.yaml`, set `clusterName: standalone` and the persistence quorums to `1`, and run in
-local mode from the repository root (after `mvn -DskipTests install`) or from `/benchmark` in the
+local mode from the repository root (after `package/build-dist.sh`) or from `/benchmark` in the
 benchmark image:
 
 ```bash

@@ -25,7 +25,7 @@ ledger API, so results include the DistributedLog writer and reader layers.
 | Module            | `driver-bookkeeper`                                                                                                                    |
 | `driverClass`     | `io.github.mihkels.omb.driver.bookkeeper.DlogBenchmarkDriver`                                                                          |
 | Shipped config    | `drivers/java/bookkeeper/bookkeeper.yaml`                                                                                              |
-| Client library    | `distributedlog-core-shaded` 4.18.2 (BookKeeper version from the root `pom.xml`)                                                       |
+| Client library    | `distributedlog-core-shaded` 4.18.2 (BookKeeper version from `drivers/java/pom.xml`)                                                   |
 | Tested cluster    | ZooKeeper and one bookie from `apachepulsar/pulsar:4.0.6`, plus a bound DL namespace (Compose stack `bookkeeper`)                      |
 | Regression cases  | `bookkeeper-contract`                                                                                                                  |
 | Known limitations | One partition and one consumer per subscription only; each subscription reads the whole stream; keys are ignored; logs are not deleted |
@@ -131,7 +131,7 @@ What to change:
   suite it is `zookeeper:2181`; the path (`/streams`) must match the namespace you bound;
 - the quorum settings and placement policy, to match your number of bookies and racks.
 
-Run a local-mode benchmark from the repository root after `mvn -DskipTests install`, or from
+Run a local-mode benchmark from the repository root after `package/build-dist.sh`, or from
 `/benchmark` inside the benchmark image:
 
 ```bash

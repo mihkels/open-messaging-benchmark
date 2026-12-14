@@ -45,7 +45,7 @@ docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.11-alpine -js -sd /da
 ## Usage
 
 Edit `natsHostUrl`, `replicationFactor` and optionally `storageType` (`file` or `memory`, lower case) and `maxBytes`
-in `nats.yaml`, then run from the repository root (after `mvn -DskipTests install`) or from `/benchmark` in the
+in `nats.yaml`, then run from the repository root (after `package/build-dist.sh`) or from `/benchmark` in the
 container image:
 
 ```bash

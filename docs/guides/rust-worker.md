@@ -167,7 +167,9 @@ for Rust workers. [#607](https://github.com/mihkels/open-messaging-benchmark/iss
 It runs only when `omb.workerRs` names the binary, in the `Rust worker` CI workflow:
 
 ```bash
-mvn -Pperformance -pl :performance-harness -am install -Dtest=CrossWorkerContractTest \
+package/build-dist.sh --sdk-only
+mvn -f framework -Pperformance -pl performance-harness -am install \
+  -Dtest=CrossWorkerContractTest \
   -Dsurefire.failIfNoSpecifiedTests=false -Domb.workerRs="$PWD/worker-rs/target/release/worker-rs"
 ```
 

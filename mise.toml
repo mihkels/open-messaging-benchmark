@@ -73,6 +73,22 @@ kubeconform -v
 docker buildx version
 '''
 
+[tasks.build]
+description = "Build and verify every Maven root, the distribution and the e2e test module"
+dir = "{{config_root}}"
+run = "package/build-dist.sh --verify && mvn -f e2e-tests verify"
+
+[tasks.format]
+description = "Format Java, POM and Markdown files and add license headers"
+dir = "{{config_root}}"
+run = '''
+set -eu
+for root in . sdk/java framework drivers/java package e2e-tests; do
+  mvn -q -f "$root" -Pperformance spotless:apply
+done
+mvn -q license:format
+'''
+
 [tasks."k8s:cluster"]
 description = "Create the kind cluster and select its context"
 dir = "{{config_root}}"

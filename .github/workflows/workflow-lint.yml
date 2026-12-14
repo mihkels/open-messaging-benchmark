@@ -53,3 +53,6 @@ jobs:
 
       - name: Versions in sync
         run: .github/scripts/check-versions.sh
+
+      - name: Build selection rules
+        run: .github/scripts/test-changed-areas.sh

@@ -40,6 +40,9 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: com.google.protobuf:protobuf-java-util
         update-types: ['version-update:semver-major']
+      # JMS API 3 moves to the jakarta.jms package; the driver supports javax.jms providers only (#711)
+      - dependency-name: jakarta.jms:jakarta.jms-api
+        update-types: ['version-update:semver-major']
       # jetty.version follows the Jetty that Javalin is built against; bump it with Javalin (#559)
       - dependency-name: org.eclipse.jetty:jetty-alpn-java-server
       - dependency-name: org.eclipse.jetty.http2:jetty-http2-server

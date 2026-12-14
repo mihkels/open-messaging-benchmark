@@ -43,6 +43,15 @@ class PackageScriptsTest(unittest.TestCase):
         ext.mkdir(parents=True)
         (ext / "pulsar-jms-all-1.2.2.jar").write_text("old", encoding="utf-8")
         (ext / "other-provider.jar").write_text("keep", encoding="utf-8")
+        jms_lib = fixture / "drivers" / "driver-jms" / "lib"
+        jms_lib.mkdir(parents=True)
+        (jms_lib / "sdk-java.jar").write_text("jms sdk", encoding="utf-8")
+        for delegate, delegate_jar in (("pulsar", "pulsar-admin.jar"), ("kafka", "kafka-clients.jar")):
+            dlib = fixture / "drivers" / f"driver-{delegate}" / "lib"
+            dlib.mkdir(parents=True)
+            (dlib / f"driver-{delegate}.jar").write_text(f"{delegate} driver", encoding="utf-8")
+            (dlib / delegate_jar).write_text(f"{delegate} dep", encoding="utf-8")
+            (dlib / "sdk-java.jar").write_text("dup sdk", encoding="utf-8")
         self.archive = self.target / (DIST_NAME + "-bin.tar.gz")
         with tarfile.open(self.archive, "w:gz") as archive:
             archive.add(fixture, arcname=DIST_NAME)
@@ -90,6 +99,9 @@ printf 'fake provider' > "$4"
         files = self.members()
         ext = DIST_NAME + "/drivers/driver-jms/ext/"
         self.assertEqual(files[ext + "kafka-client.jar"], b"kafka provider")
+        self.assertEqual(files[ext + "driver-kafka.jar"], b"kafka driver")
+        self.assertEqual(files[ext + "kafka-clients.jar"], b"kafka dep")
+        self.assertNotIn(ext + "sdk-java.jar", files)
         self.assertNotIn(ext + "stale.jar", files)
         self.assertEqual(files[ext + "other-provider.jar"], b"keep")
 
@@ -102,6 +114,9 @@ printf 'fake provider' > "$4"
         files = self.members()
         ext = DIST_NAME + "/drivers/driver-jms/ext/"
         self.assertEqual(files[ext + "pulsar-jms-all-6.0.11.jar"], b"fake provider")
+        self.assertEqual(files[ext + "driver-pulsar.jar"], b"pulsar driver")
+        self.assertEqual(files[ext + "pulsar-admin.jar"], b"pulsar dep")
+        self.assertNotIn(ext + "sdk-java.jar", files)
         self.assertNotIn(ext + "pulsar-jms-all-1.2.2.jar", files)
         self.assertEqual(files[ext + "other-provider.jar"], b"keep")
 

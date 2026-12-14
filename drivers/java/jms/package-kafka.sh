@@ -29,4 +29,5 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 prepare_distribution
 cp -p "$KAFKA_JMS_JAR" "$EXT_DIR/"
+copy_delegate_jars kafka
 replace_distribution

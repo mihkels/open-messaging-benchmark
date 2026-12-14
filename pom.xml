@@ -628,10 +628,10 @@
     <profiles>
         <profile>
             <!--
-                Builds a self-contained driver plugin bundle in target/omb-plugin for every module that
-                provides src/main/plugin/plugin.yaml. The bundle contains the filtered descriptor, the
-                module jar and the module's runtime dependency closure in lib/. Dependencies with provided
-                scope (sdk-java and the host-owned types it exposes) are supplied by the benchmark host.
+                Builds a self-contained descriptor v2 driver plugin bundle in target/omb-plugin for every
+                module that provides src/main/plugin/plugin.yaml. The bundle contains the filtered
+                descriptor, bin/run.sh, and lib/ with the module jar and its full runtime dependency
+                closure (including sdk-java).
             -->
             <id>omb-driver-bundle</id>
             <activation>
@@ -659,8 +659,13 @@
                                             <followSymlinks>false</followSymlinks>
                                         </fileset>
                                         <fileset>
+                                            <directory>${project.build.directory}/omb-plugin/bin</directory>
+                                            <followSymlinks>false</followSymlinks>
+                                        </fileset>
+                                        <fileset>
                                             <directory>${project.build.directory}/omb-plugin</directory>
                                             <includes>
+                                                <include>plugin.yaml</include>
                                                 <include>*.jar</include>
                                             </includes>
                                             <followSymlinks>false</followSymlinks>
@@ -711,13 +716,32 @@
                                 </configuration>
                             </execution>
                             <execution>
+                                <id>omb-plugin-launcher</id>
+                                <goals>
+                                    <goal>copy-resources</goal>
+                                </goals>
+                                <phase>prepare-package</phase>
+                                <configuration>
+                                    <outputDirectory>${project.build.directory}/omb-plugin/bin</outputDirectory>
+                                    <resources>
+                                        <resource>
+                                            <directory>${maven.multiModuleProjectDirectory}/sdk/java/sdk-java/src/main/resources/META-INF/omb</directory>
+                                            <includes>
+                                                <include>run.sh</include>
+                                            </includes>
+                                            <filtering>false</filtering>
+                                        </resource>
+                                    </resources>
+                                </configuration>
+                            </execution>
+                            <execution>
                                 <id>omb-plugin-jar</id>
                                 <goals>
                                     <goal>copy-resources</goal>
                                 </goals>
                                 <phase>package</phase>
                                 <configuration>
-                                    <outputDirectory>${project.build.directory}/omb-plugin</outputDirectory>
+                                    <outputDirectory>${project.build.directory}/omb-plugin/lib</outputDirectory>
                                     <resources>
                                         <resource>
                                             <directory>${project.build.directory}</directory>

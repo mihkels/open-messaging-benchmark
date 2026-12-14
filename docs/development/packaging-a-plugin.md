@@ -14,19 +14,22 @@ limitations under the License.
 
 # Packaging a plugin
 
-Drivers are not on the benchmark's classpath. Each driver ships as a **plugin bundle**: a directory with
-a `plugin.yaml` descriptor, the driver jar and its dependencies. The worker loads exactly one bundle (plus
-any bundles it references) into an isolated driver JVM (see [Architecture](architecture.md)). This page
-covers how to build a bundle, the rules it must follow, and how to install it. The runtime settings are
-summarized in [Runtime and plugins](../reference/runtime-and-plugins.md).
+Drivers are not on the benchmark's classpath. Each driver ships as a self-contained **plugin
+bundle** (`descriptorVersion: 2`): a directory with a `plugin.yaml` descriptor, an executable
+launcher under `bin/`, the driver jar and its complete runtime dependency closure under `lib/`
+(including `sdk-java` for Java drivers). The worker starts each bundle's command in an isolated
+child process and communicates over the HTTP worker protocol (see [Architecture](architecture.md)
+and [ADR 0023](adr/0023-language-neutral-driver-protocol.md)). The runtime settings are summarized
+in [Runtime and plugins](../reference/runtime-and-plugins.md).
 
 ## Bundle layout
 
 ```text
 <bundle>/
-  plugin.yaml          descriptor
-  <driver>.jar         the driver classes
-  lib/*.jar            runtime dependencies of the driver
+  plugin.yaml          descriptor (descriptorVersion: 2)
+  bin/run.sh           executable launcher (0755)
+  lib/*.jar            driver jar, sdk-java, and runtime dependencies
+  ext/*.jar            optional user-supplied extension jars (for example JMS providers)
 ```
 
 Paths inside a bundle are relative to the bundle directory. The directory name does not matter; the
@@ -38,73 +41,49 @@ Each bundle still loads its own copy in its own JVM. To patch a jar in one bundl
 
 ## `plugin.yaml`
 
-All bundles in this repository still use `descriptorVersion: 1`, which this page describes. A
-`descriptorVersion: 2` bundle declares a `command` to launch instead of a classpath; its fields are in
-[Runtime and plugins](../reference/runtime-and-plugins.md#pluginyaml).
+All bundles use `descriptorVersion: 2`, declaring a self-contained `command` rather than a Java
+classpath. Legacy `descriptorVersion: 1` descriptors are rejected.
 
 The descriptor of the example loopback driver,
 [`examples/external-driver-plugin/src/main/plugin/plugin.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/examples/external-driver-plugin/src/main/plugin/plugin.yaml),
 before Maven resource filtering:
 
 ```yaml
-descriptorVersion: 1
+descriptorVersion: 2
 id: loopback
 version: ${project.version}
-driverApiVersion: 2
-javaVersion: ${maven.compiler.release}
+protocolVersion: 1
+command:
+  - bin/run.sh
 description: In-memory loopback driver delivering every message straight to its consumers
-drivers:
-  - com.example.omb.loopback.LoopbackBenchmarkDriver
-classpath:
-  - ${project.build.finalName}.jar
-  - lib/*.jar
 ```
 
 The fields, as defined by
 [`PluginDescriptor`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/PluginDescriptor.java):
 
-|           Field            | Required |                                                     Rules                                                     |
-|----------------------------|----------|---------------------------------------------------------------------------------------------------------------|
-| `descriptorVersion`        | yes      | `1` for the fields in this table                                                                              |
-| `id`                       | yes      | Letters, digits, `.`, `_` and `-` only. Must be unique among installed bundles                                |
-| `version`                  | no       | Informational, shown in logs and error messages                                                               |
-| `driverApiVersion`         | yes      | Must equal the benchmark's driver API version, currently `2`                                                  |
-| `javaVersion`              | no       | Minimum Java feature release. The bundle is rejected on an older runtime                                      |
-| `drivers`                  | yes      | At least one fully qualified `BenchmarkDriver` class name. A driver class must be provided by only one bundle |
-| `classpath`                | yes      | At least one entry. Entries without wildcards must exist; wildcard entries may match nothing                  |
-| `optionalClasspath`        | no       | Same syntax as `classpath`, but entries may be absent, for example user-supplied extension jars               |
-| `classReferenceProperties` | no       | Names of driver YAML properties whose values are driver class names whose bundles must also be loaded         |
-| `description`              | no       | Free text                                                                                                     |
+|        Field        | Required |                                              Rules                                              |
+|---------------------|----------|-------------------------------------------------------------------------------------------------|
+| `descriptorVersion` | yes      | Must be `2`                                                                                     |
+| `id`                | yes      | Letters, digits, `.`, `_` and `-` only. Must be unique among installed bundles                  |
+| `version`           | no       | Informational, shown in logs and error messages                                                 |
+| `protocolVersion`   | yes      | Supported worker HTTP protocol version (`1..1`)                                                 |
+| `command`           | yes      | Non-empty argv list; `command[0]` is a relative executable inside the bundle without `*` or `?` |
+| `description`       | no       | Free text                                                                                       |
 
 Additional rules:
 
-- Unknown fields are an error, so a typo fails the bundle instead of being ignored.
-- Classpath entries must be relative paths and must not escape the bundle directory. `*` and `?`
-  wildcards are allowed in the file name only, as in `lib/*.jar`.
-- The combined classpath must not be empty.
+- Unknown fields (including retired v1 keys such as `driverApiVersion`, `drivers`, `classpath`,
+  `optionalClasspath`, `classReferenceProperties`, and `javaVersion`) are an error.
+- `command[0]` must be a relative path that resolves and stays strictly inside the bundle directory
+  even after following symlinks, and must be executable (`0755`).
+- The supervisor runs `command[0]` with the bundle directory as working directory, followed by the
+  remaining elements of `command`, `--port-file`, `--token-file`, and `--tag key=value` flags.
+- `OMB_JAVA_HOME`, `OMB_LOG_DIR`, `OMB_LOG_FORMAT`, and `OMB_DRIVER_JVM_OPTS` are forwarded to the
+  child process. Put bundle-specific `-D` defaults (such as Kafka's config-provider disable flag)
+  in `command` before `OMB_DRIVER_JVM_OPTS` is expanded in `bin/run.sh`, so operator overrides win.
 
-An invalid bundle is logged as a warning when bundles are discovered and does not affect other bundles.
-Selecting one of its drivers fails, and the error includes the reasons the bundle was rejected.
-
-### `optionalClasspath` and `classReferenceProperties`
-
-The JMS driver uses both:
-
-```yaml
-classpath:
-  - ${project.build.finalName}.jar
-  - lib/*.jar
-optionalClasspath:
-  - ext/*.jar
-classReferenceProperties:
-  - delegateForAdminOperationsClassName
-```
-
-- `ext/*.jar` lets users drop a JMS provider jar into the bundle's `ext/` directory without changing the
-  descriptor.
-- If the driver YAML sets `delegateForAdminOperationsClassName` to another driver class, the bundle that
-  provides that class is loaded into the same driver JVM. References are followed transitively, and a
-  reference to an unknown class fails with the list of known driver classes.
+An invalid bundle is logged as a warning when bundles are discovered and does not affect other
+bundles. Selecting its `driver` fails with the validation errors.
 
 ## In-tree drivers: the `omb-driver-bundle` profile
 
@@ -113,52 +92,56 @@ Driver modules in this repository do not configure bundling themselves. The root
 `omb-driver-bundle` that is activated in every module where `src/main/plugin/plugin.yaml` exists. It
 builds `target/omb-plugin`:
 
-|       Phase       |                                             Action                                             |
-|-------------------|------------------------------------------------------------------------------------------------|
-| `prepare-package` | Delete `target/omb-plugin/lib` and `target/omb-plugin/*.jar` from earlier builds               |
-| `prepare-package` | Copy runtime-scope dependencies to `target/omb-plugin/lib`                                     |
-| `prepare-package` | Copy `src/main/plugin` to `target/omb-plugin` with resource filtering, so `${...}` is replaced |
-| `package`         | Copy `${project.build.finalName}.jar` to `target/omb-plugin`                                   |
+|       Phase       |                                                     Action                                                     |
+|-------------------|----------------------------------------------------------------------------------------------------------------|
+| `prepare-package` | Delete `target/omb-plugin/bin`, `target/omb-plugin/lib`, and `target/omb-plugin/*.jar` from earlier builds     |
+| `prepare-package` | Copy runtime-scope dependencies (including `sdk-java` and its runtime closure) to `target/omb-plugin/lib`      |
+| `prepare-package` | Copy `src/main/plugin` to `target/omb-plugin` with resource filtering, so `${...}` is replaced                 |
+| `prepare-package` | Copy the shared Java bundle launcher (`META-INF/omb/run.sh` from `sdk-java`) to `target/omb-plugin/bin/run.sh` |
+| `package`         | Copy `${project.build.finalName}.jar` to `target/omb-plugin/lib`                                               |
 
 To add an in-tree driver module:
 
 1. Create the module in `drivers/java/<name>` with the artifactId `driver-<name>` and add it to the
    `<modules>` list of `drivers/java/pom.xml` and to `docker/drivers.txt`.
-2. Depend on `sdk-java` (`sdk/java/sdk-java`) with `provided` scope, so it is not copied into `lib/`. The worker supplies it.
-3. Add `src/main/plugin/plugin.yaml` like the one above.
-4. Add its `target/omb-plugin` directory to `package/src/assemble/bin.xml`, like the other drivers.
-5. Run `package/build-dist.sh <name>`. The bundle appears in `drivers/java/<name>/target/omb-plugin`, and the distribution
-   copies it to `drivers/driver-<name>/`. The script fails if the distribution misses a bundle.
-
-Dependencies that the benchmark core already provides, such as Micrometer, can also be `provided`. If
-they are bundled, the [compatibility rules](#compatibility-rules) decide what happens to them.
+2. Depend on `sdk-java` (`io.github.mihkels.omb:sdk-java`) in normal `compile` scope (never
+   `provided`), so `sdk-java` and its runtime dependencies are copied into `lib/`.
+3. Add `src/main/plugin/plugin.yaml` (`descriptorVersion: 2`, `command: ["bin/run.sh"]`).
+4. Add its `target/omb-plugin` directory (and `bin` with `<fileMode>755</fileMode>`) to
+   `package/src/assemble/bin.xml`, like the other drivers.
+5. Run `package/build-dist.sh <name>`. The bundle appears in
+   `drivers/java/<name>/target/omb-plugin`, and the distribution copies it to
+   `drivers/driver-<name>/`. The script fails if the distribution misses a bundle.
 
 ## External drivers
 
 [`examples/external-driver-plugin`](https://github.com/mihkels/open-messaging-benchmark/tree/main/examples/external-driver-plugin)
-is a standalone Maven project (`com.example.omb:omb-driver-loopback:1.0.0`) that builds the same bundle
-layout without the benchmark's parent POM. It:
+is a standalone Maven project (`com.example.omb:omb-driver-loopback:1.0.0`) that builds a
+self-contained `descriptorVersion: 2` bundle without the benchmark's parent POM. It:
 
 - depends on `io.github.mihkels.omb:sdk-java` (version property `omb.version`, kept in sync
-  by release-please) with `provided` scope;
-- bundles `commons-lang3` in `lib/`, to show a third-party dependency;
-- repeats the clean, copy-dependencies and filtered resource steps of the `omb-driver-bundle` profile.
+  by release-please) in default `compile` scope;
+- ships `src/main/plugin/bin/run.sh` (`0755`) putting `.`, then the sorted
+  `lib/*.jar` and `ext/*.jar`, on the classpath and launching
+  `io.github.mihkels.omb.worker.DriverProcessMain "$@"`;
+- bundles `commons-lang3` and `sdk-java`'s runtime closure in `lib/`;
+- copies the driver jar into `target/omb-plugin/lib/`.
 
 Build and run it from the repository root:
 
 ```bash
-package/build-dist.sh kafka                   # the benchmark; installs sdk-java locally
+package/build-dist.sh --sdk-only              # installs sdk-java locally
 mvn -q -f examples/external-driver-plugin/pom.xml package
 OMB_PLUGIN_PATH="$PWD/examples/external-driver-plugin/target/omb-plugin" \
   bin/benchmark -d examples/external-driver-plugin/loopback.yaml \
   -o loopback-result.json e2e-tests/compose/workloads/contract.yaml
 ```
 
-The first command builds the benchmark and installs `sdk-java` into the local Maven repository, so
-the standalone project can resolve it. `loopback.yaml` is the driver configuration:
+`loopback.yaml` selects the `loopback` bundle and names its `BenchmarkDriver` class:
 
 ```yaml
 name: Loopback
+driver: loopback
 driverClass: com.example.omb.loopback.LoopbackBenchmarkDriver
 ```
 
@@ -173,69 +156,34 @@ plugin built against such a version needs no local build of the benchmark:
     <groupId>io.github.mihkels.omb</groupId>
     <artifactId>sdk-java</artifactId>
     <version>${omb.version}</version>
-    <scope>provided</scope>
 </dependency>
 ```
 
 Check [the Central listing](https://central.sonatype.com/artifact/io.github.mihkels.omb/sdk-java)
 for the published versions. A release that did not change `sdk-java` is not on Central; use the
-closest earlier version, which has the same API, or run `package/build-dist.sh --sdk-only` on the tag (`mvn install` up to 0.6.0). Up to 0.6.0 the groupId
-and the Java packages were `io.openmessaging.benchmark`; those versions are not on Central. To
-migrate a plugin, change the dependency and replace `io.openmessaging.benchmark` with
-`io.github.mihkels.omb` in imports and in `plugin.yaml`.
+closest earlier version, which has the same API, or run `package/build-dist.sh --sdk-only` on the
+tag (`mvn install` up to 0.6.0). Up to 0.6.0 the groupId and Java packages were
+`io.openmessaging.benchmark`; those versions are not on Central.
 
-## Compatibility rules
+## Migrating from descriptor v1
 
-A bundle must declare the `driverApiVersion` the benchmark implements. Discovery rejects any other
-value and names the bundle, the declared version and the expected one, so a stale bundle fails up
-front instead of with a linkage error inside the driver JVM.
+To migrate an external Java plugin from `descriptorVersion: 1` to `descriptorVersion: 2`:
 
-| `driverApiVersion` |         Benchmark releases         |                             SPI change                             |
-|--------------------|------------------------------------|--------------------------------------------------------------------|
-| `2`                | after 0.2.0                        | `initialize` takes `MeterRegistry`; stale bundles fail discovery   |
-| `1`                | 0.1.0 to 0.2.0, and earlier builds | `initialize` took `PrometheusMeterRegistry`, later `MeterRegistry` |
-
-### Upgrading a plugin to driver API version 2
-
-Version `1` covered two incompatible `BenchmarkDriver.initialize` signatures, so the benchmark rejects
-every version-1 bundle. To upgrade an external plugin:
-
-1. Depend on the current `sdk-java` and make `initialize` accept
-   `io.micrometer.core.instrument.MeterRegistry`.
-2. Set `driverApiVersion: 2` in `plugin.yaml`.
-3. Rebuild the bundle, including any delegate bundles it references, and install it on every
-   worker.
-
-All bundles run on top of the benchmark core in the driver JVM.
-[`RuntimeClasspath`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/RuntimeClasspath.java)
-builds the classpath with the core first and checks every bundle jar that contains Maven metadata
-(`META-INF/maven/**/pom.properties`). Jars without that metadata are added as they are.
-
-|                                     Situation                                      |                Result                |
-|------------------------------------------------------------------------------------|--------------------------------------|
-| Bundle contains a core artifact with the same version                              | Bundle copy is silently dropped      |
-| Bundle contains a different version of a boundary artifact (list below)            | Error: the driver does not start     |
-| Bundle contains a different version of another core artifact                       | Warning; the core version is used    |
-| Two bundles in one process contain different versions of the same artifact         | Error                                |
-| Two bundles contain different versions of an annotation-only artifact (list below) | Warning; the highest version is used |
-| Same artifact with a different classifier (for example native libraries)           | Both are kept                        |
-
-Boundary artifacts are the types shared between the benchmark and the driver:
-
-- `io.github.mihkels.omb:sdk-java`
-- `io.micrometer:micrometer-core`, `micrometer-commons`, `micrometer-observation`,
-  `micrometer-registry-prometheus`
-- `io.prometheus:prometheus-metrics-core`, `prometheus-metrics-model`
-
-Annotation-only artifacts are those whose classes are not needed at run time:
-`com.google.errorprone:error_prone_annotations`, `com.google.code.findbugs:jsr305`,
-`com.google.j2objc:j2objc-annotations`, `org.checkerframework:checker-qual`,
-`org.codehaus.mojo:animal-sniffer-annotations`, `com.github.spotbugs:spotbugs-annotations`,
-`org.jetbrains:annotations` and `org.jspecify:jspecify`.
-
-The core list is recorded at build time in `META-INF/omb/worker-runtime-artifacts.txt` of
-`benchmark-framework` and `META-INF/omb/sdk-runtime-artifacts.txt` of `sdk-java`. Build drivers against the same benchmark version that the workers run, and keep
-`sdk-java` and Micrometer `provided`.
+1. **Bundle `sdk-java` instead of marking it `provided`.** Remove `<scope>provided</scope>` from
+   `io.github.mihkels.omb:sdk-java` (and any transitive runtime libraries such as `slf4j-api`), and
+   copy your built driver jar into `target/omb-plugin/lib/` instead of the bundle root.
+2. **Add an executable launcher (`bin/run.sh`, mode `0755`).** It should resolve Java via
+   `OMB_JAVA_HOME` (falling back to `JAVA_HOME` and `java`), apply JVM flags (`OMB_DRIVER_JVM_OPTS`
+   when set), pass `OMB_LOG_DIR`/`OMB_LOG_FORMAT`, put `.`, then the sorted `lib/*.jar`
+   and `ext/*.jar`, on the classpath (Java expands a `lib/*` wildcard in an unspecified order), and `exec`
+   `io.github.mihkels.omb.worker.DriverProcessMain "$@"`. See
+   [`examples/external-driver-plugin/src/main/plugin/bin/run.sh`](https://github.com/mihkels/open-messaging-benchmark/blob/main/examples/external-driver-plugin/src/main/plugin/bin/run.sh).
+3. **Update `plugin.yaml` to `descriptorVersion: 2`.** Replace `driverApiVersion`, `drivers`,
+   `classpath`, `optionalClasspath`, `classReferenceProperties`, and `javaVersion` with
+   `protocolVersion: 1` and `command: ["bin/run.sh"]`.
+4. **Add `driver: <bundle-id>` to driver YAML configs.** Driver configurations must specify
+   `driver: <bundle-id>` (keeping `driverClass:` for `DriverProcessMain`). Running a config with only
+   `driverClass:` fails with a migration error.
 
 ## Discovery
 
@@ -252,16 +200,16 @@ Each time a driver is initialized, the worker searches for bundles in this order
 - `OMB_PLUGIN_PATH` and `omb.plugin.path` are lists separated by the platform path separator (`:` on
   Linux and macOS). Relative entries are resolved against `OMB_HOME`. Each entry is either a bundle
   directory or a directory that contains bundle directories.
-- The driver YAML's `driverClass` selects the bundle. If no bundle provides it, the error lists the known
-  driver classes and the searched locations.
+- The driver YAML's `driver` field selects the bundle by `id`. If no bundle provides it, the error
+  lists the known bundle IDs and the searched locations.
 
 ## Installing on workers
 
 Bundles are never downloaded or copied between hosts. Install the same bundle:
 
-- on the coordinator host for local runs, because the coordinator starts the driver JVM;
-- on **every** worker host for distributed runs, because each worker starts its own driver JVM. The
-  coordinator only sends the driver YAML.
+- on the coordinator host for local runs, because the coordinator starts the driver process;
+- on **every** worker host for distributed runs, because each worker starts its own driver process.
+  The coordinator only sends the driver YAML.
 
 For a binary distribution, copy the bundle to `drivers/<name>/` under the installation directory (in the
 container images, `/benchmark/drivers/<name>/`), or point `OMB_PLUGIN_PATH` at it. Workers discover
@@ -272,9 +220,9 @@ bundles on every driver initialization, so no restart is needed. See
 ## `--driver-location`
 
 The coordinator option `--driver-location <path>` loads the driver from a given
-`descriptorVersion: 2` bundle directory instead of from discovery. It is applied in **local mode only**; with `--workers` or `--workers-file` it is
-ignored and a warning is logged. `--legacy-driver-name` is a deprecated alias.
+`descriptorVersion: 2` bundle directory instead of from discovery. It is applied in **local mode only**;
+with `--workers` or `--workers-file` it is ignored and a warning is logged. `--legacy-driver-name` is a
+deprecated alias.
 
-If the driver YAML sets `driver`, the bundle's `id` must match it. Jars, unpackaged module directories
-and `descriptorVersion: 1` bundles are rejected, so the option does not work with the bundles built in
-this repository yet. To try out one of those, put it on the plugin path (`OMB_PLUGIN_PATH`) instead.
+The directory's `plugin.yaml` `id` must match the `driver:` value in the driver YAML. Jars,
+unpackaged module directories, and `descriptorVersion: 1` bundles are rejected.

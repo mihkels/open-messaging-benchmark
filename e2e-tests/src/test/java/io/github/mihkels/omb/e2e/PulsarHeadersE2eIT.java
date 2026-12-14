@@ -65,6 +65,7 @@ class PulsarHeadersE2eIT {
                 config,
                 """
                 name: Pulsar headers
+                driver: pulsar
                 driverClass: io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver
                 client:
                   serviceUrl: %s

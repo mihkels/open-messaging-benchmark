@@ -14,13 +14,11 @@
 package io.github.mihkels.omb.worker;
 
 import static io.github.mihkels.omb.plugin.PluginFixtures.compileJar;
-import static io.github.mihkels.omb.plugin.PluginFixtures.descriptor;
 import static io.github.mihkels.omb.plugin.PluginFixtures.driverSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import io.github.mihkels.omb.plugin.HostRuntime;
 import io.github.mihkels.omb.plugin.PluginBundle;
 import io.github.mihkels.omb.plugin.PluginException;
 import io.github.mihkels.omb.plugin.PluginFixtures;
@@ -50,6 +48,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -78,6 +77,7 @@ import org.junit.jupiter.api.parallel.Resources;
 class ProcessWorkerTest {
 
     private static final String LIB = "fixture.lib.Lib";
+    private static final Map<String, String> BUNDLES_BY_CLASS = new ConcurrentHashMap<>();
 
     @TempDir static Path dir;
     private static Path plugins;
@@ -239,13 +239,13 @@ class ProcessWorkerTest {
     void reportsDriverInitializationFailures() {
         try (ProcessWorker worker = newWorker()) {
             assertThatThrownBy(() -> worker.initializeDriver(config("fixture.broken.BrokenDriver")))
-                    .hasMessageContaining("fixture.broken.BrokenDriver")
+                    .hasMessageContaining("broken")
                     .hasMessageContaining("broken driver configuration");
             assertThat(worker.pid()).isEmpty();
 
             assertThatThrownBy(() -> worker.initializeDriver(config("fixture.missing.MissingDriver")))
-                    .hasMessageContaining("fixture.missing.MissingDriver")
-                    .hasMessageContaining("fixture.alpha.AlphaDriver");
+                    .hasMessageContaining("missing")
+                    .hasMessageContaining("alpha");
         }
     }
 
@@ -402,12 +402,14 @@ class ProcessWorkerTest {
     }
 
     @Test
-    void rejectsDriverConfigurationsWithoutADriverOrDriverClass() throws Exception {
+    void rejectsDriverConfigurationsWithoutADriverId() throws Exception {
         Path missing = Files.writeString(Files.createTempFile(dir, "missing", ".yaml"), "name: test\n");
         Path blankDriver =
                 Files.writeString(Files.createTempFile(dir, "blank-driver", ".yaml"), "driver: ' '\n");
-        Path blankClass =
-                Files.writeString(Files.createTempFile(dir, "blank-class", ".yaml"), "driverClass: ' '\n");
+        Path classOnly =
+                Files.writeString(
+                        Files.createTempFile(dir, "class-only", ".yaml"),
+                        "name: legacy\ndriverClass: fixture.LegacyDriver\n");
         ProcessWorker worker = newWorker();
         try {
             assertThatThrownBy(() -> worker.initializeDriver(missing))
@@ -416,9 +418,9 @@ class ProcessWorkerTest {
             assertThatThrownBy(() -> worker.initializeDriver(blankDriver))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("non-blank driver");
-            assertThatThrownBy(() -> worker.initializeDriver(blankClass))
+            assertThatThrownBy(() -> worker.initializeDriver(classOnly))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("non-blank driverClass");
+                    .hasMessageContaining("descriptor v2 requires 'driver: <bundle-id>'");
             assertThat(worker.canReuseAfterFailure()).isTrue();
         } finally {
             worker.close();
@@ -450,11 +452,7 @@ class ProcessWorkerTest {
         Files.writeString(v2DriverYaml, "name: v2-alpha\ndriver: v2-alpha\n");
 
         try (ProcessWorker worker =
-                new ProcessWorker(
-                        () -> PluginRegistry.discover(List.of(v2Plugins)),
-                        () -> {
-                            throw new AssertionError("v2 launch must not compose HostRuntime");
-                        })) {
+                new ProcessWorker(() -> PluginRegistry.discover(List.of(v2Plugins)))) {
             worker.initializeDriver(v2DriverYaml);
             DriverInfo info = worker.info().orElseThrow();
             assertThat(info.sdk().language()).isEqualTo("shell-fixture");
@@ -463,8 +461,7 @@ class ProcessWorkerTest {
             worker.stopAll();
         }
 
-        // --driver-location accepts matching driver id, or driverClass-only config without driver id,
-        // and rejects mismatched id
+        // --driver-location accepts matching driver id and rejects mismatched id or missing driver
         Path overrideBundle = Files.createTempDirectory(dir, "v2-override");
         PluginFixtures.executableScript(overrideBundle.resolve("bin/run"), script);
         PluginFixtures.v2Descriptor(overrideBundle, "v2-override", List.of("bin/run"), "");
@@ -475,16 +472,12 @@ class ProcessWorkerTest {
         Files.writeString(classOnlyYaml, "name: legacy\ndriverClass: fixture.LegacyDriver\n");
 
         try (ProcessWorker overrideWorker =
-                new ProcessWorker(
-                        overrideBundle,
-                        () -> PluginRegistry.discover(List.of(v2Plugins)),
-                        () -> {
-                            throw new AssertionError("v2 override launch must not compose HostRuntime");
-                        })) {
+                new ProcessWorker(overrideBundle, () -> PluginRegistry.discover(List.of(v2Plugins)))) {
             overrideWorker.initializeDriver(matchingOverrideYaml);
             assertThat(overrideWorker.info()).isPresent();
-            overrideWorker.initializeDriver(classOnlyYaml);
-            assertThat(overrideWorker.info()).isPresent();
+            assertThatThrownBy(() -> overrideWorker.initializeDriver(classOnlyYaml))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("descriptor v2 requires 'driver: <bundle-id>'");
             assertThatThrownBy(() -> overrideWorker.initializeDriver(v2DriverYaml))
                     .isInstanceOf(PluginException.class)
                     .hasMessageContaining("has id 'v2-override'")
@@ -496,9 +489,7 @@ class ProcessWorkerTest {
     void reportsMissingDriverLocationOverride() {
         try (ProcessWorker worker =
                 new ProcessWorker(
-                        dir.resolve("no-such-driver"),
-                        () -> PluginRegistry.discover(List.of(plugins)),
-                        HostRuntime::current)) {
+                        dir.resolve("no-such-driver"), () -> PluginRegistry.discover(List.of(plugins)))) {
             assertThatThrownBy(() -> worker.initializeDriver(config("fixture.alpha.AlphaDriver")))
                     .hasMessageContaining("does not exist");
         }
@@ -562,7 +553,6 @@ class ProcessWorkerTest {
                 new ProcessWorker(
                         null,
                         () -> PluginRegistry.discover(List.of(plugins)),
-                        HostRuntime::current,
                         desc -> {
                             StubDriverProcess p = new StubDriverProcess(desc, host);
                             created.add(p);
@@ -616,7 +606,6 @@ class ProcessWorkerTest {
                     new ProcessWorker(
                             null,
                             () -> PluginRegistry.discover(List.of(plugins)),
-                            HostRuntime::current,
                             desc -> new StubDriverProcess(desc, missingCapsHost))) {
                 assertThatThrownBy(() -> missingCapsWorker.initializeDriver(alphaConfig))
                         .isInstanceOf(IllegalStateException.class)
@@ -654,14 +643,6 @@ class ProcessWorkerTest {
         @Override
         void start(
                 PluginBundle bundle,
-                Map<String, String> metricTags,
-                java.util.function.BooleanSupplier closed) {
-            client = new HttpWorkerClient(host);
-        }
-
-        @Override
-        void start(
-                List<Path> classpath,
                 Map<String, String> metricTags,
                 java.util.function.BooleanSupplier closed) {
             client = new HttpWorkerClient(host);
@@ -828,7 +809,7 @@ class ProcessWorkerTest {
 
     @Test
     @ResourceLock(Resources.SYSTEM_PROPERTIES)
-    void forwardsZoneIdAndAllowsDriverJvmOptionsToOverrideIt() throws Exception {
+    void doesNotForwardArbitrarySupervisorPropertiesAndPassesDriverJvmOptions() throws Exception {
         String oldZone = System.getProperty("zone.id");
         String oldOptions = System.getProperty(ProcessWorker.JVM_OPTS_PROPERTY);
         try {
@@ -839,7 +820,7 @@ class ProcessWorkerTest {
                 assertThat(worker.createTopics(new TopicsInfo(1, 1)))
                         .singleElement()
                         .asString()
-                        .startsWith("supervisor-zone-");
+                        .startsWith("unset-");
 
                 System.setProperty(ProcessWorker.JVM_OPTS_PROPERTY, "-Xmx256m -Dzone.id=driver-zone");
                 worker.initializeDriver(config("fixture.zone.ZoneDriver"));
@@ -868,7 +849,8 @@ class ProcessWorkerTest {
         Path file = Files.createTempFile(dir, "driver-yamlcopy", ".yaml");
         Files.writeString(
                 file,
-                "name: test\ndriverClass: fixture.yamlcopy.YamlCopyDriver\ncustomSetting: transferred-over-http\n");
+                "name: test\ndriver: yamlcopy\ndriverClass: fixture.yamlcopy.YamlCopyDriver\n"
+                        + "customSetting: transferred-over-http\n");
         try (ProcessWorker worker = newWorker()) {
             worker.initializeDriver(file);
             assertThat(worker.createTopics(new TopicsInfo(1, 1))).hasSize(1);
@@ -1005,8 +987,7 @@ class ProcessWorkerTest {
         public static void main(String[] args) throws Exception {
             Path location = Path.of(args[0]);
             try (ProcessWorker worker =
-                    new ProcessWorker(
-                            () -> PluginRegistry.discover(List.of(location)), HostRuntime::current)) {
+                    new ProcessWorker(() -> PluginRegistry.discover(List.of(location)))) {
                 if (args.length == 2) {
                     worker.initializeDriver(Path.of(args[1]));
                     new CountDownLatch(1).await();
@@ -1036,12 +1017,14 @@ class ProcessWorkerTest {
     }
 
     private static ProcessWorker newWorker() {
-        return new ProcessWorker(() -> PluginRegistry.discover(List.of(plugins)), HostRuntime::current);
+        return new ProcessWorker(() -> PluginRegistry.discover(List.of(plugins)));
     }
 
     private static Path config(String driverClass) throws IOException {
         Path file = Files.createTempFile(dir, "driver", ".yaml");
-        Files.writeString(file, "name: test\ndriverClass: " + driverClass + "\n");
+        String bundleId = BUNDLES_BY_CLASS.getOrDefault(driverClass, "missing");
+        Files.writeString(
+                file, "name: test\ndriver: " + bundleId + "\ndriverClass: " + driverClass + "\n");
         return file;
     }
 
@@ -1072,13 +1055,13 @@ class ProcessWorkerTest {
             String closeBody,
             Path library)
             throws IOException {
-        Path bundle = descriptor(plugins.resolve(id), id, List.of(driverClass), "");
-        compileJar(
-                bundle.resolve("driver " + id + ".jar"),
+        BUNDLES_BY_CLASS.put(driverClass, id);
+        PluginFixtures.v2JavaBundle(
+                plugins.resolve(id),
+                id,
+                List.of(),
                 Map.of(driverClass, driverSource(driverClass, prefix, initializeBody, closeBody)),
                 List.of(library));
-        Files.createDirectories(bundle.resolve("lib"));
-        Files.copy(library, bundle.resolve("lib").resolve(library.getFileName()));
     }
 
     private static String lib(String version) {

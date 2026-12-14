@@ -28,8 +28,8 @@ import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Discovers driver plugin bundles and maps bundle IDs (and, as a temporary v1 fallback, driver
- * classes) to the bundles that provide them.
+ * Discovers {@code descriptorVersion: 2} driver plugin bundles and maps bundle IDs to the bundles
+ * that provide them.
  *
  * <p>Bundles are searched in:
  *
@@ -55,27 +55,19 @@ public final class PluginRegistry {
     private final List<PluginBundle> bundles;
     private final Map<String, PluginBundle> byId;
     private final Map<String, List<String>> errorsById;
-    // Temporary v1 fallback; removed in #631
-    private final Map<String, PluginBundle> byDriverClass;
     private final List<String> errors;
-    // Temporary v1 fallback; removed in #631
-    private final Map<String, List<String>> errorsByDriverClass;
     private final List<Path> searched;
 
     private PluginRegistry(
             List<PluginBundle> bundles,
             Map<String, PluginBundle> byId,
             Map<String, List<String>> errorsById,
-            Map<String, PluginBundle> byDriverClass,
             List<String> errors,
-            Map<String, List<String>> errorsByDriverClass,
             List<Path> searched) {
         this.bundles = List.copyOf(bundles);
         this.byId = Map.copyOf(byId);
         this.errorsById = copyErrors(errorsById);
-        this.byDriverClass = Map.copyOf(byDriverClass);
         this.errors = List.copyOf(errors);
-        this.errorsByDriverClass = copyErrors(errorsByDriverClass);
         this.searched = List.copyOf(searched);
     }
 
@@ -138,13 +130,7 @@ public final class PluginRegistry {
             discovery.add(dir);
         }
         return new PluginRegistry(
-                discovery.bundles,
-                discovery.byId,
-                discovery.errorsById,
-                discovery.byDriverClass,
-                discovery.errors,
-                discovery.errorsByDriverClass,
-                locations);
+                discovery.bundles, discovery.byId, discovery.errorsById, discovery.errors, locations);
     }
 
     private static Set<Path> bundleDirectories(List<Path> locations) {
@@ -180,10 +166,6 @@ public final class PluginRegistry {
         private final List<PluginBundle> bundles = new ArrayList<>();
         private final Map<String, PluginBundle> byId = new LinkedHashMap<>();
         private final Map<String, List<String>> errorsById = new LinkedHashMap<>();
-        // Temporary v1 fallback; removed in #631
-        private final Map<String, PluginBundle> byDriverClass = new LinkedHashMap<>();
-        // Temporary v1 fallback; removed in #631
-        private final Map<String, List<String>> errorsByDriverClass = new LinkedHashMap<>();
 
         void add(Path dir) {
             PluginBundle bundle;
@@ -198,13 +180,6 @@ public final class PluginRegistry {
                 rejectDuplicateId(sameId, bundle);
                 return;
             }
-            // Temporary v1 fallback; removed in #631
-            for (String driver : bundle.descriptor().drivers()) {
-                PluginBundle other = byDriverClass.putIfAbsent(driver, bundle);
-                if (other != null) {
-                    rejectDuplicateDriver(driver, other, bundle);
-                }
-            }
             bundles.add(bundle);
         }
 
@@ -218,32 +193,6 @@ public final class PluginRegistry {
                             + bundle.directory();
             errors.add(error);
             errorsById.computeIfAbsent(bundle.id(), _ -> new ArrayList<>()).add(error);
-            // Temporary v1 fallback; removed in #631
-            sameId.descriptor().drivers().forEach(driver -> addDriverError(driver, error));
-            bundle.descriptor().drivers().forEach(driver -> addDriverError(driver, error));
-        }
-
-        // Temporary v1 fallback; removed in #631
-        private void rejectDuplicateDriver(String driver, PluginBundle other, PluginBundle bundle) {
-            String error =
-                    "Driver class "
-                            + driver
-                            + " is provided by both '"
-                            + other.id()
-                            + "' ("
-                            + other.directory()
-                            + ") and '"
-                            + bundle.id()
-                            + "' ("
-                            + bundle.directory()
-                            + ")";
-            errors.add(error);
-            addDriverError(driver, error);
-        }
-
-        // Temporary v1 fallback; removed in #631
-        private void addDriverError(String driver, String error) {
-            errorsByDriverClass.computeIfAbsent(driver, _ -> new ArrayList<>()).add(error);
         }
     }
 
@@ -279,17 +228,6 @@ public final class PluginRegistry {
                             + searched
                             + invalidBundleDetails());
         }
-        if (!bundle.descriptor().isV2()) {
-            throw new PluginException(
-                    "Driver plugin bundle '"
-                            + bundleId
-                            + "' at "
-                            + bundle.directory()
-                            + " uses descriptorVersion "
-                            + bundle.descriptor().descriptorVersion()
-                            + " and cannot be selected with 'driver:'; upgrade it to descriptorVersion 2 or"
-                            + " select it with 'driverClass'");
-        }
         return bundle;
     }
 
@@ -320,14 +258,6 @@ public final class PluginRegistry {
                             + "; --driver-location requires a descriptorVersion 2 bundle directory");
         }
         PluginBundle bundle = PluginBundle.load(path);
-        if (!bundle.descriptor().isV2()) {
-            throw new PluginException(
-                    "Driver location "
-                            + path
-                            + " uses descriptorVersion "
-                            + bundle.descriptor().descriptorVersion()
-                            + "; --driver-location requires a descriptorVersion 2 bundle directory");
-        }
         if (expectedDriverId != null
                 && !expectedDriverId.isBlank()
                 && !bundle.id().equals(expectedDriverId)) {
@@ -343,67 +273,6 @@ public final class PluginRegistry {
         return bundle;
     }
 
-    /**
-     * Resolves the bundles needed by {@code driverClass}, following class references declared by the
-     * bundles in {@code driverConfig}.
-     *
-     * <p>Temporary v1 fallback; removed in #631.
-     *
-     * @param driverClass the driver class selected by the driver configuration
-     * @param driverConfig the parsed driver configuration
-     * @return the bundles to load, primary bundle first
-     */
-    public ResolvedDriver resolve(String driverClass, Map<String, Object> driverConfig) {
-        failOnDriverErrors(driverClass);
-        PluginBundle primary = byDriverClass.get(driverClass);
-        if (primary == null) {
-            throw new PluginException(
-                    "No driver plugin bundle provides driver class "
-                            + driverClass
-                            + ". Known driver classes: "
-                            + new TreeSet<>(byDriverClass.keySet())
-                            + ". Searched: "
-                            + searched
-                            + invalidBundleDetails());
-        }
-        return new ResolvedDriver(driverClass, withReferences(primary, driverConfig));
-    }
-
-    // Temporary v1 fallback; removed in #631
-    private List<PluginBundle> withReferences(PluginBundle primary, Map<String, Object> config) {
-        List<PluginBundle> result = new ArrayList<>();
-        result.add(primary);
-        for (int i = 0; i < result.size(); i++) {
-            for (String property : result.get(i).descriptor().classReferenceProperties()) {
-                Object value = config.get(property);
-                if (value != null && !value.toString().isBlank()) {
-                    PluginBundle referenced = referencedBundle(property, value.toString().trim());
-                    if (!result.contains(referenced)) {
-                        result.add(referenced);
-                    }
-                }
-            }
-        }
-        return result;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    private PluginBundle referencedBundle(String property, String referencedClass) {
-        failOnDriverErrors(referencedClass);
-        PluginBundle referenced = byDriverClass.get(referencedClass);
-        if (referenced == null) {
-            throw new PluginException(
-                    "Driver property '"
-                            + property
-                            + "' references "
-                            + referencedClass
-                            + " but no driver plugin bundle provides it. Known driver classes: "
-                            + new TreeSet<>(byDriverClass.keySet())
-                            + invalidBundleDetails());
-        }
-        return referenced;
-    }
-
     private void failOnIdErrors(String bundleId) {
         List<String> problems = errorsById.get(bundleId);
         if (problems != null && !problems.isEmpty()) {
@@ -411,18 +280,6 @@ public final class PluginRegistry {
                     "Invalid driver plugin bundles for '"
                             + bundleId
                             + "':\n  - "
-                            + String.join("\n  - ", problems));
-        }
-    }
-
-    // Temporary v1 fallback; removed in #631
-    private void failOnDriverErrors(String driverClass) {
-        List<String> problems = errorsByDriverClass.get(driverClass);
-        if (problems != null && !problems.isEmpty()) {
-            throw new PluginException(
-                    "Invalid driver plugin bundles for "
-                            + driverClass
-                            + ":\n  - "
                             + String.join("\n  - ", problems));
         }
     }

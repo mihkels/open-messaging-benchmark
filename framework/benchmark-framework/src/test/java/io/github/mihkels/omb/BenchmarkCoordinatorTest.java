@@ -235,7 +235,7 @@ class BenchmarkCoordinatorTest {
     @Test
     void driverConfigurationWithoutANameFailsTheRunWithTheMissingKey() throws Exception {
         Path unnamed = directory.resolve("unnamed.yaml");
-        Files.writeString(unnamed, "driverClass: fixture.Driver\n");
+        Files.writeString(unnamed, "driver: fixture\ndriverClass: fixture.Driver\n");
         Benchmark.Arguments arguments = new Benchmark.Arguments();
         arguments.drivers = List.of(unnamed.toString());
         arguments.output = directory.resolve("result.json").toString();
@@ -356,6 +356,7 @@ class BenchmarkCoordinatorTest {
                 config,
                 """
                 name: %s
+                driver: fixture
                 driverClass: fixture.Driver
                 password: driver-password
                 authToken: driver-token

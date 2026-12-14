@@ -73,7 +73,6 @@ public final class FakeDriverChildProcess {
         return new ProcessWorker(
                 null,
                 () -> PluginRegistry.discover(List.of(pluginsDir)),
-                PluginFixtures::emptyHostRuntime,
                 description -> new DriverProcess(description, maxResponseBodyBytes));
     }
 

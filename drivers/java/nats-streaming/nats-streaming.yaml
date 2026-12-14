@@ -16,6 +16,7 @@
 
 
 name: Nats Streaming
+driver: nats-streaming
 driverClass: io.github.mihkels.omb.driver.natsstreaming.NatsStreamingBenchmarkDriver
 
 # RabbitMq client specific configurations

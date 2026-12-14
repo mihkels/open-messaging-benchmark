@@ -73,9 +73,9 @@ public interface BenchmarkDriver extends AutoCloseable {
 The default batch methods call the corresponding single-resource method for each entry.
 Producer and consumer batches succeed after every entry succeeds, or fail as soon as creation fails.
 
-`initialize` takes a Micrometer `MeterRegistry` since `driverApiVersion: 2`. Bundles that declare
-version `1` are rejected at discovery; rebuild them against the current `sdk-java` and declare
-`driverApiVersion: 2`. See [Compatibility rules](packaging-a-plugin.md#compatibility-rules).
+`initialize` takes a Micrometer `MeterRegistry`. Each bundle ships the `sdk-java` it was built against,
+so an SPI change does not affect bundles that are already built. See
+[Packaging a plugin](packaging-a-plugin.md#migrating-from-descriptor-v1) to migrate an older bundle.
 
 The requirements below define the SPI contract. Individual drivers must also meet the stated
 failure, cleanup, readiness and payload-ownership requirements.

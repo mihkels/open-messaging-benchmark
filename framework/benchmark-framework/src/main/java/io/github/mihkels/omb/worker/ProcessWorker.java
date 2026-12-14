@@ -13,11 +13,8 @@
  */
 package io.github.mihkels.omb.worker;
 
-import io.github.mihkels.omb.plugin.HostRuntime;
 import io.github.mihkels.omb.plugin.PluginBundle;
 import io.github.mihkels.omb.plugin.PluginRegistry;
-import io.github.mihkels.omb.plugin.ResolvedDriver;
-import io.github.mihkels.omb.plugin.RuntimeClasspath;
 import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
@@ -36,14 +33,12 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,13 +47,12 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
- * A {@link Worker} that runs the selected driver in a dedicated child JVM whose classpath contains
- * only the benchmark core and the driver's plugin bundle(s). Every {@link #initializeDriver(Path)}
- * starts a fresh process, so different drivers and different versions of their client libraries
- * never share a classpath.
+ * A {@link Worker} that runs the selected {@code descriptorVersion: 2} driver plugin bundle in a
+ * dedicated child process. Every {@link #initializeDriver(Path)} starts a fresh process, so
+ * different drivers and different versions of their client libraries remain isolated.
  *
- * <p>The child JVM options are taken from the {@value #JVM_OPTS_PROPERTY} system property or the
- * {@value #JVM_OPTS_ENV} environment variable, falling back to {@link JvmOptions#DEFAULTS}.
+ * <p>The child JVM options are forwarded via the {@value #JVM_OPTS_PROPERTY} system property or the
+ * {@value #JVM_OPTS_ENV} environment variable.
  */
 public class ProcessWorker implements Worker {
 
@@ -70,14 +64,12 @@ public class ProcessWorker implements Worker {
 
     private static final Duration CRASH_DETECTION_TIMEOUT = Duration.ofSeconds(2);
     private static final String DRIVER = "driver";
-    // Temporary v1 fallback; #631 makes driver required and rejects driverClass without driver
     private static final String DRIVER_CLASS = "driverClass";
 
     private static final ObjectMapper YAML = YAMLMapper.builder().build();
 
     private final @Nullable Path driverLocation;
     private final Supplier<PluginRegistry> registry;
-    private final Supplier<HostRuntime> hostRuntime;
     private final Function<String, DriverProcess> processFactory;
     private final Thread shutdownHook;
 
@@ -94,7 +86,7 @@ public class ProcessWorker implements Worker {
     private volatile @Nullable DriverInfo driverInfo;
 
     public ProcessWorker() {
-        this(null);
+        this((Path) null);
     }
 
     /**
@@ -105,28 +97,23 @@ public class ProcessWorker implements Worker {
      *     installed plugin bundles
      */
     public ProcessWorker(@Nullable Path driverLocation) {
-        this(driverLocation, PluginRegistry::discover, HostRuntime::current);
+        this(driverLocation, PluginRegistry::discover);
     }
 
-    ProcessWorker(Supplier<PluginRegistry> registry, Supplier<HostRuntime> hostRuntime) {
-        this(null, registry, hostRuntime);
+    ProcessWorker(Supplier<PluginRegistry> registry) {
+        this(null, registry);
     }
 
-    ProcessWorker(
-            @Nullable Path driverLocation,
-            Supplier<PluginRegistry> registry,
-            Supplier<HostRuntime> hostRuntime) {
-        this(driverLocation, registry, hostRuntime, DriverProcess::new);
+    ProcessWorker(@Nullable Path driverLocation, Supplier<PluginRegistry> registry) {
+        this(driverLocation, registry, DriverProcess::new);
     }
 
     ProcessWorker(
             @Nullable Path driverLocation,
             Supplier<PluginRegistry> registry,
-            Supplier<HostRuntime> hostRuntime,
             Function<String, DriverProcess> processFactory) {
         this.driverLocation = driverLocation;
         this.registry = registry;
-        this.hostRuntime = hostRuntime;
         this.processFactory = processFactory;
         this.shutdownHook = new Thread(this::shutdownDriverProcess, "process-worker-shutdown");
         Runtime.getRuntime().addShutdownHook(shutdownHook);
@@ -141,36 +128,16 @@ public class ProcessWorker implements Worker {
         terminate();
 
         Map<String, Object> config = readDriverConfig(driverConfigFile);
-        String driverId = optionalNonBlank(config, DRIVER);
-        // Temporary v1 fallback; #631 makes driver required and rejects driverClass without driver
-        String driverClass = optionalNonBlank(config, DRIVER_CLASS);
+        String driverId = requireDriverId(config, driverConfigFile);
 
         PluginRegistry plugins = registry.get();
         plugins.errors().forEach(error -> log.warn("Invalid driver plugin: {}", error));
 
-        @Nullable PluginBundle v2Bundle = null;
-        // Temporary v1 fallback; removed in #631
-        @Nullable RuntimeClasspath v1Classpath = null;
-        String description;
-        if (driverLocation != null) {
-            v2Bundle = plugins.resolveOverride(driverLocation, driverId);
-            description = "'" + v2Bundle.id() + "' (" + v2Bundle.directory() + ")";
-        } else if (driverId != null) {
-            v2Bundle = plugins.resolveById(driverId);
-            description = "'" + v2Bundle.id() + "' (" + v2Bundle.directory() + ")";
-        } else {
-            // Temporary v1 fallback; removed in #631
-            String requiredDriverClass = Objects.requireNonNull(driverClass, DRIVER_CLASS);
-            ResolvedDriver resolved = plugins.resolve(requiredDriverClass, config);
-            v1Classpath = RuntimeClasspath.compose(hostRuntime.get(), resolved);
-            v1Classpath.warnings().forEach(w -> log.warn("{}", w));
-            description =
-                    resolved.driverClass()
-                            + " from "
-                            + resolved.bundles().stream()
-                                    .map(b -> "'" + b.id() + "' (" + b.directory() + ")")
-                                    .collect(Collectors.joining(", "));
-        }
+        PluginBundle bundle =
+                driverLocation != null
+                        ? plugins.resolveOverride(driverLocation, driverId)
+                        : plugins.resolveById(driverId);
+        String description = "'" + bundle.id() + "' (" + bundle.directory() + ")";
         log.info("Starting driver process for {}", description);
 
         // Tags fixed at launch reach every meter; a driver process serves a single run
@@ -194,12 +161,7 @@ public class ProcessWorker implements Worker {
         boolean initAttempted = false;
         try {
             ensureOpen();
-            if (v2Bundle != null) {
-                starting.start(v2Bundle, metricTags, () -> closed);
-            } else {
-                // Temporary v1 fallback; removed in #631
-                starting.start(Objects.requireNonNull(v1Classpath).entries(), metricTags, () -> closed);
-            }
+            starting.start(bundle, metricTags, () -> closed);
             HttpWorkerClient client =
                     starting
                             .client()
@@ -269,36 +231,29 @@ public class ProcessWorker implements Worker {
         }
         if (config == null) {
             throw new IllegalArgumentException(
-                    "Driver configuration " + driverConfigFile + " must specify a driver (or driverClass)");
+                    "Driver configuration " + driverConfigFile + " must specify a non-blank driver");
         }
-        String driver = requireNonBlankIfPresent(config, DRIVER, driverConfigFile);
-        // Temporary v1 fallback; #631 makes driver required and rejects driverClass without driver
-        String driverClass = requireNonBlankIfPresent(config, DRIVER_CLASS, driverConfigFile);
-        if (driver == null && driverClass == null) {
-            throw new IllegalArgumentException(
-                    "Driver configuration " + driverConfigFile + " must specify a driver (or driverClass)");
-        }
+        requireDriverId(config, driverConfigFile);
         return config;
     }
 
-    private static @Nullable String optionalNonBlank(Map<String, Object> config, String key) {
-        Object value = config.get(key);
-        if (value == null) {
-            return null;
+    private static String requireDriverId(Map<String, Object> config, Path driverConfigFile) {
+        if (!config.containsKey(DRIVER)) {
+            if (config.get(DRIVER_CLASS) != null) {
+                throw new IllegalArgumentException(
+                        "Driver configuration "
+                                + driverConfigFile
+                                + " specifies '"
+                                + DRIVER_CLASS
+                                + "' without 'driver'; descriptor v2 requires 'driver: <bundle-id>'");
+            }
+            throw new IllegalArgumentException(
+                    "Driver configuration " + driverConfigFile + " must specify a driver");
         }
-        String text = value.toString();
-        return text.isBlank() ? null : text;
-    }
-
-    private static @Nullable String requireNonBlankIfPresent(
-            Map<String, Object> config, String key, Path driverConfigFile) {
-        if (!config.containsKey(key)) {
-            return null;
-        }
-        Object value = config.get(key);
+        Object value = config.get(DRIVER);
         if (value == null || value.toString().isBlank()) {
             throw new IllegalArgumentException(
-                    "Driver configuration " + driverConfigFile + " must specify a non-blank " + key);
+                    "Driver configuration " + driverConfigFile + " must specify a non-blank " + DRIVER);
         }
         return value.toString();
     }

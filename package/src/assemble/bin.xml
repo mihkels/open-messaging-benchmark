@@ -44,68 +44,188 @@
 		</fileSet>
 
 		<!--
-			One self-contained plugin bundle per driver: plugin.yaml, driver jar and lib/. A bundle that
-			was not built is left out without an error; docker.yml compares the result with docker/drivers.txt.
+			One self-contained descriptor v2 bundle per driver: plugin.yaml, bin/run.sh (0755), and lib/.
+			A bundle that was not built is left out without an error; docker.yml compares the result with docker/drivers.txt.
 		-->
 		<fileSet>
 			<directory>${basedir}/../drivers/java/artemis/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-artemis</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/artemis/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-artemis/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/bookkeeper/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-bookkeeper</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/bookkeeper/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-bookkeeper/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/jms/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-jms</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/jms/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-jms/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/kafka/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-kafka</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/kafka/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-kafka/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/kop/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-kop</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/kop/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-kop/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/mqtt5/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-mqtt5</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/mqtt5/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-mqtt5/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/nats/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-nats</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/nats/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-nats/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/nats-streaming/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-nats-streaming</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/nats-streaming/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-nats-streaming/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/nsq/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-nsq</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/nsq/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-nsq/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/pravega/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-pravega</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/pravega/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-pravega/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/pulsar/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-pulsar</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/pulsar/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-pulsar/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/rabbitmq/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-rabbitmq</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/rabbitmq/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-rabbitmq/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/redis/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-redis</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/redis/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-redis/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/rocketmq/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-rocketmq</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/rocketmq/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-rocketmq/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/rocketmq5/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-rocketmq5</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/rocketmq5/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-rocketmq5/bin</outputDirectory>
+			<fileMode>755</fileMode>
 		</fileSet>
 	</fileSets>
 

@@ -42,7 +42,7 @@ All use `localhost` and the same `name: JMS`; set a distinct `name` per provider
 
 ## Provider jars
 
-`plugin.yaml` declares `optionalClasspath: ext/*.jar`. Put the provider jar, with its dependencies, in:
+The bundle launcher adds `ext/*.jar` to the classpath. Put the provider jar, with its dependencies, in:
 
 - `drivers/driver-jms/ext/` in the distribution, on the coordinator (local mode) and every worker;
 - `/benchmark/drivers/driver-jms/ext/` in the container;

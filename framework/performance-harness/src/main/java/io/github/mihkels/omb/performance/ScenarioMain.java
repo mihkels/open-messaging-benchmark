@@ -169,6 +169,7 @@ public final class ScenarioMain {
             Path driver = output.resolve("driver.yaml");
             Map<String, Object> config = new LinkedHashMap<>();
             config.put("name", "framework-fixture");
+            config.put("driver", "synthetic");
             config.put("driverClass", SyntheticDriver.class.getName());
             config.put("mode", scenario.mode());
             config.put("queueCapacity", scenario.queueCapacity());

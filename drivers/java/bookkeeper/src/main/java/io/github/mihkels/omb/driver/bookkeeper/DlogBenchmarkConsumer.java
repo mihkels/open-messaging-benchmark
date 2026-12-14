@@ -215,6 +215,9 @@ public final class DlogBenchmarkConsumer implements BenchmarkConsumer {
         if (owned == null) {
             return;
         }
+        // close() interrupts the reader thread, and DistributedLog cannot close on an interrupted
+        // thread
+        boolean interrupted = Thread.interrupted();
         try {
             owned.close();
         } catch (Throwable failure) {
@@ -223,6 +226,10 @@ public final class DlogBenchmarkConsumer implements BenchmarkConsumer {
                 Thread.currentThread().interrupt();
             }
             log.warn("Failed to close a DistributedLog {}", name, failure);
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

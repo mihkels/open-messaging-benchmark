@@ -13,13 +13,10 @@
 #
 
 # Driver plugin bundle descriptor. Maven filters this file into target/omb-plugin/plugin.yaml.
-descriptorVersion: 1
+descriptorVersion: 2
 id: rabbitmq
 version: ${project.version}
-driverApiVersion: 2
-javaVersion: ${maven.compiler.release}
-drivers:
-  - io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver
-classpath:
-  - ${project.build.finalName}.jar
-  - lib/*.jar
+protocolVersion: 1
+command:
+  - bin/run.sh
+description: RabbitMQ AMQP and Streams driver

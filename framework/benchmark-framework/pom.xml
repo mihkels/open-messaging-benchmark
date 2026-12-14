@@ -93,11 +93,6 @@
             <artifactId>log4j-slf4j2-impl</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.apache.maven</groupId>
-            <artifactId>maven-artifact</artifactId>
-            <version>3.10.3</version>
-        </dependency>
-        <dependency>
             <groupId>org.asynchttpclient</groupId>
             <artifactId>async-http-client</artifactId>
             <version>${async.client.version}</version>
@@ -207,26 +202,6 @@
                             <outputFile>target/classpath.txt</outputFile>
                         </configuration>
                     </execution>
-                    <execution>
-                        <!--
-                            Records the core artifacts that every driver process needs. Driver processes get
-                            these plus the selected plugin bundle; coordinator-only HTTP client, zstd
-                            (payload calibration) and schema validation libraries are excluded so they cannot
-                            clash with driver dependencies.
-                        -->
-                        <id>worker-runtime-artifacts</id>
-                        <goals>
-                            <goal>list</goal>
-                        </goals>
-                        <phase>generate-resources</phase>
-                        <configuration>
-                            <outputFile>${project.build.outputDirectory}/META-INF/omb/worker-runtime-artifacts.txt</outputFile>
-                            <includeScope>runtime</includeScope>
-                            <excludeGroupIds>io.netty,org.asynchttpclient,com.github.luben,com.typesafe.netty,org.reactivestreams,com.google.guava,com.google.errorprone,com.google.j2objc,org.checkerframework,com.google.code.findbugs,org.jcommander,com.sun.activation,jakarta.activation,org.apache.commons,com.networknt,com.ethlo.time</excludeGroupIds>
-                            <sort>true</sort>
-                            <appendOutput>false</appendOutput>
-                        </configuration>
-                    </execution>
                 </executions>
             </plugin>
             <plugin>
@@ -284,7 +259,6 @@
                                 <param>io.github.mihkels.omb.Workload</param>
                                 <param>io.github.mihkels.omb.Workload$*</param>
                                 <param>io.github.mihkels.omb.ResultsToCsv*</param>
-                                <param>io.github.mihkels.omb.plugin.ArtifactCoordinates*</param>
                                 <param>io.github.mihkels.omb.plugin.PluginDescriptor*</param>
                                 <param>io.github.mihkels.omb.utils.*</param>
                                 <param>io.github.mihkels.omb.worker.JvmOptions*</param>
@@ -300,7 +274,6 @@
                                 <param>io.github.mihkels.omb.ThresholdsTest</param>
                                 <param>io.github.mihkels.omb.WorkloadTest</param>
                                 <param>io.github.mihkels.omb.ResultsToCsvTest</param>
-                                <param>io.github.mihkels.omb.plugin.ArtifactCoordinatesTest</param>
                                 <param>io.github.mihkels.omb.plugin.PluginDescriptorTest</param>
                                 <param>io.github.mihkels.omb.utils.*Test</param>
                                 <param>io.github.mihkels.omb.worker.JvmOptionsTest</param>

@@ -57,7 +57,7 @@ class YamlValidationTest {
     @ParameterizedTest
     @MethodSource("bundledDrivers")
     void bundledDriverConfigurationPassesTheSchema(Path driver) {
-        assertThat(Benchmark.readDriverConfig(driver.toString())).containsKeys("name", "driverClass");
+        assertThat(Benchmark.readDriverConfig(driver.toString())).containsKeys("name", "driver");
     }
 
     @Test
@@ -131,13 +131,20 @@ class YamlValidationTest {
     }
 
     @Test
-    void driverConfigurationRequiresDriverOrDriverClass() throws IOException {
+    void driverConfigurationRequiresDriver() throws IOException {
         String missing = write("driver-missing", "name: fixture\nbrokerUrl: localhost\n").toString();
 
         assertThatThrownBy(() -> Benchmark.readDriverConfig(missing))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid driver configuration " + missing)
                 .hasMessageContaining("driver");
+
+        String classOnly =
+                write("driver-class-only", "name: fixture\ndriverClass: com.example.Driver\n").toString();
+        assertThatThrownBy(() -> Benchmark.readDriverConfig(classOnly))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid driver configuration " + classOnly)
+                .hasMessageContaining("descriptor v2 requires 'driver: <bundle-id>'");
 
         String blank = write("driver-blank", "name: fixture\ndriver: \"   \"\n").toString();
         assertThatThrownBy(() -> Benchmark.readDriverConfig(blank))

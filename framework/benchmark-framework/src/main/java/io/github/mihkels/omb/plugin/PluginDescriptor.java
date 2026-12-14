@@ -26,53 +26,21 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Contents of a driver plugin bundle descriptor ({@code plugin.yaml}).
- *
- * <p>Supports {@code descriptorVersion: 2} (executable command bundles) and temporarily retains
- * {@code descriptorVersion: 1} (classpath bundles) until #631 completes the migration.
+ * Contents of a {@code descriptorVersion: 2} driver plugin bundle descriptor ({@code plugin.yaml}).
  */
 public final class PluginDescriptor {
 
     public static final int CURRENT_DESCRIPTOR_VERSION = 2;
 
-    // Temporary v1 fallback; removed in #631
-    public static final int V1_DESCRIPTOR_VERSION = 1;
-
-    /**
-     * Expected {@code driverApiVersion} of {@code io.github.mihkels.omb:sdk-java}.
-     *
-     * <p>Temporary v1 fallback; removed in #631.
-     */
-    public static final int CURRENT_DRIVER_API_VERSION = 2;
-
     private static final Pattern ID_PATTERN = Pattern.compile("[A-Za-z0-9._-]+");
-    // Temporary v1 fallback; removed in #631
-    private static final Pattern CLASS_NAME =
-            Pattern.compile(
-                    "[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*+"
-                            + "(\\.[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*+)*+");
 
     private final @Nullable Integer descriptorVersion;
     private final @Nullable String id;
     private final @Nullable String version;
     private final @Nullable Integer protocolVersion;
     private final @Nullable List<String> command;
-    // Temporary v1 fallback; removed in #631
-    private final @Nullable Integer driverApiVersion;
-    // Temporary v1 fallback; removed in #631
-    private final @Nullable Integer javaVersion;
-    // Temporary v1 fallback; removed in #631
-    private final @Nullable List<String> drivers;
-    // Temporary v1 fallback; removed in #631
-    private final @Nullable List<String> classpath;
-    // Temporary v1 fallback; removed in #631
-    private final @Nullable List<String> optionalClasspath;
-    // Temporary v1 fallback; removed in #631
-    private final @Nullable List<String> classReferenceProperties;
     private final @Nullable String description;
 
-    // Jackson @JsonCreator requires all v2 and temporary v1 fields as parameters
-    @SuppressWarnings("checkstyle:ParameterNumber")
     @JsonCreator
     public PluginDescriptor(
             @JsonProperty(value = "descriptorVersion", required = true)
@@ -81,53 +49,13 @@ public final class PluginDescriptor {
             @JsonProperty("version") @Nullable String version,
             @JsonProperty("protocolVersion") @Nullable Integer protocolVersion,
             @JsonProperty("command") @Nullable List<String> command,
-            @JsonProperty("driverApiVersion") @Nullable Integer driverApiVersion,
-            @JsonProperty("javaVersion") @Nullable Integer javaVersion,
-            @JsonProperty("drivers") @Nullable List<String> drivers,
-            @JsonProperty("classpath") @Nullable List<String> classpath,
-            @JsonProperty("optionalClasspath") @Nullable List<String> optionalClasspath,
-            @JsonProperty("classReferenceProperties") @Nullable List<String> classReferenceProperties,
             @JsonProperty("description") @Nullable String description) {
         this.descriptorVersion = descriptorVersion;
         this.id = id;
         this.version = version;
         this.protocolVersion = protocolVersion;
         this.command = copyNullableElements(command);
-        this.driverApiVersion = driverApiVersion;
-        this.javaVersion = javaVersion;
-        this.drivers = copyNullableElements(drivers);
-        this.classpath = copyNullableElements(classpath);
-        this.optionalClasspath = copyNullableElements(optionalClasspath);
-        this.classReferenceProperties = copyNullableElements(classReferenceProperties);
         this.description = description;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    @SuppressWarnings("checkstyle:ParameterNumber")
-    public PluginDescriptor(
-            @Nullable Integer descriptorVersion,
-            @Nullable String id,
-            @Nullable String version,
-            @Nullable Integer driverApiVersion,
-            @Nullable Integer javaVersion,
-            @Nullable List<String> drivers,
-            @Nullable List<String> classpath,
-            @Nullable List<String> optionalClasspath,
-            @Nullable List<String> classReferenceProperties,
-            @Nullable String description) {
-        this(
-                descriptorVersion,
-                id,
-                version,
-                null,
-                null,
-                driverApiVersion,
-                javaVersion,
-                drivers,
-                classpath,
-                optionalClasspath,
-                classReferenceProperties,
-                description);
     }
 
     /**
@@ -147,18 +75,7 @@ public final class PluginDescriptor {
             @Nullable List<String> command,
             @Nullable String description) {
         return new PluginDescriptor(
-                CURRENT_DESCRIPTOR_VERSION,
-                id,
-                version,
-                protocolVersion,
-                command,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                description);
+                CURRENT_DESCRIPTOR_VERSION, id, version, protocolVersion, command, description);
     }
 
     private static @Nullable List<String> copyNullableElements(@Nullable List<String> list) {
@@ -188,47 +105,12 @@ public final class PluginDescriptor {
         return command == null ? List.of() : command;
     }
 
-    // Temporary v1 fallback; removed in #631
-    public @Nullable Integer driverApiVersion() {
-        return driverApiVersion;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    public @Nullable Integer javaVersion() {
-        return javaVersion;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    public List<String> drivers() {
-        return drivers == null ? List.of() : drivers;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    public List<String> classpath() {
-        return classpath == null ? List.of() : classpath;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    public List<String> optionalClasspath() {
-        return optionalClasspath == null ? List.of() : optionalClasspath;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    public List<String> classReferenceProperties() {
-        return classReferenceProperties == null ? List.of() : classReferenceProperties;
-    }
-
     public @Nullable String description() {
         return description;
     }
 
     public boolean isV2() {
         return descriptorVersion != null && descriptorVersion == CURRENT_DESCRIPTOR_VERSION;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    public boolean isV1() {
-        return descriptorVersion != null && descriptorVersion == V1_DESCRIPTOR_VERSION;
     }
 
     private static String protocolVersionHint(@Nullable Integer declared) {
@@ -240,15 +122,6 @@ public final class PluginDescriptor {
         }
         return "; rebuild the bundle against a supported SDK and declare protocolVersion: "
                 + DriverInfo.CURRENT_PROTOCOL_VERSION;
-    }
-
-    // Temporary v1 fallback; removed in #631
-    private static String driverApiVersionHint(@Nullable Integer declared) {
-        if (declared != null && declared > CURRENT_DRIVER_API_VERSION) {
-            return "; upgrade the benchmark to a release that supports it";
-        }
-        return "; rebuild the bundle against the current sdk-java and declare driverApiVersion: "
-                + CURRENT_DRIVER_API_VERSION;
     }
 
     /**
@@ -263,9 +136,6 @@ public final class PluginDescriptor {
         }
         if (isV2()) {
             validateV2(errors);
-        } else if (isV1()) {
-            // Temporary v1 fallback; removed in #631
-            validateV1(errors);
         } else {
             errors.add(
                     "unsupported descriptorVersion "
@@ -277,24 +147,6 @@ public final class PluginDescriptor {
     }
 
     private void validateV2(List<String> errors) {
-        if (driverApiVersion != null) {
-            errors.add("driverApiVersion is not allowed in descriptorVersion 2");
-        }
-        if (javaVersion != null) {
-            errors.add("javaVersion is not allowed in descriptorVersion 2");
-        }
-        if (drivers != null) {
-            errors.add("drivers is not allowed in descriptorVersion 2");
-        }
-        if (classpath != null) {
-            errors.add("classpath is not allowed in descriptorVersion 2");
-        }
-        if (optionalClasspath != null) {
-            errors.add("optionalClasspath is not allowed in descriptorVersion 2");
-        }
-        if (classReferenceProperties != null) {
-            errors.add("classReferenceProperties is not allowed in descriptorVersion 2");
-        }
         if (protocolVersion == null || !DriverInfo.supportsProtocolVersion(protocolVersion)) {
             errors.add(
                     "bundle targets protocolVersion "
@@ -333,82 +185,6 @@ public final class PluginDescriptor {
         }
     }
 
-    // Temporary v1 fallback; removed in #631
-    private void validateV1(List<String> errors) {
-        if (protocolVersion != null) {
-            errors.add("protocolVersion is not allowed in descriptorVersion 1");
-        }
-        if (command != null) {
-            errors.add("command is not allowed in descriptorVersion 1");
-        }
-        if (driverApiVersion == null || driverApiVersion != CURRENT_DRIVER_API_VERSION) {
-            errors.add(
-                    "bundle targets driverApiVersion "
-                            + driverApiVersion
-                            + " but this benchmark implements driverApiVersion "
-                            + CURRENT_DRIVER_API_VERSION
-                            + driverApiVersionHint(driverApiVersion));
-        }
-        int runtimeJava = Runtime.version().feature();
-        if (javaVersion != null && javaVersion > runtimeJava) {
-            errors.add("bundle requires Java " + javaVersion + " but runs on Java " + runtimeJava);
-        }
-        validateDrivers(errors);
-        if (classpath == null || classpath.isEmpty()) {
-            errors.add("classpath must list at least one entry");
-        }
-        if (classpath != null) {
-            validateEntries("classpath", classpath, errors);
-        }
-        if (optionalClasspath != null) {
-            validateEntries("optionalClasspath", optionalClasspath, errors);
-        }
-        if (classReferenceProperties != null) {
-            for (String property : classReferenceProperties) {
-                if (property == null || property.isBlank()) {
-                    errors.add("classReferenceProperties must not contain blank names");
-                }
-            }
-        }
-    }
-
-    // Temporary v1 fallback; removed in #631
-    private void validateDrivers(List<String> errors) {
-        if (drivers == null || drivers.isEmpty()) {
-            errors.add("drivers must list at least one driver class");
-            return;
-        }
-        for (String driver : drivers) {
-            if (driver == null || !CLASS_NAME.matcher(driver).matches()) {
-                errors.add("invalid driver class name '" + driver + "'");
-            }
-        }
-    }
-
-    // Temporary v1 fallback; removed in #631
-    private static void validateEntries(String field, List<String> entries, List<String> errors) {
-        for (String entry : entries) {
-            validateEntry(field, entry, errors);
-        }
-    }
-
-    // Temporary v1 fallback; removed in #631
-    private static void validateEntry(String field, @Nullable String entry, List<String> errors) {
-        if (entry == null || entry.isBlank()) {
-            errors.add(field + " must not contain blank entries");
-            return;
-        }
-        String prefix = field + " entry '" + entry + "'";
-        Path normalized = parseRelativePath(entry, prefix, errors);
-        if (normalized == null) {
-            return;
-        }
-        Path parent = normalized.getParent();
-        if (parent != null && (parent.toString().contains("*") || parent.toString().contains("?"))) {
-            errors.add(prefix + " may only use wildcards in the file name");
-        }
-    }
-
     private static @Nullable Path parseRelativePath(
             String entry, String prefix, List<String> errors) {
         Path path;
@@ -442,30 +218,12 @@ public final class PluginDescriptor {
                 && Objects.equals(version, that.version)
                 && Objects.equals(protocolVersion, that.protocolVersion)
                 && Objects.equals(command, that.command)
-                && Objects.equals(driverApiVersion, that.driverApiVersion)
-                && Objects.equals(javaVersion, that.javaVersion)
-                && Objects.equals(drivers, that.drivers)
-                && Objects.equals(classpath, that.classpath)
-                && Objects.equals(optionalClasspath, that.optionalClasspath)
-                && Objects.equals(classReferenceProperties, that.classReferenceProperties)
                 && Objects.equals(description, that.description);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(
-                descriptorVersion,
-                id,
-                version,
-                protocolVersion,
-                command,
-                driverApiVersion,
-                javaVersion,
-                drivers,
-                classpath,
-                optionalClasspath,
-                classReferenceProperties,
-                description);
+        return Objects.hash(descriptorVersion, id, version, protocolVersion, command, description);
     }
 
     @Override
@@ -481,18 +239,6 @@ public final class PluginDescriptor {
                 + protocolVersion
                 + ", command="
                 + command
-                + ", driverApiVersion="
-                + driverApiVersion
-                + ", javaVersion="
-                + javaVersion
-                + ", drivers="
-                + drivers
-                + ", classpath="
-                + classpath
-                + ", optionalClasspath="
-                + optionalClasspath
-                + ", classReferenceProperties="
-                + classReferenceProperties
                 + ", description="
                 + description
                 + ']';

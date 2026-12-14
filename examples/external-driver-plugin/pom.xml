@@ -37,12 +37,11 @@
     </properties>
 
     <dependencies>
-        <!-- Provided by the benchmark at runtime; never bundle it -->
+        <!-- Packaged inside target/omb-plugin/lib so the descriptor v2 bundle is self-contained -->
         <dependency>
             <groupId>io.github.mihkels.omb</groupId>
             <artifactId>sdk-java</artifactId>
             <version>${omb.version}</version>
-            <scope>provided</scope>
         </dependency>
         <!-- Driver specific libraries are bundled in lib/ and only visible to this driver -->
         <dependency>
@@ -68,6 +67,10 @@
                         <configuration>
                             <excludeDefaultDirectories>true</excludeDefaultDirectories>
                             <filesets>
+                                <fileset>
+                                    <directory>${project.build.directory}/omb-plugin/bin</directory>
+                                    <followSymlinks>false</followSymlinks>
+                                </fileset>
                                 <fileset>
                                     <directory>${project.build.directory}/omb-plugin/lib</directory>
                                     <followSymlinks>false</followSymlinks>
@@ -124,6 +127,16 @@
                                 <resource>
                                     <directory>src/main/plugin</directory>
                                     <filtering>true</filtering>
+                                    <excludes>
+                                        <exclude>bin/**</exclude>
+                                    </excludes>
+                                </resource>
+                                <resource>
+                                    <directory>src/main/plugin</directory>
+                                    <filtering>false</filtering>
+                                    <includes>
+                                        <include>bin/**</include>
+                                    </includes>
                                 </resource>
                             </resources>
                         </configuration>
@@ -135,7 +148,7 @@
                         </goals>
                         <phase>package</phase>
                         <configuration>
-                            <outputDirectory>${project.build.directory}/omb-plugin</outputDirectory>
+                            <outputDirectory>${project.build.directory}/omb-plugin/lib</outputDirectory>
                             <resources>
                                 <resource>
                                     <directory>${project.build.directory}</directory>

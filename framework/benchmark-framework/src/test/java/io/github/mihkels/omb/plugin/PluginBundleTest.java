@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,38 +43,6 @@ class PluginBundleTest {
     }
 
     @Test
-    void rejectsClasspathsWhereNoPatternMatches() throws IOException {
-        PluginFixtures.descriptor(
-                dir, "empty", List.of("test.Driver"), "classpath:\n  - \"lib/*.jar\"\n  - \"x?.jar\"\n");
-
-        assertThatThrownBy(() -> PluginBundle.load(dir))
-                .isInstanceOf(PluginException.class)
-                .hasMessageContaining("classpath does not match any file");
-    }
-
-    @Test
-    void matchesSingleCharacterWildcardsAndDeduplicatesEntries() throws IOException {
-        Path a = PluginFixtures.writeJar(dir.resolve("a.jar"), Map.of("a", new byte[0]));
-        Path b = PluginFixtures.writeJar(dir.resolve("b.jar"), Map.of("b", new byte[0]));
-        Files.writeString(dir.resolve("c.txt"), "not a jar");
-        Files.createDirectories(dir.resolve("d.jar"));
-
-        PluginBundle bundle =
-                bundle(List.of("a.jar", "?.jar", "*.jar"), List.of("a.jar", "missing/*.jar"));
-
-        assertThat(bundle.classpath()).containsExactly(a, b);
-    }
-
-    @Test
-    void rejectsEntriesThatEscapeTheBundleDirectory() {
-        PluginBundle bundle = bundle(List.of("../outside.jar"), List.of());
-
-        assertThatThrownBy(bundle::classpath)
-                .isInstanceOf(PluginException.class)
-                .hasMessageContaining("escapes");
-    }
-
-    @Test
     void loadsValidV2BundleAndResolvesExecutable() throws IOException {
         Path bundleDir = dir.resolve("v2-bundle");
         Path script = PluginFixtures.executableScript(bundleDir.resolve("bin/run"), "#!/bin/sh\n");
@@ -86,15 +53,51 @@ class PluginBundleTest {
         assertThat(loaded.id()).isEqualTo("kafka");
         assertThat(loaded.descriptor().isV2()).isTrue();
         assertThat(loaded.executable()).isEqualTo(script.toRealPath());
-        assertThatThrownBy(loaded::classpath)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("descriptorVersion 1");
     }
 
     @Test
-    void rejectsExecutableCalledOnV1Bundle() throws IOException {
-        PluginBundle v1 = bundle(List.of("a.jar"), List.of());
-        assertThatThrownBy(v1::executable)
+    void rejectsV1BundlesAndUnknownV1Properties() throws IOException {
+        Path v1Bundle = dir.resolve("v1-bundle");
+        Files.createDirectories(v1Bundle);
+        Files.writeString(
+                v1Bundle.resolve(PluginBundle.DESCRIPTOR_FILE),
+                """
+                descriptorVersion: 1
+                id: v1
+                version: 1.0
+                driverApiVersion: 2
+                drivers:
+                  - test.Driver
+                classpath:
+                  - "lib/*.jar"
+                """);
+        assertThatThrownBy(() -> PluginBundle.load(v1Bundle))
+                .isInstanceOf(PluginException.class)
+                .hasMessageContaining("Invalid plugin descriptor")
+                .hasMessageContaining("Unrecognized property");
+
+        Path minimalV1 = dir.resolve("minimal-v1");
+        PluginFixtures.executableScript(minimalV1.resolve("bin/run"), "#!/bin/sh\n");
+        Files.writeString(
+                minimalV1.resolve(PluginBundle.DESCRIPTOR_FILE),
+                """
+                descriptorVersion: 1
+                id: minimal-v1
+                protocolVersion: 1
+                command:
+                  - bin/run
+                """);
+        assertThatThrownBy(() -> PluginBundle.load(minimalV1))
+                .isInstanceOf(PluginException.class)
+                .hasMessageContaining("unsupported descriptorVersion 1, expected 2");
+    }
+
+    @Test
+    void rejectsExecutableCalledOnNonV2Bundle() {
+        PluginBundle nonV2 =
+                new PluginBundle(
+                        dir, new PluginDescriptor(1, "test", null, 1, List.of("bin/run"), null));
+        assertThatThrownBy(nonV2::executable)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("descriptorVersion 2");
     }
@@ -198,39 +201,5 @@ class PluginBundleTest {
 
         assertThat(descriptor.id()).isEqualTo("1.00");
         assertThat(descriptor.command()).containsExactly("bin/run", "2.50");
-    }
-
-    @Test
-    void rejectsExplicitNullForbiddenFieldsInV2AndV1Descriptors() throws IOException {
-        Path v2NullV1Field = dir.resolve("v2-null-v1");
-        PluginFixtures.executableScript(v2NullV1Field.resolve("bin/run"), "#!/bin/sh\n");
-        PluginFixtures.v2Descriptor(v2NullV1Field, "v2-null-v1", List.of("bin/run"), "drivers: null\n");
-        assertThatThrownBy(() -> PluginBundle.load(v2NullV1Field))
-                .isInstanceOf(PluginException.class)
-                .hasMessageContaining("drivers is not allowed in descriptorVersion 2");
-
-        Path v1NullV2Field = dir.resolve("v1-null-v2");
-        PluginFixtures.writeJar(v1NullV2Field.resolve("a.jar"), Map.of("a", new byte[0]));
-        PluginFixtures.descriptor(
-                v1NullV2Field, "v1-null-v2", List.of("test.Driver"), "command: null\n");
-        assertThatThrownBy(() -> PluginBundle.load(v1NullV2Field))
-                .isInstanceOf(PluginException.class)
-                .hasMessageContaining("command is not allowed in descriptorVersion 1");
-    }
-
-    private PluginBundle bundle(List<String> classpath, List<String> optionalClasspath) {
-        return new PluginBundle(
-                dir,
-                new PluginDescriptor(
-                        1,
-                        "test",
-                        null,
-                        PluginDescriptor.CURRENT_DRIVER_API_VERSION,
-                        null,
-                        List.of("test.Driver"),
-                        classpath,
-                        optionalClasspath,
-                        List.of(),
-                        null));
     }
 }

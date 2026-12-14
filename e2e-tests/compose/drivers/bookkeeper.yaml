@@ -15,6 +15,7 @@
 # yaml-language-server: $schema=https://mihkels.github.io/open-messaging-benchmark/reference/driver-schema.json
 
 name: BookKeeper
+driver: bookkeeper
 driverClass: io.github.mihkels.omb.driver.bookkeeper.DlogBenchmarkDriver
 dlogUri: distributedlog://zookeeper:2181/streams
 dlogConf: |

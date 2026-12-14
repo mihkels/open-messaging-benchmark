@@ -48,11 +48,6 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>${project.groupId}</groupId>
-            <artifactId>sdk-java</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
             <!-- Report tools (bin/benchmark-report), packaged under tools/ -->
             <groupId>${project.groupId}</groupId>
             <artifactId>tool</artifactId>

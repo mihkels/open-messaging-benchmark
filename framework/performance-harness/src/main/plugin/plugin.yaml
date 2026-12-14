@@ -13,12 +13,10 @@
 #
 
 # Harness only: loopback is local to one driver instance, never cross-JVM messaging.
-descriptorVersion: 1
+descriptorVersion: 2
 id: synthetic
 version: ${project.version}
-driverApiVersion: 2
-javaVersion: ${maven.compiler.release}
-drivers:
-  - io.github.mihkels.omb.performance.SyntheticDriver
-classpath:
-  - ${project.build.finalName}.jar
+protocolVersion: 1
+command:
+  - bin/run.sh
+description: Synthetic loopback driver for framework performance measurements

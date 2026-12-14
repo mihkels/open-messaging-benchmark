@@ -13,19 +13,11 @@
 #
 
 # Driver plugin bundle descriptor. Maven filters this file into target/omb-plugin/plugin.yaml.
-descriptorVersion: 1
+# JMS provider client libraries and admin delegate jars go in ext/ (loaded via ext/*).
+descriptorVersion: 2
 id: jms
 version: ${project.version}
-driverApiVersion: 2
-javaVersion: ${maven.compiler.release}
-drivers:
-  - io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver
-classpath:
-  - ${project.build.finalName}.jar
-  - lib/*.jar
-# JMS provider client libraries (connection factories) are installed by copying them into ext/.
-optionalClasspath:
-  - ext/*.jar
-# Bundles exporting the admin delegate driver class are added to this driver's process.
-classReferenceProperties:
-  - delegateForAdminOperationsClassName
+protocolVersion: 1
+command:
+  - bin/run.sh
+description: JMS 1.1/2.0 driver (loads provider and admin delegate jars from ext/)

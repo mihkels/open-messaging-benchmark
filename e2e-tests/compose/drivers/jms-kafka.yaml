@@ -15,6 +15,7 @@
 # yaml-language-server: $schema=https://mihkels.github.io/open-messaging-benchmark/reference/driver-schema.json
 
 name: JMS-Kafka
+driver: jms
 driverClass: io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver
 connectionFactoryClassName: io.confluent.kafka.jms.KafkaConnectionFactory
 connectionFactoryConfigurationParam: '{"bootstrap.servers":"kafka:9092","client.id":"omb-e2e","allow.out.of.order.acknowledge":"true","group.id":"omb-e2e-jms"}'

@@ -57,6 +57,7 @@ class JmsKafkaOptionalE2eIT extends BaseE2eIT {
             kafka.start();
             runner.start();
             runner.copy(provider, "/benchmark/drivers/driver-jms/ext/provider.jar");
+            runner.installJmsDelegate("kafka");
             String fixture = Files.readString(BrokerFixtures.driverConfig("jms-kafka.yaml"));
             assertThat(fixture).contains("kafka:9092");
             Workload workload = createSimpleWorkload();

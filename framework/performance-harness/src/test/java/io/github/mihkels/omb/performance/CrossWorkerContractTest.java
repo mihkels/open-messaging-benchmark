@@ -107,7 +107,9 @@ class CrossWorkerContractTest {
         Path driver = directory.resolve("synthetic.yaml");
         Files.writeString(
                 driver,
-                "name: synthetic\ndriverClass: " + SyntheticDriver.class.getName() + "\nmode: sync\n");
+                "name: synthetic\ndriver: synthetic\ndriverClass: "
+                        + SyntheticDriver.class.getName()
+                        + "\nmode: sync\n");
 
         Measurement java = measureJava(driver);
         Measurement rust = measureRust(driver, Path.of(System.getProperty("omb.workerRs")));

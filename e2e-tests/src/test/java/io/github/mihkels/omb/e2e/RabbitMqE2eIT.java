@@ -79,6 +79,7 @@ class RabbitMqE2eIT extends BaseE2eIT {
         String driverConfig =
                 """
                 name: RabbitMQ
+                driver: rabbitmq
                 driverClass: io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver
                 amqpUris:
                   - %s

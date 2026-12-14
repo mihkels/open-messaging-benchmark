@@ -30,4 +30,5 @@ for old_jar in "$EXT_DIR"/pulsar-jms-all-*.jar; do
     rm "$old_jar"
 done
 cp "$PULSAR_JMS_JAR" "$EXT_DIR/"
+copy_delegate_jars pulsar
 replace_distribution

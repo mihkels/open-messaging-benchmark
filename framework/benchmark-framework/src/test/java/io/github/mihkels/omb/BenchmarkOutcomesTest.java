@@ -383,7 +383,8 @@ class BenchmarkOutcomesTest {
     void doesNotRetryAnInvalidDriverConfiguration() throws Exception {
         Benchmark.Arguments arguments = arguments();
         arguments.retries = 3;
-        Files.writeString(Path.of(arguments.drivers.getFirst()), "driverClass: fixture.Driver\n");
+        Files.writeString(
+                Path.of(arguments.drivers.getFirst()), "driver: fixture\ndriverClass: fixture.Driver\n");
         Worker worker = mock(Worker.class);
 
         assertThatThrownBy(() ->
@@ -624,7 +625,7 @@ class BenchmarkOutcomesTest {
         ProbeResult failure = waitForProbe(builder, directory.resolve("coordinator.log"));
         assertThat(failure.exitCode()).as(failure.output()).isNotZero();
         assertThat(failure.output())
-                .contains("fixture.Driver", "One or more workloads or required cleanup operations failed");
+                .contains("fixture", "One or more workloads or required cleanup operations failed");
         assertThat(Files.readString(output)).isEqualTo("previous successful result");
     }
 
@@ -989,7 +990,7 @@ class BenchmarkOutcomesTest {
 
     private Benchmark.Arguments arguments() throws IOException {
         Path config = directory.resolve("driver.yaml");
-        Files.writeString(config, "name: fixture\ndriverClass: fixture.Driver\n");
+        Files.writeString(config, "name: fixture\ndriver: fixture\ndriverClass: fixture.Driver\n");
         Benchmark.Arguments arguments = new Benchmark.Arguments();
         arguments.drivers = List.of(config.toString());
         arguments.output = directory.resolve("result.json").toString();

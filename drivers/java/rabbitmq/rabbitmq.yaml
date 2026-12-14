@@ -16,6 +16,7 @@
 
 
 name: RabbitMQ
+driver: rabbitmq
 driverClass: io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver
 
 # RabbitMq client specific configurations

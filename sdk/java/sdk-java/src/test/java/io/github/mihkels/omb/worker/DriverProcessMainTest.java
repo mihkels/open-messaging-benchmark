@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class DriverProcessMainTest {
@@ -33,30 +32,6 @@ class DriverProcessMainTest {
     void parsesTagArguments() {
         assertThat(DriverProcessMain.commonTags(List.of("run_id=r-1", "driver=Kafka", "empty=")))
                 .isEqualTo(Tags.of("run_id", "r-1", "driver", "Kafka", "empty", ""));
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "org.apache.kafka.automatic.config.providers, none",
-        "org.apache.commons.configuration2.interpol.ConfigurationInterpolator.defaultPrefixLookups, ''"
-    })
-    void disablesConfigFileLookupsUnlessTheOperatorSetThem(String key, String disabled) {
-        String before = System.getProperty(key);
-        try {
-            System.clearProperty(key);
-            DriverProcessMain.disableConfigFileLookups();
-            assertThat(System.getProperty(key)).isEqualTo(disabled);
-
-            System.setProperty(key, "OPERATOR_CHOICE");
-            DriverProcessMain.disableConfigFileLookups();
-            assertThat(System.getProperty(key)).isEqualTo("OPERATOR_CHOICE");
-        } finally {
-            if (before == null) {
-                System.clearProperty(key);
-            } else {
-                System.setProperty(key, before);
-            }
-        }
     }
 
     // PROTO-LAUNCH-01: a missing or repeated --port-file or --token-file exits with status 2

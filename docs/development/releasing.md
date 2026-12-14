@@ -43,7 +43,7 @@ changes it.
    - `Helm chart`: the chart `X.Y.Z` pushed to `oci://registry-1.docker.io/mihkels/open-messaging-benchmark-chart`
      and signed;
    - `Maven Central`: the parent POM and `sdk-java` (with `worker-protocol` and `metrics-otlp`) as `io.github.mihkels.omb`, only when
-     `sdk/java/`, `worker-protocol/`, or `metrics-otlp/` changed since the previous tag, see [Maven Central](#maven-central).
+     `sdk/java/` changed since the previous tag, see [Maven Central](#maven-central).
 
 Images are published from release tags only; pushes to `main` publish nothing. Pull requests build,
 test and scan the image but never publish, and never receive registry credentials. A weekly
@@ -104,7 +104,7 @@ Central: drivers, the tool and the distribution ship in the tarball and the Dock
 
 Central's free tier limits file count, size and release count per month; only the release count
 is within reach (about 7 a month). A release adds about 20 files and less than 1 MB. To save
-releases, a tag publishes only when `sdk/java/`, `worker-protocol/`, or `metrics-otlp/` changed since the previous `v*` tag. Dependency
+releases, a tag publishes only when `sdk/java/` changed since the previous `v*` tag. Dependency
 upgrades in the root `pom.xml` alone do not trigger a publish. Run the workflow by hand with
 `force` to publish a tag anyway.
 
@@ -117,7 +117,7 @@ The `central` Maven profile adds the sources and javadoc jars and the signatures
 
 ```bash
 export MAVEN_GPG_KEY="$(gpg --armor --export-secret-keys <FINGERPRINT>)" MAVEN_GPG_PASSPHRASE=...
-mvn -Pcentral -pl .,metrics-otlp,worker-protocol,sdk/java -Dcentral.skipPublishing=true deploy
+mvn -Pcentral -pl .,:metrics-otlp,:worker-protocol,:sdk-java -Dcentral.skipPublishing=true deploy
 ```
 
 The plugin still reads the `central` server from `settings.xml`, so it needs one, even with dummy

@@ -55,7 +55,7 @@ Base images are pinned by digest and updated by Dependabot.
 ## Runtime
 
 - The distribution is in `/benchmark` (working directory, read-only) and `/benchmark/bin` is on
-  `PATH`. Relative paths such as `bin/benchmark`, `workloads/...` and `driver-kafka/...` work.
+  `PATH`. Relative paths such as `bin/benchmark`, `workloads/...` and `drivers/java/kafka/...` work.
 - The image runs as `omb` (uid and gid 10001). The root file system can be mounted read-only:
   logs go to `OMB_LOG_DIR=/tmp`, and results written without `--output` to
   `OMB_RESULTS_DIR=/results`. Mount writable volumes there.

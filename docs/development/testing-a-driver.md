@@ -18,7 +18,7 @@ A driver can be tested at three levels:
 
 |          Level           |               Command                |         Needs          | Runs in CI |
 |--------------------------|--------------------------------------|------------------------|------------|
-| Unit tests               | `mvn -pl driver-<name> -am verify`   | JDK and Maven          | yes        |
+| Unit tests               | `mvn -pl :driver-<name> -am verify`  | JDK and Maven          | yes        |
 | Testcontainers e2e tests | `mvn -pl e2e-tests -am -De2e verify` | JDK, Maven and Docker  | no         |
 | Compose regression suite | `e2e-tests/compose/run-e2e.sh`       | Docker with Compose v2 | no         |
 
@@ -30,18 +30,18 @@ All commands run from the repository root.
 
 ## Unit tests
 
-Unit tests live in `driver-<name>/src/test/java` and run with Maven Surefire:
+Unit tests live in `drivers/java/<name>/src/test/java` and run with Maven Surefire:
 
 ```bash
-mvn -pl driver-<name> -am verify
+mvn -pl :driver-<name> -am verify
 ```
 
-`-am` also builds the modules the driver depends on, such as `sdk-java` (`sdk/java`). Every driver module and
+`-am` also builds the modules the driver depends on, such as `sdk-java`. Every driver module and
 `sdk-java` have unit tests. The framework's own tests, including the plugin loader and supervisor worker,
 are in `benchmark-framework`:
 
 ```bash
-mvn -pl benchmark-framework -am verify
+mvn -pl :benchmark-framework -am verify
 ```
 
 Good candidates for unit tests in a driver:

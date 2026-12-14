@@ -162,8 +162,8 @@ blocks:
 - Check every statement against the source. Do not describe features that the code does not implement.
 - Do not publish performance numbers or comparisons between systems.
 - State whether paths are relative to the repository root (source checkout) or to the distribution
-  directory (`/benchmark` in the container images). Driver YAML files are at `driver-*/*.yaml` in both;
-  the `drivers/` directory of the distribution contains only plugin bundles.
+  directory (`/benchmark` in the container images). Driver YAML files are at
+  `drivers/java/*/*.yaml` in both; the `drivers/driver-*` directories of the distribution are plugin bundles.
 - Each driver page includes **Local Docker Compose** and **Local kind cluster** quickstarts using
   registered contract cases, with prerequisites, results, cleanup and platform restrictions.
   Link both from the driver's README and the [driver index](../drivers/index.md#local-quickstarts).
@@ -231,7 +231,7 @@ Adding a driver page takes four changes:
 
 1. Add the page, `docs/drivers/<name>.md`, with the sections above.
 2. Add a `nav` entry under `Docs > Drivers` in `mkdocs.yml`.
-3. Update the module README, `driver-<name>/README.md`, to link to the page on the published site, for
+3. Update the module README, `drivers/java/<name>/README.md`, to link to the page on the published site, for
    example `https://mihkels.github.io/open-messaging-benchmark/drivers/<name>/`.
 4. Add a row for the driver to the overview table in `docs/drivers/index.md`.
 

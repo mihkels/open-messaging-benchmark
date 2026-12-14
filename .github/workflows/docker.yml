@@ -17,10 +17,9 @@ on:
       - main
     paths:
       - 'bin/**'
-      - 'benchmark-framework/**'
-      - 'worker-protocol/**'
-      - 'driver-*/**'
-      - 'tool/**'
+      - 'sdk/java/**'
+      - 'framework/**'
+      - 'drivers/**'
       - 'package/**'
       - 'docker/**'
       - 'docker-bake.hcl'
@@ -151,8 +150,10 @@ jobs:
               exit 1
             fi
           done
-          test "$(docker run --rm omb-check:kafka ls drivers)" = driver-kafka
-          test "$(docker run --rm omb-check:all ls drivers | wc -l)" -eq "$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)"
+          # drivers/driver-* are the installed plugins, drivers/java/* their configurations
+          test "$(docker run --rm omb-check:kafka sh -c 'echo drivers/driver-* drivers/java/*')" = 'drivers/driver-kafka drivers/java/kafka'
+          test "$(docker run --rm omb-check:all ls drivers/java | wc -l)" -eq "$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)"
+          test "$(docker run --rm omb-check:all ls drivers | grep -c '^driver-')" -eq "$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)"
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:

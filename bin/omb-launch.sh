@@ -22,11 +22,11 @@ shift 2
 BASE_DIR=$(cd "$(dirname "$0")/.." && pwd)
 
 # The launcher JVM only holds the benchmark core. Each driver runs in its own JVM with the core plus
-# its plugin bundle from drivers/<name> (binary distribution) or driver-*/target/omb-plugin (source).
+# its plugin bundle from drivers/<name> (binary distribution) or drivers/java/<name>/target/omb-plugin (source).
 if [ -d "$BASE_DIR/lib" ]; then
     CLASSPATH="$BASE_DIR/lib/*"
 else
-    CLASSPATH="$BASE_DIR/benchmark-framework/target/classes:$(cat "$BASE_DIR/benchmark-framework/target/classpath.txt")"
+    CLASSPATH="$BASE_DIR/framework/benchmark-framework/target/classes:$(cat "$BASE_DIR/framework/benchmark-framework/target/classpath.txt")"
 fi
 
 # Heap of the driver JVM that produces and consumes messages

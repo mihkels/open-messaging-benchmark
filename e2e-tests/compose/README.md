@@ -141,7 +141,7 @@ and loaded through the plugin's optional classpath:
 | `jms-pulsar`  | `pulsar-jms-all` 6.0.11              | Maven Central, sha256-pinned in `artifacts.txt` |
 | `jms-kafka`   | Confluent `kafka-jms-client` fat jar | You supply it, because of its license           |
 
-To run the Kafka lane, build the fat jar as described in [driver-jms/README.md](../../driver-jms/README.md).
+To run the Kafka lane, build the fat jar as described in [drivers/java/jms/README.md](../../drivers/java/jms/README.md).
 Then either put it in `e2e-tests/compose/jms-providers/kafka/`, or pass `--kafka-jms-jar /path/to/jar`.
 `*.jar` files in that directory are git-ignored. Without the jar, the lane is reported as `blocked`, and the run fails.
 

@@ -82,9 +82,9 @@ Build the project with JDK 27, create the tool's classpath and run it from the r
 
 ```bash
 mvn -DskipTests install
-mvn -q -pl tool dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+mvn -q -pl :tool dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
 mkdir -p my-workloads
-java -cp "tool/target/classes:$(cat tool/target/classpath.txt)" \
+java -cp "framework/tool/target/classes:$(cat framework/tool/target/classpath.txt)" \
   io.github.mihkels.omb.tool.workload.WorkloadGenerationTool \
   --template-file template.yaml --output-folder my-workloads
 ```
@@ -95,7 +95,7 @@ The tool logs `Generated 18 workloads`. See
 ## Running the generated set
 
 ```bash
-bin/benchmark --drivers driver-kafka/kafka-latency.yaml --workers-file workers.yaml my-workloads/*.yaml
+bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml --workers-file workers.yaml my-workloads/*.yaml
 ```
 
 Every workload runs in turn and writes its own result file. Leave out `-o`, which would make all of

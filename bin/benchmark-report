@@ -19,7 +19,7 @@ BASE_DIR=$(cd "$(dirname "$0")/.." && pwd)
 if [ -d "$BASE_DIR/tools" ]; then
     CLASSPATH="$BASE_DIR/tools/*:$BASE_DIR/lib/*"
 else
-    CLASSPATH="$BASE_DIR/tool/target/classes:$(cat "$BASE_DIR/tool/target/classpath.txt")"
+    CLASSPATH="$BASE_DIR/framework/tool/target/classes:$(cat "$BASE_DIR/framework/tool/target/classpath.txt")"
 fi
 
 if [ -z "$HEAP_OPTS" ]

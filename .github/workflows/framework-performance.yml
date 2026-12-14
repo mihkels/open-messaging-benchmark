@@ -57,7 +57,7 @@ jobs:
           key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
           restore-keys: maven-${{ runner.os }}-
       - name: Build opt-in tooling
-        run: mvn --no-transfer-progress --batch-mode -Pperformance -pl performance-harness -am install -DskipTests
+        run: mvn --no-transfer-progress --batch-mode -Pperformance -pl :performance-harness -am install -DskipTests
       - name: Run resource experiment
         env:
           TOPOLOGY: ${{ inputs.topology }}

@@ -42,13 +42,13 @@
         </developer>
     </developers>
     <modules>
-        <module>architecture-rules</module>
-        <module>metrics-otlp</module>
-        <module>worker-protocol</module>
-        <module>sdk/java</module>
-        <module>benchmark-framework</module>
+        <module>sdk/java/architecture-rules</module>
+        <module>sdk/java/metrics-otlp</module>
+        <module>sdk/java/worker-protocol</module>
+        <module>sdk/java/sdk-java</module>
+        <module>framework/benchmark-framework</module>
         <module>package</module>
-        <module>tool</module>
+        <module>framework/tool</module>
     </modules>
     <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
         <connection>scm:git:https://github.com/mihkels/open-messaging-benchmark.git</connection>
@@ -154,7 +154,7 @@
         <sonar.organization>mihkels</sonar.organization>
         <sonar.projectKey>mihkels_open-messaging-benchmark</sonar.projectKey>
         <!-- Reports written by the jacoco-maven-plugin report execution in every module -->
-        <sonar.coverage.jacoco.xmlReportPaths>${maven.multiModuleProjectDirectory}/*/target/site/jacoco/jacoco.xml,${maven.multiModuleProjectDirectory}/sdk/*/target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+        <sonar.coverage.jacoco.xmlReportPaths>${maven.multiModuleProjectDirectory}/sdk/java/*/target/site/jacoco/jacoco.xml,${maven.multiModuleProjectDirectory}/framework/*/target/site/jacoco/jacoco.xml,${maven.multiModuleProjectDirectory}/drivers/java/*/target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <!-- Same CLI entry points the jacoco-maven-plugin excludes; otherwise Sonar counts them as 0% covered -->
         <sonar.coverage.exclusions>**/omb/worker/BenchmarkWorker.java,**/omb/worker/DriverProcessMain.java</sonar.coverage.exclusions>
         <!--
@@ -440,7 +440,7 @@
                 </plugin>
                 <plugin>
                     <!--
-                        PIT mutation testing, used only by the opt-in `mutation` profile of sdk/java and
+                        PIT mutation testing, used only by the opt-in `mutation` profile of sdk-java and
                         benchmark-framework (mvn -Pmutation verify). Each of those modules picks its target and
                         test classes; this block holds the shared settings. The JUnit 5 plugin is required:
                         without it PIT finds no JUnit 6 (Jupiter) tests. No mutation threshold is enforced.
@@ -560,7 +560,7 @@
                 <artifactId>spotbugs-maven-plugin</artifactId>
                 <version>${spotbugs.plugin.version}</version>
                 <configuration>
-                    <excludeFilterFile>etc/findbugsExclude.xml</excludeFilterFile>
+                    <excludeFilterFile>${maven.multiModuleProjectDirectory}/etc/findbugsExclude.xml</excludeFilterFile>
                 </configuration>
                 <executions>
                     <execution>
@@ -578,7 +578,7 @@
                 <configuration>
                     <licenseSets>
                         <licenseSet>
-                            <header>etc/APACHE-2.txt</header>
+                            <header>${maven.multiModuleProjectDirectory}/etc/APACHE-2.txt</header>
                             <excludes>
                                 <exclude>LICENSE</exclude>
                                 <exclude>NOTICE</exclude>
@@ -650,7 +650,7 @@
                     <consoleOutput>true</consoleOutput>
                     <failOnViolation>true</failOnViolation>
                     <failsOnError>true</failsOnError>
-                    <configLocation>etc/checkstyle.xml</configLocation>
+                    <configLocation>${maven.multiModuleProjectDirectory}/etc/checkstyle.xml</configLocation>
                     <includeTestSourceDirectory>true</includeTestSourceDirectory>
                 </configuration>
                 <dependencies>
@@ -732,7 +732,7 @@
                 <version>${flatten.plugin.version}</version>
                 <configuration>
                     <updatePomFile>true</updatePomFile>
-                    <!-- 1.10.0 defaults to target/, which moves project.basedir and breaks relative paths such as etc/checkstyle.xml -->
+                    <!-- 1.10.0 defaults to target/, which moves project.basedir and breaks paths built from it -->
                     <outputDirectory>${project.basedir}</outputDirectory>
                     <flattenMode>resolveCiFriendliesOnly</flattenMode>
                 </configuration>
@@ -835,114 +835,114 @@
                 </property>
             </activation>
             <modules>
-                <module>driver-artemis</module>
-                <module>driver-bookkeeper</module>
-                <module>driver-jms</module>
-                <module>driver-kafka</module>
-                <module>driver-kop</module>
-                <module>driver-mqtt5</module>
-                <module>driver-nats</module>
-                <module>driver-nats-streaming</module>
-                <module>driver-nsq</module>
-                <module>driver-pravega</module>
-                <module>driver-pulsar</module>
-                <module>driver-rabbitmq</module>
-                <module>driver-redis</module>
-                <module>driver-rocketmq</module>
-                <module>driver-rocketmq5</module>
+                <module>drivers/java/artemis</module>
+                <module>drivers/java/bookkeeper</module>
+                <module>drivers/java/jms</module>
+                <module>drivers/java/kafka</module>
+                <module>drivers/java/kop</module>
+                <module>drivers/java/mqtt5</module>
+                <module>drivers/java/nats</module>
+                <module>drivers/java/nats-streaming</module>
+                <module>drivers/java/nsq</module>
+                <module>drivers/java/pravega</module>
+                <module>drivers/java/pulsar</module>
+                <module>drivers/java/rabbitmq</module>
+                <module>drivers/java/redis</module>
+                <module>drivers/java/rocketmq</module>
+                <module>drivers/java/rocketmq5</module>
                 <module>e2e-tests</module>
             </modules>
         </profile>
         <profile>
             <id>driver-artemis</id>
             <modules>
-                <module>driver-artemis</module>
+                <module>drivers/java/artemis</module>
             </modules>
         </profile>
         <profile>
             <id>driver-bookkeeper</id>
             <modules>
-                <module>driver-bookkeeper</module>
+                <module>drivers/java/bookkeeper</module>
             </modules>
         </profile>
         <profile>
             <id>driver-jms</id>
             <modules>
-                <module>driver-jms</module>
+                <module>drivers/java/jms</module>
             </modules>
         </profile>
         <profile>
             <id>driver-kafka</id>
             <modules>
-                <module>driver-kafka</module>
+                <module>drivers/java/kafka</module>
             </modules>
         </profile>
         <profile>
             <id>driver-kop</id>
             <modules>
-                <module>driver-kafka</module>
-                <module>driver-pulsar</module>
-                <module>driver-kop</module>
+                <module>drivers/java/kafka</module>
+                <module>drivers/java/pulsar</module>
+                <module>drivers/java/kop</module>
             </modules>
         </profile>
         <profile>
             <id>driver-mqtt5</id>
             <modules>
-                <module>driver-mqtt5</module>
+                <module>drivers/java/mqtt5</module>
             </modules>
         </profile>
         <profile>
             <id>driver-nats</id>
             <modules>
-                <module>driver-nats</module>
+                <module>drivers/java/nats</module>
             </modules>
         </profile>
         <profile>
             <id>driver-nats-streaming</id>
             <modules>
-                <module>driver-nats-streaming</module>
+                <module>drivers/java/nats-streaming</module>
             </modules>
         </profile>
         <profile>
             <id>driver-nsq</id>
             <modules>
-                <module>driver-nsq</module>
+                <module>drivers/java/nsq</module>
             </modules>
         </profile>
         <profile>
             <id>driver-pravega</id>
             <modules>
-                <module>driver-pravega</module>
+                <module>drivers/java/pravega</module>
             </modules>
         </profile>
         <profile>
             <id>driver-pulsar</id>
             <modules>
-                <module>driver-pulsar</module>
+                <module>drivers/java/pulsar</module>
             </modules>
         </profile>
         <profile>
             <id>driver-rabbitmq</id>
             <modules>
-                <module>driver-rabbitmq</module>
+                <module>drivers/java/rabbitmq</module>
             </modules>
         </profile>
         <profile>
             <id>driver-redis</id>
             <modules>
-                <module>driver-redis</module>
+                <module>drivers/java/redis</module>
             </modules>
         </profile>
         <profile>
             <id>driver-rocketmq</id>
             <modules>
-                <module>driver-rocketmq</module>
+                <module>drivers/java/rocketmq</module>
             </modules>
         </profile>
         <profile>
             <id>driver-rocketmq5</id>
             <modules>
-                <module>driver-rocketmq5</module>
+                <module>drivers/java/rocketmq5</module>
             </modules>
         </profile>
         <profile>
@@ -1056,7 +1056,7 @@
         <profile>
             <!--
                 Maven Central release of the parent POM and sdk-java only (issue #494):
-                mvn -Pcentral -pl .,sdk/java deploy
+                mvn -Pcentral -pl .,:metrics-otlp,:worker-protocol,:sdk-java deploy
                 Signing uses the BouncyCastle signer, which reads the armored key from MAVEN_GPG_KEY and
                 its passphrase from MAVEN_GPG_PASSPHRASE. The Portal user token comes from the server
                 "central" in settings.xml. See docs/development/releasing.md#maven-central.
@@ -1205,7 +1205,7 @@
         <profile>
             <id>performance</id>
             <modules>
-                <module>performance-harness</module>
+                <module>framework/performance-harness</module>
             </modules>
         </profile>
     </profiles>

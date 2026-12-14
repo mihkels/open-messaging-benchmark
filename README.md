@@ -85,12 +85,12 @@ directory, with Java 27 and a reachable broker:
 ```bash
 export OMB_WORKER_TOKEN=<shared-token>        # same on every worker and the coordinator
 bin/benchmark-worker -p 8080                  # on each worker machine, or skip for local mode
-bin/benchmark --drivers driver-kafka/kafka-latency.yaml \
+bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml \
   --workers http://host1:8080,http://host2:8080 \
   workloads/1-topic-16-partitions-1kb.yaml
 ```
 
-Driver YAML files are in `driver-*/`, plugin bundles in `drivers/`, and example workloads in
+Driver YAML files are in `drivers/java/*/`, plugin bundles in `drivers/driver-*/`, and example workloads in
 `workloads/`. See [Using your broker](https://mihkels.github.io/open-messaging-benchmark/getting-started/using-your-broker/)
 and the [CLI reference](https://mihkels.github.io/open-messaging-benchmark/reference/cli/).
 
@@ -138,17 +138,17 @@ follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 |                Path                 |                                Contents                                |
 |-------------------------------------|------------------------------------------------------------------------|
-| `benchmark-framework/`              | Coordinator, worker and plugin runtime                                 |
-| `worker-protocol/`                  | Driver process protocol DTOs, Jackson codecs, and wire config types    |
-| `sdk/java/`                         | Java driver SPI and child worker runtime                               |
-| `driver-*/`                         | One driver plugin per messaging system, with example driver YAML files |
+| `framework/benchmark-framework/`    | Coordinator, worker and plugin runtime                                 |
+| `sdk/java/worker-protocol/`         | Driver process protocol DTOs, Jackson codecs, and wire config types    |
+| `sdk/java/sdk-java/`                | Java driver SPI and child worker runtime                               |
+| `drivers/java/*/`                   | One driver plugin per messaging system, with example driver YAML files |
 | `workloads/`, `payload/`            | Example workloads and message payloads                                 |
 | `bin/`                              | `benchmark` (coordinator) and `benchmark-worker` launch scripts        |
 | `package/`                          | Binary distribution (`tar.gz`) with all plugin bundles                 |
 | `docker/`, `deployment/`            | Dockerfiles, Kubernetes manifests and Helm chart                       |
 | `e2e-tests/`                        | Testcontainers contracts and the Docker Compose regression suite       |
 | `examples/external-driver-plugin/`  | A driver plugin built outside this repository                          |
-| `tool/`                             | Workload generator and other utilities                                 |
+| `framework/tool/`                   | Workload generator and other utilities                                 |
 | `docs/`, `mkdocs.yml`, `overrides/` | Documentation site                                                     |
 
 ## License

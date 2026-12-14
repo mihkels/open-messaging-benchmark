@@ -7,24 +7,28 @@ on:
       - main
     paths:
       - 'worker-rs/**'
-      - 'worker-protocol/**'
-      - 'benchmark-framework/src/main/java/io/github/mihkels/omb/worker/**'
+      - 'sdk/java/worker-protocol/**'
+      - 'framework/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/**'
       # Java hot loop outside the worker package: rate limiter, keys, payloads, driver SPI
-      - 'benchmark-framework/src/main/java/io/github/mihkels/omb/utils/**'
-      - 'sdk/java/src/main/**'
-      - 'performance-harness/**'
+      - 'framework/benchmark-framework/src/main/java/io/github/mihkels/omb/utils/**'
+      - 'sdk/java/sdk-java/src/main/**'
+      - 'framework/performance-harness/**'
+      # Embedded in a worker-rs test
+      - 'drivers/java/kafka/kafka-exactly-once.yaml'
       - '.github/workflows/worker-rs.yml'
   push:
     branches:
       - main
     paths:
       - 'worker-rs/**'
-      - 'worker-protocol/**'
-      - 'benchmark-framework/src/main/java/io/github/mihkels/omb/worker/**'
+      - 'sdk/java/worker-protocol/**'
+      - 'framework/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/**'
       # Java hot loop outside the worker package: rate limiter, keys, payloads, driver SPI
-      - 'benchmark-framework/src/main/java/io/github/mihkels/omb/utils/**'
-      - 'sdk/java/src/main/**'
-      - 'performance-harness/**'
+      - 'framework/benchmark-framework/src/main/java/io/github/mihkels/omb/utils/**'
+      - 'sdk/java/sdk-java/src/main/**'
+      - 'framework/performance-harness/**'
+      # Embedded in a worker-rs test
+      - 'drivers/java/kafka/kafka-exactly-once.yaml'
       - '.github/workflows/worker-rs.yml'
 
 permissions:
@@ -100,6 +104,6 @@ jobs:
       # The same loopback workload against the Java worker and worker-rs
       - name: Cross-worker contract test
         run: >-
-          mvn --no-transfer-progress --batch-mode -Pperformance -pl performance-harness -am install
+          mvn --no-transfer-progress --batch-mode -Pperformance -pl :performance-harness -am install
           -Djacoco.skip=true -Dtest=CrossWorkerContractTest -Dsurefire.failIfNoSpecifiedTests=false
           -Domb.workerRs="$GITHUB_WORKSPACE/worker-rs/target/release/worker-rs"

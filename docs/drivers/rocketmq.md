@@ -25,7 +25,7 @@ see [RocketMQ 5](rocketmq5.md).
 | Plugin ID         | `rocketmq`                                                                                                       |
 | Module            | `driver-rocketmq`                                                                                                |
 | `driverClass`     | `io.github.mihkels.omb.driver.rocketmq.RocketMQBenchmarkDriver`                                                  |
-| Shipped config    | `driver-rocketmq/rocketmq.yaml`                                                                                  |
+| Shipped config    | `drivers/java/rocketmq/rocketmq.yaml`                                                                            |
 | Client library    | `rocketmq-client` and `rocketmq-tools` 5.5.1, `rocketmq-acl` 5.3.2                                               |
 | Tested broker     | `apache/rocketmq:5.3.2`: one name server and one broker (Compose stack `rocketmq`)                               |
 | Regression cases  | `rocketmq-contract`, `rocketmq-partitioned`                                                                      |
@@ -125,7 +125,7 @@ Run a local-mode benchmark from the repository root after `mvn -DskipTests insta
 
 ```bash
 bin/benchmark \
-  --drivers driver-rocketmq/rocketmq.yaml \
+  --drivers drivers/java/rocketmq/rocketmq.yaml \
   -o rocketmq-1-topic-1-partition-1kb.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
@@ -235,8 +235,8 @@ See also [Troubleshooting](../guides/troubleshooting.md) and [Results](../guides
 
 Source and configuration files:
 
-- Driver source: [`driver-rocketmq/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-rocketmq/src/main/java/io/github/mihkels/omb/driver/rocketmq)
-- Shipped config: [`rocketmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/driver-rocketmq/rocketmq.yaml)
+- Driver source: [`drivers/java/rocketmq/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/rocketmq/src/main/java/io/github/mihkels/omb/driver/rocketmq)
+- Shipped config: [`rocketmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/rocketmq/rocketmq.yaml)
 - Compose driver config: [`drivers/rocketmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/rocketmq.yaml)
 - Compose stack: [`stacks/rocketmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/rocketmq.yaml)
 

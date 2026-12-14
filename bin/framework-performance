@@ -14,4 +14,4 @@
 #
 set -euo pipefail
 BASE_DIR=$(cd "$(dirname "$0")/.." && pwd)
-exec python3 "$BASE_DIR/performance-harness/run.py" "$@"
+exec python3 "$BASE_DIR/framework/performance-harness/run.py" "$@"

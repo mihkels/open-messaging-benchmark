@@ -772,7 +772,7 @@ mod tests {
             include_str!("../../e2e-tests/compose/drivers/kafka.yaml"),
             include_str!("../../e2e-tests/compose/drivers/kafka-lz4.yaml"),
             include_str!("../../e2e-tests/compose/drivers/kafka-idempotent.yaml"),
-            include_str!("../../driver-kafka/kafka-exactly-once.yaml"),
+            include_str!("../../drivers/java/kafka/kafka-exactly-once.yaml"),
         ] {
             let tree: serde_json::Value = serde_saphyr::from_str(yaml).unwrap();
             let driver = Driver::new(tree).unwrap_or_else(|e| panic!("{e:?}"));

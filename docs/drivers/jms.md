@@ -24,7 +24,7 @@ Pulsar driver, for providers that cannot create topics through JMS.
 | Plugin ID         | `jms`                                                                                                                                                                                   |
 | Module            | `driver-jms`                                                                                                                                                                            |
 | `driverClass`     | `io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver`                                                                                                                                   |
-| Example configs   | `driver-jms/artemis-jms.yaml`, `artemis-jms-transactions.yaml`, `pulsar-jms.yaml`, `pulsar-jms-selectors.yaml`, `pulsar-jms-transactions.yaml`, `kafka-jms.yaml`                        |
+| Example configs   | `drivers/java/jms/artemis-jms.yaml`, `artemis-jms-transactions.yaml`, `pulsar-jms.yaml`, `pulsar-jms-selectors.yaml`, `pulsar-jms-transactions.yaml`, `kafka-jms.yaml`                  |
 | Client library    | `jakarta.jms-api` 2.0.3 (package `javax.jms`) plus a provider jar you supply                                                                                                            |
 | Tested providers  | `artemis-jms-client-all` 2.57.0 with Artemis 2.57.0; `pulsar-jms-all` 6.0.11 with Pulsar 4.0.6; Confluent `kafka-jms-client` (user-built) with Kafka 4.4.0                              |
 | Regression cases  | `jms-artemis-contract`, `jms-artemis-transactions`, `jms-pulsar-contract`, `jms-pulsar-selectors`, `jms-pulsar-transactions`, `jms-kafka-contract`                                      |
@@ -96,11 +96,11 @@ The plugin's `plugin.yaml` declares `optionalClasspath: ext/*.jar`: every jar in
 directory is added to the plugin's class loader when the plugin is loaded. The plugin does not ship any
 provider. Put the provider jar, with all its dependencies (an "all" or fat jar), in:
 
-|    Installation     |                                          Directory                                          |
-|---------------------|---------------------------------------------------------------------------------------------|
-| Distribution        | `drivers/driver-jms/ext/` on the coordinator (local mode) and on every worker               |
-| Benchmark container | `/benchmark/drivers/driver-jms/ext/` (mount or copy the jar there)                          |
-| Source checkout     | `driver-jms/target/omb-plugin/ext/` after `mvn -DskipTests install`; `mvn clean` removes it |
+|    Installation     |                                             Directory                                             |
+|---------------------|---------------------------------------------------------------------------------------------------|
+| Distribution        | `drivers/driver-jms/ext/` on the coordinator (local mode) and on every worker                     |
+| Benchmark container | `/benchmark/drivers/driver-jms/ext/` (mount or copy the jar there)                                |
+| Source checkout     | `drivers/java/jms/target/omb-plugin/ext/` after `mvn -DskipTests install`; `mvn clean` removes it |
 
 Jars added after the process started are not picked up; restart the workers.
 
@@ -114,8 +114,8 @@ Two scripts add a provider to the distribution tarball in `package/target/` (run
 `openmessaging-benchmark-*-bin.tar.gz` there):
 
 ```bash
-bash driver-jms/package-pulsar.sh                      # downloads and sha256-checks pulsar-jms-all 6.0.11
-bash driver-jms/package-kafka.sh /path/to/kafka-jms-client-fat.jar
+bash drivers/java/jms/package-pulsar.sh                      # downloads and sha256-checks pulsar-jms-all 6.0.11
+bash drivers/java/jms/package-kafka.sh /path/to/kafka-jms-client-fat.jar
 ```
 
 Both scripts rewrite the tarball in place with the jar in `drivers/driver-jms/ext/`.
@@ -138,7 +138,7 @@ topic prefix is `topicNamePrefix`.
 
 ## Minimal configuration and benchmark command
 
-Copy `driver-jms/artemis-jms.yaml` to `my-artemis-jms.yaml` and give it a distinct `name` (the shipped
+Copy `drivers/java/jms/artemis-jms.yaml` to `my-artemis-jms.yaml` and give it a distinct `name` (the shipped
 file uses `name: JMS`). It needs only the Artemis provider jar:
 
 ```yaml
@@ -233,13 +233,13 @@ curl -fsSL -o drivers/driver-jms/ext/artemis-jms-client-all-2.57.0.jar \
   https://repo1.maven.org/maven2/org/apache/artemis/artemis-jms-client-all/2.57.0/artemis-jms-client-all-2.57.0.jar
 ```
 
-In a source checkout, use `driver-jms/target/omb-plugin/ext` as the target directory.
+In a source checkout, use `drivers/java/jms/target/omb-plugin/ext` as the target directory.
 
 ### Apache Pulsar
 
 - Provider jar: `com.datastax.oss:pulsar-jms-all` **6.0.11** (DataStax Starlight for JMS), from
   [Maven Central](https://repo1.maven.org/maven2/com/datastax/oss/pulsar-jms-all/6.0.11/), pinned as
-  `jms-pulsar` in `artifacts.txt`. `driver-jms/package-pulsar.sh` adds it to the distribution tarball.
+  `jms-pulsar` in `artifacts.txt`. `drivers/java/jms/package-pulsar.sh` adds it to the distribution tarball.
 - Why 6.0.11: it is the newest release that implements `javax.jms`. Releases 7.x and later implement
   `jakarta.jms` and cannot be loaded by this driver. Older releases such as 1.2.2 bundle an unshaded
   Pulsar 2.8 client, which cannot reach the transaction coordinator of a Pulsar 4 broker and whose
@@ -288,7 +288,7 @@ Add it to the distribution tarball, giving an absolute or relative path to the j
 
 ```bash
 mvn clean install -DskipTests
-bash driver-jms/package-kafka.sh /path/to/kafka-jms-client-fat-6.2.1.jar
+bash drivers/java/jms/package-kafka.sh /path/to/kafka-jms-client-fat-6.2.1.jar
 ```
 
 Or copy the jar into the `ext/` directory of an installed distribution or container, as for Artemis.
@@ -405,8 +405,8 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 
 Source and configuration files:
 
-- Driver source: [`driver-jms/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-jms/src/main/java/io/github/mihkels/omb/driver/jms)
-- Shipped configurations and packaging scripts: [`driver-jms/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-jms)
+- Driver source: [`drivers/java/jms/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms/src/main/java/io/github/mihkels/omb/driver/jms)
+- Shipped configurations and packaging scripts: [`drivers/java/jms/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms)
 - Regression driver configs: [`e2e-tests/compose/drivers/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/e2e-tests/compose/drivers)
 - Related drivers: [Apache ActiveMQ Artemis](artemis.md), [Kafka](kafka.md), [Pulsar](pulsar.md)
 

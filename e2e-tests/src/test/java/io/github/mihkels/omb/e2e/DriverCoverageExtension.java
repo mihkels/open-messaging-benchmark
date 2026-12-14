@@ -94,8 +94,8 @@ final class DriverCoverageExtension implements BeforeAllCallback, TestWatcher {
 
     static Set<String> discoverPluginIds(Path root) throws IOException {
         Set<String> ids = new TreeSet<>();
-        try (var modules = Files.newDirectoryStream(root, "driver-*")) {
-            for (Path module : modules) {
+        try (var modules = Files.walk(root.resolve("drivers"), 2)) {
+            for (Path module : (Iterable<Path>) modules::iterator) {
                 Path descriptor = module.resolve("src/main/plugin/plugin.yaml");
                 if (!Files.isRegularFile(descriptor)) {
                     continue;

@@ -188,7 +188,7 @@ jobs:
       - name: Run the benchmark three times
         run: |
           for i in 1 2 3; do
-            bin/benchmark --drivers driver-kafka/kafka-latency.yaml \
+            bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml \
               --output "result-$i.json" ci-workload.yaml
           done
 

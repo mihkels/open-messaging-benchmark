@@ -25,7 +25,7 @@ created through KoP's Kafka Admin API.
 | Plugin ID         | `kop`                                                                                                                                                 |
 | Module            | `driver-kop`                                                                                                                                          |
 | `driverClass`     | `io.github.mihkels.omb.driver.kop.KopBenchmarkDriver`                                                                                                 |
-| Example configs   | `driver-kop/kafka_to_kafka.yaml`, `driver-kop/kafka_to_pulsar.yaml`, `driver-kop/pulsar_to_kafka.yaml`                                                |
+| Example configs   | `drivers/java/kop/kafka_to_kafka.yaml`, `drivers/java/kop/kafka_to_pulsar.yaml`, `drivers/java/kop/pulsar_to_kafka.yaml`                              |
 | Client libraries  | `kafka-clients` 4.4.0 (from the Kafka driver), `pulsar-client-all` 4.2.5 (from the Pulsar driver), `kafka-payload-processor` 4.1.0.10                 |
 | Tested broker     | `apachepulsar/pulsar:2.10.4` standalone with the KoP 2.10.4.6 protocol handler (Compose stack `kop`)                                                  |
 | Regression cases  | `kop-kafka-to-kafka`, `kop-kafka-to-pulsar`, `kop-pulsar-to-kafka`                                                                                    |
@@ -127,7 +127,7 @@ functional checks only; see [Fair comparisons](../methodology/fair-comparisons.m
 
 ## Minimal configuration and benchmark command
 
-`driver-kop/kafka_to_kafka.yaml` with only the required settings:
+`drivers/java/kop/kafka_to_kafka.yaml` with only the required settings:
 
 ```yaml
 name: KoP-kafka-to-kafka
@@ -163,7 +163,7 @@ Run in local mode from the repository root (after `mvn -DskipTests install`) or 
 the container:
 
 ```bash
-bin/benchmark --drivers driver-kop/kafka_to_kafka.yaml -o kop-kafka-to-kafka.json \
+bin/benchmark --drivers drivers/java/kop/kafka_to_kafka.yaml -o kop-kafka-to-kafka.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
 
@@ -327,8 +327,8 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 
 Source and configuration files:
 
-- Driver source: [`driver-kop/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-kop/src/main/java/io/github/mihkels/omb/driver/kop)
-- Shipped configurations: [`driver-kop/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-kop)
+- Driver source: [`drivers/java/kop/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kop/src/main/java/io/github/mihkels/omb/driver/kop)
+- Shipped configurations: [`drivers/java/kop/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kop)
 - Regression driver configs:
   [`kop-kafka-to-kafka.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kop-kafka-to-kafka.yaml),
   [`kop-kafka-to-pulsar.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kop-kafka-to-pulsar.yaml),

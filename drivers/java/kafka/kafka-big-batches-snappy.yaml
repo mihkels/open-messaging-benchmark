@@ -16,6 +16,7 @@
 
 
 name: Kafka
+driver: kafka
 driverClass: io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver
 
 # Kafka client-specific configuration

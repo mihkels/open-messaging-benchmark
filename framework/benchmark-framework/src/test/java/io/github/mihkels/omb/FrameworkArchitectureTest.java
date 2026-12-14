@@ -277,8 +277,7 @@ class FrameworkArchitectureTest {
                             "com.google.common..",
                             "org.apache.commons..")
                     .because(
-                            "worker-runtime-artifacts.txt strips coordinator/supervisor"
-                                    + " libraries from the isolated driver-JVM classpath");
+                            "the isolated driver-JVM classes must not depend on coordinator/supervisor libraries");
 
     private static final DescribedPredicate<JavaClass> PLUGIN_EXCEPTION =
             areAnyOf("PluginException", PLUGIN_PACKAGE + ".PluginException");
@@ -375,15 +374,6 @@ class FrameworkArchitectureTest {
                     .resideInAPackage("com.github.luben.zstd..")
                     .because(
                             "zstd-jni payload calibration is coordinator-only and confined to CompressiblePayloads");
-
-    @ArchTest
-    static final ArchRule MAVEN_ARTIFACT_CONFINED_TO_RUNTIME_CLASSPATH =
-            noClasses()
-                    .that(not(areAnyOf("RuntimeClasspath", PLUGIN_PACKAGE + ".RuntimeClasspath")))
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("org.apache.maven..")
-                    .because("Maven coordinate version comparison is confined to RuntimeClasspath");
 
     @ArchTest
     static final ArchRule PROCESS_EXECUTION_CONFINED_TO_DRIVER_PROCESS_AND_RESULT_METADATA =

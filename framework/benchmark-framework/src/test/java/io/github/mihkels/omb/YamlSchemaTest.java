@@ -109,15 +109,12 @@ class YamlSchemaTest {
         // Driver-specific keys are free-form; each driver reads its own settings
         builder
                 .forFields()
-                .withRequiredCheck(field -> "name".equals(field.getDeclaredName()))
+                .withRequiredCheck(field ->
+                        "name".equals(field.getDeclaredName()) || "driver".equals(field.getDeclaredName()))
                 .withNullableCheck(_ -> false)
                 .withStringMinLengthResolver(_ -> 1);
         ObjectNode schema =
                 new SchemaGenerator(builder.build()).generateSchema(DriverConfiguration.class);
-        // Temporary v1 fallback: keep driver optional until #631 updates all in-tree YAMLs
-        ArrayNode anyOf = schema.putArray("anyOf");
-        anyOf.addObject().putArray("required").add("driver");
-        anyOf.addObject().putArray("required").add("driverClass");
         return render(
                 schema,
                 "driver-schema.json",

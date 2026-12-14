@@ -34,6 +34,7 @@ class RabbitMq41E2eIT extends BaseE2eIT {
         String config =
                 """
                 name: RabbitMQ 4.1
+                driver: rabbitmq
                 driverClass: io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver
                 amqpUris:
                   - amqp://%s:%s@%s:%d

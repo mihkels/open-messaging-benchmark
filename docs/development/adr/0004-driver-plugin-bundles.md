@@ -14,7 +14,7 @@ limitations under the License.
 
 # ADR 0004: Run drivers as plugin bundles checked by DriverApiVersion
 
-- **Status:** Accepted, implemented
+- **Status:** Superseded in part by [ADR 0023](0023-language-neutral-driver-protocol.md) (`descriptorVersion: 2` bundles, `#631`)
 - **Date:** 2026-10-31
 - **Issue:** introduced in [#12](https://github.com/mihkels/open-messaging-benchmark/issues/12); version 2 in [#108](https://github.com/mihkels/open-messaging-benchmark/issues/108) and [#155](https://github.com/mihkels/open-messaging-benchmark/issues/155)
 - **Scope:** `driver-api`, `benchmark-framework` (`plugin` package), every `driver-*` module,
@@ -57,7 +57,5 @@ the cost is lowest ([#108](https://github.com/mihkels/open-messaging-benchmark/i
   arrive as `default` methods so version 2 bundles keep loading.
 - Whether a change is binary compatible is decided in review today. [#568](https://github.com/mihkels/open-messaging-benchmark/issues/568) adds a japicmp
   check once `driver-api` is on Maven Central.
-- **Enforced by:** `PluginDescriptor.validate()` in `benchmark-framework`, with `PluginDescriptorTest`
-  and `PluginRegistryTest`; the rules are in
-  [Packaging a plugin](../packaging-a-plugin.md#compatibility-rules).
+- **Superseded parts:** The `descriptorVersion: 1` bundle format (`drivers`, `classpath`, `optionalClasspath`, `classReferenceProperties`), the `driverApiVersion` compatibility gate, and shared host-runtime classpath composition were replaced in `#631` by self-contained `descriptorVersion: 2` bundles with `command` and `protocolVersion`. Isolation between driver bundles remains in effect.
 

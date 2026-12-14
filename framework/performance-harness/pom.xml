@@ -102,10 +102,11 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <!-- The plugin needs only host-owned libraries, never the harness/JMH closure. -->
+                        <!-- The plugin needs only sdk-java and its runtime closure, never benchmark-framework or JMH. -->
                         <id>omb-plugin-libraries</id>
                         <configuration>
-                            <skip>true</skip>
+                            <includeGroupIds>io.github.mihkels.omb,com.fasterxml.jackson.core,io.micrometer,io.prometheus,org.apache.logging.log4j,org.hdrhistogram,org.jspecify,org.slf4j,org.snakeyaml,tools.jackson.core,tools.jackson.dataformat</includeGroupIds>
+                            <excludeArtifactIds>benchmark-framework</excludeArtifactIds>
                         </configuration>
                     </execution>
                 </executions>

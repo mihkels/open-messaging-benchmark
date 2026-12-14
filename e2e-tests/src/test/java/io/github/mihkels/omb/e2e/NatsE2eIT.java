@@ -72,6 +72,7 @@ class NatsE2eIT extends BaseE2eIT {
                 config,
                 """
                 name: NATS probe
+                driver: nats
                 driverClass: io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver
                 natsHostUrl: %s
                 replicationFactor: 1

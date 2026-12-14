@@ -126,7 +126,7 @@ class WorkloadGeneratorLifecycleTest {
         assertCollectedResult(result);
 
         Path driverConfig = directory.resolve("driver.yaml");
-        Files.writeString(driverConfig, "name: driver\ndriverClass: fixture.Driver\n");
+        Files.writeString(driverConfig, "name: driver\ndriver: fixture\ndriverClass: fixture.Driver\n");
         Benchmark.Arguments arguments = new Benchmark.Arguments();
         arguments.drivers = List.of(driverConfig.toString());
         arguments.output = directory.resolve("result.json").toString();

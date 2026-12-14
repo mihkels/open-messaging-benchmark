@@ -67,6 +67,7 @@ class RedisE2eIT extends BaseE2eIT {
                 String.format(
                         """
                         name: Redis
+                        driver: redis
                         driverClass: io.github.mihkels.omb.driver.redis.RedisBenchmarkDriver
 
                         # Redis connection settings
@@ -195,6 +196,7 @@ class RedisE2eIT extends BaseE2eIT {
                 String.format(
                         """
                         name: Redis
+                        driver: redis
                         driverClass: io.github.mihkels.omb.driver.redis.RedisBenchmarkDriver
 
                         redisHost: %s

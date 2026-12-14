@@ -15,10 +15,9 @@ limitations under the License.
 # Runtime and plugins
 
 Both `bin/benchmark` and `bin/benchmark-worker` start a small supervisor JVM. When a driver is
-initialized, the supervisor starts a separate driver JVM with the framework, the selected plugin
-and any required delegate plugins on its classpath. Independent drivers are isolated, but bundles
-that share a process and the framework still need compatible dependencies. The runtime checks known
-artifact coordinates and reports conflicts; see [Packaging a plugin](../development/packaging-a-plugin.md).
+initialized, the supervisor starts the selected `descriptorVersion: 2` plugin bundle's command in its
+own isolated child process over the HTTP worker protocol. Each bundle ships its own runtime
+dependencies; see [Packaging a plugin](../development/packaging-a-plugin.md).
 
 ## Environment variables
 
@@ -73,21 +72,21 @@ Pass these to the supervisor through `SUPERVISOR_HEAP_OPTS`, for example
 | `omb.driver.jvmOpts`               | `OMB_DRIVER_JVM_OPTS`                   | Driver JVM options; takes precedence over the variable     |
 | `omb.driver.startupTimeoutSeconds` | 120                                     | How long to wait for the driver JVM to start               |
 
-`log4j.configurationFile`, `log4j2.configurationFile` and `zone.id` are forwarded from the
-supervisor to the driver JVM.
+Only `OMB_JAVA_HOME`, `OMB_LOG_DIR`, `OMB_LOG_FORMAT`, and `OMB_DRIVER_JVM_OPTS` are forwarded
+to the driver bundle process (pass custom system properties such as `-Dzone.id=...` via
+`JVM_OPTS` or `OMB_DRIVER_JVM_OPTS`).
 
-The driver JVM sets `org.apache.kafka.automatic.config.providers=none` unless
-`OMB_DRIVER_JVM_OPTS` sets it, so Kafka clients refuse `config.providers` in a driver config. Driver
-configs arrive over the worker API, and a config provider would read local files on the worker host.
-To allow a provider anyway, add for example
+The `kafka` and `kop` bundles prepend `-Dorg.apache.kafka.automatic.config.providers=none` before
+`OMB_DRIVER_JVM_OPTS` so Kafka clients refuse `config.providers` in a driver config. Driver configs
+arrive over the worker API, and a config provider would read local files on the worker host. To
+allow a provider anyway, add for example
 `-Dorg.apache.kafka.automatic.config.providers=org.apache.kafka.common.config.provider.EnvVarConfigProvider`
 to `OMB_DRIVER_JVM_OPTS`.
 
-For the same reason the driver JVM sets
-`org.apache.commons.configuration2.interpol.ConfigurationInterpolator.defaultPrefixLookups` to an
-empty list unless `OMB_DRIVER_JVM_OPTS` sets it. commons-configuration2 then leaves `${file:...}`,
-`${env:...}`, `${sys:...}` and similar references as written; the BookKeeper driver's `dlogConf`
-uses it.
+For the same reason, the `bookkeeper` bundle prepends
+`-Dorg.apache.commons.configuration2.interpol.ConfigurationInterpolator.defaultPrefixLookups=` before
+`OMB_DRIVER_JVM_OPTS`, so commons-configuration2 leaves `${file:...}`, `${env:...}`, `${sys:...}`
+and similar references as written; override it in `OMB_DRIVER_JVM_OPTS` if needed.
 
 ## Plugin discovery
 
@@ -103,8 +102,8 @@ second copy of an installed plugin to the plugin path.
    home directory.
 
 A driver configuration selects a `descriptorVersion: 2` plugin bundle by its `id` using
-`driver: <bundle-id>` (or `driverClass` for temporary `descriptorVersion: 1` fallback bundles). The
-plugin IDs and driver classes are listed in [Supported drivers](../drivers/index.md).
+`driver: <bundle-id>`. The plugin IDs and driver classes are listed in
+[Supported drivers](../drivers/index.md).
 
 ### Bundle layout
 
@@ -122,7 +121,7 @@ Descriptor version 2 bundles declare a self-contained command rather than a Java
 
 |        Field        | Required |                                                 Description                                                 |
 |---------------------|----------|-------------------------------------------------------------------------------------------------------------|
-| `descriptorVersion` | yes      | `2` (or `1` as a temporary fallback)                                                                        |
+| `descriptorVersion` | yes      | `2`                                                                                                         |
 | `id`                | yes      | Bundle ID; letters, digits, `.`, `_` and `-`                                                                |
 | `version`           | no       | Bundle version                                                                                              |
 | `protocolVersion`   | yes      | Driver process protocol version, within `1..1`                                                              |
@@ -136,14 +135,9 @@ the child environment. `OMB_JAVA_HOME` and `OMB_LOG_DIR` are always set; `OMB_LO
 path of the supervisor's log directory. `OMB_LOG_FORMAT` and `OMB_DRIVER_JVM_OPTS` are forwarded when
 configured.
 
-`descriptorVersion: 1` bundles (`driverApiVersion: 2`, `drivers`, `classpath`, `optionalClasspath`,
-`classReferenceProperties`, `javaVersion`) remain temporarily supported as a fallback and must not
-mix v2 fields (`protocolVersion`, `command`); v2 bundles reject v1 fields. All bundles shipped with
-the benchmark still use version 1; its fields are described in
-[Packaging a plugin](../development/packaging-a-plugin.md#pluginyaml).
-
-Invalid bundles are reported with every problem found. See
-[Packaging a plugin](../development/packaging-a-plugin.md) for building one.
+Invalid bundles are reported with every problem found. Legacy `descriptorVersion: 1` bundles are
+rejected; see [Packaging a plugin](../development/packaging-a-plugin.md) for building or migrating
+a v2 bundle.
 
 ### Adding provider jars
 
@@ -170,14 +164,13 @@ and error are also shown in the supervisor's output.
 
 ## Common errors
 
-|                                 Message                                 |                                                   Cause                                                    |
-|-------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `No driver plugin bundle with id ...`                                   | No plugin with that `driver` bundle ID was found. The message lists known IDs and the searched locations   |
-| `No driver plugin bundle provides driver class ...`                     | No v1 plugin with that `driverClass` was found. The message lists known classes and the searched locations |
-| `Duplicate plugin id ...` or `Driver class ... is provided by both ...` | The same plugin was found in two locations                                                                 |
-| `Driver configuration ... must specify a driver (or driverClass)`       | The driver YAML has neither `driver` nor `driverClass`                                                     |
-| `Driver process for ... exited during startup with code N`              | The driver JVM failed; its output is shown above the message                                               |
-| `... did not start within Ns`                                           | Raise `omb.driver.startupTimeoutSeconds` or check the driver JVM output                                    |
-| `Failed to initialize driver ...`                                       | The driver's `initialize` method threw, usually a connection or configuration error                        |
+|                          Message                           |                                                     Cause                                                      |
+|------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
+| `No driver plugin bundle with id ...`                      | No plugin with that `driver` bundle ID was found. The message lists known IDs and the searched locations       |
+| `Duplicate plugin id ...`                                  | Two bundles declare the same `id`                                                                              |
+| `Driver configuration ... must specify a driver`           | The driver YAML is missing `driver: <bundle-id>` (v1 configs with only `driverClass` receive a migration note) |
+| `Driver process for ... exited during startup with code N` | The driver command failed; its output is shown above the message                                               |
+| `... did not start within Ns`                              | Raise `omb.driver.startupTimeoutSeconds` or check the driver output                                            |
+| `Failed to initialize driver ...`                          | The driver's `initialize` method threw, usually a connection or configuration error                            |
 
 See [Troubleshooting](../guides/troubleshooting.md) for more.

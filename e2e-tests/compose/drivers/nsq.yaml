@@ -15,6 +15,7 @@
 # yaml-language-server: $schema=https://mihkels.github.io/open-messaging-benchmark/reference/driver-schema.json
 
 name: Nsq
+driver: nsq
 driverClass: io.github.mihkels.omb.driver.nsq.NsqBenchmarkDriver
 nsqdHost: nsqd
 lookupHost: nsqlookupd

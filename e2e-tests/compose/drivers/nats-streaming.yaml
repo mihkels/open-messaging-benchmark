@@ -15,6 +15,7 @@
 # yaml-language-server: $schema=https://mihkels.github.io/open-messaging-benchmark/reference/driver-schema.json
 
 name: Nats Streaming
+driver: nats-streaming
 driverClass: io.github.mihkels.omb.driver.natsstreaming.NatsStreamingBenchmarkDriver
 natsHostUrl: nats://nats-streaming:4222
 clusterId: omb-e2e

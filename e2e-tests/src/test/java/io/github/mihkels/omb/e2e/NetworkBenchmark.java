@@ -176,12 +176,6 @@ final class NetworkBenchmark implements AutoCloseable {
         runProbe(plugin, driverClass, List.of(), config, null, true);
     }
 
-    void verifySelector(
-            String plugin, String driverClass, String delegate, Path config, String unmatchedConfig)
-            throws Exception {
-        runProbe(plugin, driverClass, List.of(delegate), config, unmatchedConfig, false);
-    }
-
     void verifySelector(String plugin, String driverClass, Path config, String unmatchedConfig)
             throws Exception {
         runProbe(plugin, driverClass, List.of(), config, unmatchedConfig, false);
@@ -254,6 +248,24 @@ final class NetworkBenchmark implements AutoCloseable {
         Container.ExecResult result = container.execInContainer(command.toArray(String[]::new));
         requireSuccessfulRun(result.getExitCode(), result.getStdout() + "\n" + result.getStderr());
         log.info("Completed {} driver message probe", plugin);
+    }
+
+    void installJmsDelegate(String delegatePlugin) throws IOException, InterruptedException {
+        if (!delegatePlugin.matches("[a-z0-9-]+")) {
+            throw new IllegalArgumentException("Invalid plugin name: " + delegatePlugin);
+        }
+        Container.ExecResult result =
+                container.execInContainer(
+                        "sh",
+                        "-c",
+                        "set -eu; for f in /benchmark/drivers/driver-"
+                                + delegatePlugin
+                                + "/lib/*.jar; do "
+                                + "[ -f \"$f\" ] || continue; "
+                                + "base=$(basename \"$f\"); "
+                                + "if [ ! -e \"/benchmark/drivers/driver-jms/lib/$base\" ]; then "
+                                + "cp \"$f\" \"/benchmark/drivers/driver-jms/ext/$base\"; fi; done");
+        requireSuccessfulRun(result.getExitCode(), result.getStdout() + result.getStderr());
     }
 
     void copy(Path source, String destination) {

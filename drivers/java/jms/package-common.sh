@@ -42,6 +42,20 @@ replace_distribution() {
     mv -f "$PACKAGE_WORK_DIR/repacked.tar.gz" "$TARBALL"
 }
 
+copy_delegate_jars() {
+    local delegate_lib="$PACKAGE_WORK_DIR/$DIST_NAME/drivers/driver-$1/lib"
+    local jms_lib="$PACKAGE_WORK_DIR/$DIST_NAME/drivers/driver-jms/lib"
+    [ -d "$delegate_lib" ] || return 0
+    local jar name
+    for jar in "$delegate_lib"/*.jar; do
+        [ -f "$jar" ] || continue
+        name=$(basename "$jar")
+        if [ ! -e "$jms_lib/$name" ]; then
+            cp -p "$jar" "$EXT_DIR/"
+        fi
+    done
+}
+
 verify_sha256() {
     local file=$1 expected=$2 actual
     if command -v sha256sum > /dev/null 2>&1; then

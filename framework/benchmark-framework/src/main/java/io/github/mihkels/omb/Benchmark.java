@@ -351,15 +351,19 @@ public final class Benchmark {
     // A driver configuration file checked against the published driver schema
     static Map<String, Object> readDriverConfig(String path) {
         JsonNode document = mapper.readTree(new File(path));
+        if (document.isObject()
+                && document.hasNonNull("name")
+                && !document.hasNonNull("driver")
+                && document.hasNonNull("driverClass")) {
+            throw new IllegalArgumentException(
+                    "Invalid driver configuration "
+                            + path
+                            + ": 'driverClass' without 'driver' is no longer supported; descriptor v2"
+                            + " requires 'driver: <bundle-id>'");
+        }
         YamlSchemas.validate(YamlSchemas.DRIVER, document, "Invalid driver configuration " + path);
         Map<String, Object> config = driverConfigReader.readValue(document);
-        String driver = nonBlankString(config, "driver", path);
-        // Temporary v1 fallback: #631 makes driver required and rejects driverClass without driver
-        String driverClass = nonBlankString(config, "driverClass", path);
-        if (driver == null && driverClass == null) {
-            throw new IllegalArgumentException(
-                    "Invalid driver configuration " + path + ": must specify a driver (or driverClass)");
-        }
+        nonBlankString(config, "driver", path);
         return config;
     }
 

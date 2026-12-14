@@ -61,14 +61,6 @@ class DriverProcessTest {
     @TempDir Path dir;
 
     @Test
-    void driverLogFollowsTheSupervisorLogDirectory() {
-        assertThat(DriverProcess.driverLogName(null)).isEqualTo("benchmark-driver");
-        assertThat(DriverProcess.driverLogName("benchmark-worker")).isEqualTo("benchmark-driver");
-        assertThat(DriverProcess.driverLogName("/tmp/benchmark-worker"))
-                .isEqualTo(Path.of("/tmp", "benchmark-driver").toString());
-    }
-
-    @Test
     void reportsACrashAfterAConcurrentStopHasFinished() throws Exception {
         Process exited =
                 new ProcessBuilder(
@@ -450,16 +442,7 @@ class DriverProcessTest {
                 new PluginBundle(
                         bundleDir,
                         new PluginDescriptor(
-                                1,
-                                "v1",
-                                null,
-                                PluginDescriptor.CURRENT_DRIVER_API_VERSION,
-                                null,
-                                List.of("test.Driver"),
-                                List.of("driver.jar"),
-                                List.of(),
-                                List.of(),
-                                null));
+                                1, "v1", null, 1, List.of("bin/run"), null));
         assertThatThrownBy(() -> process.start(v1, Map.of(), () -> false))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Descriptor v2 bundle is required");

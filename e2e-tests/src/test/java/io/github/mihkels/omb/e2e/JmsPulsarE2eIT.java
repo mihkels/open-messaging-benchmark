@@ -32,6 +32,7 @@ class JmsPulsarE2eIT extends BaseE2eIT {
             broker.start();
             runner.start();
             runner.copy(provider, "/benchmark/drivers/driver-jms/ext/provider.jar");
+            runner.installJmsDelegate("pulsar");
 
             String fixture = Files.readString(BrokerFixtures.driverConfig("jms-pulsar.yaml"));
             Workload jms20 = createSimpleWorkload();
@@ -50,7 +51,6 @@ class JmsPulsarE2eIT extends BaseE2eIT {
             runner.verifySelector(
                     "jms",
                     "io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver",
-                    "pulsar",
                     selectorConfig,
                     selector.replace("value: bar", "value: unmatched"));
 

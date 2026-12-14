@@ -72,6 +72,7 @@ class KafkaE2eIT extends BaseE2eIT {
         // Create driver configuration
         String driverConfig = String.format("""
                 name: Kafka
+                driver: kafka
                 driverClass: io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver
 
                 replicationFactor: 1

@@ -15,6 +15,7 @@
 # yaml-language-server: $schema=https://mihkels.github.io/open-messaging-benchmark/reference/driver-schema.json
 
 name: RocketMQ5
+driver: rocketmq5
 driverClass: io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver
 
 namesrvAddr: localhost:9876

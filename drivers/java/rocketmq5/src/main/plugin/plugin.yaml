@@ -12,13 +12,11 @@
 # limitations under the License.
 #
 
-descriptorVersion: 1
+# Driver plugin bundle descriptor. Maven filters this file into target/omb-plugin/plugin.yaml.
+descriptorVersion: 2
 id: rocketmq5
 version: ${project.version}
-driverApiVersion: 2
-javaVersion: ${maven.compiler.release}
-drivers:
-  - io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver
-classpath:
-  - ${project.build.finalName}.jar
-  - lib/*.jar
+protocolVersion: 1
+command:
+  - bin/run.sh
+description: Apache RocketMQ 5.x driver

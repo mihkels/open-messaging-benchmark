@@ -16,7 +16,6 @@ package io.github.mihkels.omb.worker;
 import io.github.mihkels.omb.plugin.PluginBundle;
 import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.utils.SecureTempFiles;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -34,16 +33,15 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * One driver JVM started by {@link ProcessWorker}, together with its work directory, HTTP endpoint
- * and client, which all share its lifetime. Its fields are volatile because the JVM shutdown hook
- * reads them without the worker's lock while {@link #start} may still be running.
+ * One driver process started by {@link ProcessWorker}, together with its work directory, HTTP
+ * endpoint and client, which all share its lifetime. Its fields are volatile because the JVM
+ * shutdown hook reads them without the worker's lock while {@link #start} may still be running.
  */
 class DriverProcess {
     private static final Logger log = LoggerFactory.getLogger(DriverProcess.class);
@@ -51,14 +49,6 @@ class DriverProcess {
     static final String PORT_FILE = "port";
     static final String TOKEN_FILE = "token";
 
-    private static final List<String> FORWARDED_PROPERTIES =
-            List.of(
-                    "log4j.configurationFile",
-                    "log4j2.configurationFile",
-                    "omb.log.format",
-                    "zone.id",
-                    WorkerTimeouts.REQUEST_PROPERTY,
-                    WorkerTimeouts.STOP_PROPERTY);
     private static final String LOG_NAME_PROPERTY = "omb.log.name";
     private static final String LOG_FORMAT_PROPERTY = "omb.log.format";
     private static final String JAVA_HOME_ENV = "OMB_JAVA_HOME";
@@ -66,17 +56,6 @@ class DriverProcess {
     private static final String LOG_FORMAT_ENV = "OMB_LOG_FORMAT";
     private static final int MAX_PORT_FILE_BYTES = 16;
     private static final String DRIVER_PROCESS = "Driver process ";
-    private static final String DRIVER_LOG_NAME = "benchmark-driver";
-
-    // Places the driver log next to the supervisor log, so a supervisor started with a log directory
-    // (OMB_LOG_DIR) does not make the driver write into a read-only working directory.
-    static String driverLogName(@Nullable String supervisorLogName) {
-        if (supervisorLogName == null) {
-            return DRIVER_LOG_NAME;
-        }
-        Path directory = Path.of(supervisorLogName).getParent();
-        return directory == null ? DRIVER_LOG_NAME : directory.resolve(DRIVER_LOG_NAME).toString();
-    }
 
     private final String description;
     private final long maxResponseBodyBytes;
@@ -193,68 +172,6 @@ class DriverProcess {
         if (jvmOpts != null && !jvmOpts.isBlank()) {
             env.put(JvmOptions.ENV, jvmOpts);
         }
-    }
-
-    /**
-     * Starts the JVM and waits until it serves the worker API.
-     *
-     * <p>Temporary v1 fallback; removed in #631.
-     *
-     * @param classpath the driver process classpath
-     * @param metricTags common tags of every metric of the process, such as the run id
-     * @param closed whether the owning worker was closed meanwhile, in which case the process is told
-     *     to exit
-     * @throws IOException if the work directory or argument file cannot be written
-     * @throws InterruptedException if interrupted while waiting for the process
-     */
-    void start(List<Path> classpath, Map<String, String> metricTags, BooleanSupplier closed)
-            throws IOException, InterruptedException {
-        String newToken = BearerTokenAuth.newToken();
-        Path directory = prepareWorkDir(newToken);
-        Path portFile = directory.resolve(PORT_FILE);
-        Path argFile = directory.resolve("java.args");
-        Path tokenFile = directory.resolve(TOKEN_FILE);
-
-        List<String> jvmArgs = new ArrayList<>();
-        for (String property : FORWARDED_PROPERTIES) {
-            String value = System.getProperty(property);
-            if (value != null) {
-                jvmArgs.add("-D" + property + "=" + value);
-            }
-        }
-        jvmArgs.addAll(JvmOptions.configured());
-        jvmArgs.add(
-                "-D" + LOG_NAME_PROPERTY + "=" + driverLogName(System.getProperty(LOG_NAME_PROPERTY)));
-        jvmArgs.add("-cp");
-        jvmArgs.add(
-                classpath.stream().map(Path::toString).collect(Collectors.joining(File.pathSeparator)));
-        jvmArgs.add("io.github.mihkels.omb.worker.DriverProcessMain");
-        jvmArgs.add("--port-file");
-        jvmArgs.add(portFile.toString());
-        jvmArgs.add("--token-file");
-        jvmArgs.add(tokenFile.toString());
-        metricTags.forEach((key, value) -> {
-            jvmArgs.add("--tag");
-            jvmArgs.add(key + "=" + value);
-        });
-        // An argument file keeps long classpaths clear of command line length limits
-        Files.write(
-                argFile,
-                jvmArgs.stream().map(JvmOptions::quoteForArgumentFile).toList(),
-                StandardCharsets.UTF_8);
-
-        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-        ProcessBuilder builder =
-                new ProcessBuilder(java.toString(), "@" + argFile)
-                        .redirectOutput(ProcessBuilder.Redirect.INHERIT)
-                        .redirectError(ProcessBuilder.Redirect.INHERIT)
-                        .redirectInput(ProcessBuilder.Redirect.PIPE);
-        builder.environment().remove("CLASSPATH");
-        // The child checks its own per-process token and has no use for the public worker token,
-        // so the public token is not passed down to it
-        builder.environment().remove(BearerTokenAuth.TOKEN_ENV);
-        log.debug("Driver process classpath: {}", classpath);
-        launchAndConnect(builder, portFile, newToken, closed);
     }
 
     Path prepareWorkDir(String token) throws IOException {

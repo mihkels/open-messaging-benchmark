@@ -72,6 +72,7 @@ class NatsStreamingE2eIT extends BaseE2eIT {
                 config,
                 """
                 name: NATS Streaming probe
+                driver: nats-streaming
                 driverClass: io.github.mihkels.omb.driver.natsstreaming.NatsStreamingBenchmarkDriver
                 natsHostUrl: nats://%s:%d
                 clusterId: omb-e2e

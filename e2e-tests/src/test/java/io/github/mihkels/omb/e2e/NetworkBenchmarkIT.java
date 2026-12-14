@@ -28,7 +28,7 @@ class NetworkBenchmarkIT extends BaseE2eIT {
         String invalidDriver =
                 """
                 name: Missing driver
-                driverClass: example.missing.NonexistentDriver
+                driver: missing-bundle
                 """;
         try (Network network = Network.newNetwork();
                 NetworkBenchmark runner = new NetworkBenchmark(network, tempDir)) {
@@ -36,12 +36,12 @@ class NetworkBenchmarkIT extends BaseE2eIT {
             Workload workload = createSimpleWorkload();
             assertThatThrownBy(() -> runner.run(invalidDriver, workload))
                     .isInstanceOf(AssertionError.class)
-                    .hasMessageContaining("NonexistentDriver");
+                    .hasMessageContaining("missing-bundle");
             try (var runs = Files.list(tempDir)) {
                 var paths = runs.toList();
                 assertThat(paths).hasSize(1);
                 assertThat(Files.readString(paths.getFirst().resolve("benchmark.log")))
-                        .contains("NonexistentDriver");
+                        .contains("missing-bundle");
             }
         }
     }

@@ -14,15 +14,10 @@
 package io.github.mihkels.omb.plugin;
 
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.nio.file.PathMatcher;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.PatternSyntaxException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -30,8 +25,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
- * A driver plugin bundle: a directory with a {@code plugin.yaml} descriptor and its executable or
- * jars.
+ * A driver plugin bundle: a directory with a {@code descriptorVersion: 2} {@code plugin.yaml}
+ * descriptor and its executable command.
  *
  * @param directory the bundle directory
  * @param descriptor the parsed descriptor
@@ -39,18 +34,6 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 public record PluginBundle(Path directory, PluginDescriptor descriptor) {
 
     public static final String DESCRIPTOR_FILE = "plugin.yaml";
-
-    // Temporary v1 fallback; removed in #631
-    private static final List<String> V1_ONLY_FIELDS =
-            List.of(
-                    "driverApiVersion",
-                    "javaVersion",
-                    "drivers",
-                    "classpath",
-                    "optionalClasspath",
-                    "classReferenceProperties");
-    // Temporary v1 fallback; removed in #631
-    private static final List<String> V2_ONLY_FIELDS = List.of("protocolVersion", "command");
 
     private static final ObjectMapper MAPPER =
             YAMLMapper.builder()
@@ -71,11 +54,10 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
         if (!Files.isRegularFile(file)) {
             throw new PluginException("Plugin bundle " + dir + " has no " + DESCRIPTOR_FILE);
         }
-        JsonNode tree;
         PluginDescriptor descriptor;
         try {
             byte[] yaml = Files.readAllBytes(file);
-            tree = MAPPER.readTree(yaml);
+            JsonNode tree = MAPPER.readTree(yaml);
             if (tree == null || tree.isMissingNode() || tree.isNull()) {
                 throw new PluginException("Invalid plugin descriptor " + file + ": file is empty");
             }
@@ -90,41 +72,14 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
         if (descriptor == null) {
             throw new PluginException("Invalid plugin descriptor " + file + ": file is empty");
         }
-        List<String> errors = new ArrayList<>(descriptor.validate());
-        rejectExplicitNullFields(tree, descriptor, errors);
+        List<String> errors = descriptor.validate();
         if (!errors.isEmpty()) {
             throw new PluginException(
                     "Invalid plugin descriptor " + file + ":\n  - " + String.join("\n  - ", errors));
         }
         PluginBundle bundle = new PluginBundle(dir, descriptor);
-        if (descriptor.isV2()) {
-            bundle.executable(); // fail fast on missing or unsafe executable
-        } else {
-            // Temporary v1 fallback; removed in #631
-            bundle.classpath(); // fail fast on missing jars
-        }
+        bundle.executable(); // fail fast on missing or unsafe executable
         return bundle;
-    }
-
-    private static void rejectExplicitNullFields(
-            JsonNode tree, PluginDescriptor descriptor, List<String> errors) {
-        if (!tree.isObject()) {
-            return;
-        }
-        if (descriptor.isV2()) {
-            for (String field : V1_ONLY_FIELDS) {
-                if (tree.has(field) && tree.get(field).isNull()) {
-                    errors.add(field + " is not allowed in descriptorVersion 2");
-                }
-            }
-        } else if (descriptor.isV1()) {
-            // Temporary v1 fallback; removed in #631
-            for (String field : V2_ONLY_FIELDS) {
-                if (tree.has(field) && tree.get(field).isNull()) {
-                    errors.add(field + " is not allowed in descriptorVersion 1");
-                }
-            }
-        }
     }
 
     public String id() {
@@ -133,8 +88,8 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
     }
 
     /**
-     * Resolves and validates the executable for a {@code descriptorVersion: 2} bundle, checking that
-     * the path and symlink target remain strictly inside the canonical bundle directory.
+     * Resolves and validates the executable for this {@code descriptorVersion: 2} bundle, checking
+     * that the path and symlink target remain strictly inside the canonical bundle directory.
      *
      * @return the canonical path to the executable inside the bundle directory
      */
@@ -227,90 +182,5 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
                             + realDir);
         }
         return realExecutable;
-    }
-
-    /**
-     * Resolves the bundle classpath to existing absolute paths, in declaration order. Plain entries
-     * must exist, wildcard entries may match nothing.
-     *
-     * <p>Temporary v1 fallback; removed in #631.
-     */
-    public List<Path> classpath() {
-        if (!descriptor.isV1()) {
-            throw new IllegalStateException(
-                    "classpath() is only supported for descriptorVersion 1 bundles");
-        }
-        List<Path> result = new ArrayList<>();
-        for (String entry : descriptor.classpath()) {
-            List<Path> resolved = resolve(entry);
-            if (resolved.isEmpty() && !isPattern(entry)) {
-                throw new PluginException(
-                        "Plugin bundle '"
-                                + id()
-                                + "' at "
-                                + directory
-                                + ": classpath entry '"
-                                + entry
-                                + "' does not match any file");
-            }
-            addAll(result, resolved);
-        }
-        for (String entry : descriptor.optionalClasspath()) {
-            addAll(result, resolve(entry));
-        }
-        if (result.isEmpty()) {
-            throw new PluginException(
-                    "Plugin bundle '" + id() + "' at " + directory + ": classpath does not match any file");
-        }
-        return result;
-    }
-
-    private static boolean isPattern(String entry) {
-        return entry.contains("*") || entry.contains("?");
-    }
-
-    private static void addAll(List<Path> target, List<Path> paths) {
-        for (Path path : paths) {
-            if (!target.contains(path)) {
-                target.add(path);
-            }
-        }
-    }
-
-    private List<Path> resolve(String entry) {
-        Path relative = Path.of(entry.replace('\\', '/')).normalize();
-        Path candidate = directory.resolve(relative).normalize();
-        if (!candidate.startsWith(directory)) {
-            throw new PluginException(
-                    "Plugin bundle '" + id() + "': entry '" + entry + "' escapes " + directory);
-        }
-        String fileName = String.valueOf(relative.getFileName());
-        if (!fileName.contains("*") && !fileName.contains("?")) {
-            return Files.exists(candidate) ? List.of(candidate) : List.of();
-        }
-        Path parent = candidate.getParent();
-        if (parent == null || !Files.isDirectory(parent)) {
-            return List.of();
-        }
-        PathMatcher matcher;
-        try {
-            matcher = FileSystems.getDefault().getPathMatcher("glob:" + fileName);
-        } catch (PatternSyntaxException e) {
-            throw new PluginException(
-                    "Invalid classpath glob '" + entry + "' in plugin '" + id() + "': " + e.getDescription(),
-                    e);
-        }
-        List<Path> matches = new ArrayList<>();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(parent)) {
-            for (Path path : stream) {
-                if (Files.isRegularFile(path) && matcher.matches(path.getFileName())) {
-                    matches.add(path);
-                }
-            }
-        } catch (IOException e) {
-            throw new PluginException("Cannot list " + parent + " for bundle '" + id() + "'", e);
-        }
-        matches.sort(null);
-        return matches;
     }
 }

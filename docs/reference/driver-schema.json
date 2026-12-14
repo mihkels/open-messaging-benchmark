@@ -18,10 +18,5 @@
       "minLength" : 1
     }
   },
-  "required" : [ "name" ],
-  "anyOf" : [ {
-    "required" : [ "driver" ]
-  }, {
-    "required" : [ "driverClass" ]
-  } ]
+  "required" : [ "driver", "name" ]
 }

@@ -129,6 +129,7 @@ class PravegaE2eIT extends BaseE2eIT {
     private String pravegaConfig(boolean transactional) {
         return """
                 name: Pravega
+                driver: pravega
                 driverClass: io.github.mihkels.omb.driver.pravega.PravegaBenchmarkDriver
                 client:
                   controllerURI: tcp://pravega:9090

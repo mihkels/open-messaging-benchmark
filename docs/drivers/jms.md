@@ -92,9 +92,10 @@ provider.
 
 ### Provider jars and `ext/`
 
-The plugin's `plugin.yaml` declares `optionalClasspath: ext/*.jar`: every jar in the plugin's `ext/`
-directory is added to the plugin's class loader when the plugin is loaded. The plugin does not ship any
-provider. Put the provider jar, with all its dependencies (an "all" or fat jar), in:
+The Java launcher passes `-cp '.:lib/*:ext/*'`: every jar in the JMS bundle's `ext/` directory is
+loaded by the driver process. The plugin does not ship any provider or admin delegate jars. Put the
+provider jar, with all its dependencies (an "all" or fat jar), plus any admin delegate driver jars
+(see [Admin delegate](#admin-delegate)), in:
 
 |    Installation     |                                            Directory                                            |
 |---------------------|-------------------------------------------------------------------------------------------------|
@@ -118,7 +119,9 @@ bash drivers/java/jms/package-pulsar.sh                      # downloads and sha
 bash drivers/java/jms/package-kafka.sh /path/to/kafka-jms-client-fat.jar
 ```
 
-Both scripts rewrite the tarball in place with the jar in `drivers/driver-jms/ext/`.
+Both scripts rewrite the tarball in place with the provider jar and the matching admin delegate jars
+(copied from `drivers/driver-pulsar/lib/` or `drivers/driver-kafka/lib/`, omitting jars already in
+`drivers/driver-jms/lib/`) in `drivers/driver-jms/ext/`.
 
 ### Admin delegate
 
@@ -127,11 +130,10 @@ creation and the topic name prefix. The JMS driver initializes the delegate with
 configuration file, so the delegate's own keys go into the JMS file next to the JMS keys (see the Kafka
 and Pulsar examples below).
 
-`plugin.yaml` declares this key in `classReferenceProperties`, so the runtime loads the plugin that
-contains the class (for example `kafka` or `pulsar`) into the same process as the JMS plugin. That
-plugin must be installed. Libraries that both plugins and the provider jar contain must not conflict;
-only for annotation-only jars is the highest version chosen, with a warning. See
-[Runtime and plugins](../reference/runtime-and-plugins.md).
+Because `descriptorVersion: 2` bundles run in isolation without cross-bundle class loading, the
+delegate driver jar and its broker client jars must also be placed in `drivers/driver-jms/ext/`.
+`drivers/java/jms/package-pulsar.sh` and `package-kafka.sh` copy those delegate jars into `ext/`
+automatically. Libraries in `ext/` and the provider jar must not conflict.
 
 Without a delegate, `createTopic` does nothing: the broker must create topics on first use, and the
 topic prefix is `topicNamePrefix`.
@@ -143,6 +145,7 @@ file uses `name: JMS`). It needs only the Artemis provider jar:
 
 ```yaml
 name: JMS-Artemis
+driver: jms
 driverClass: io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver
 connectionFactoryClassName: org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory
 connectionFactoryConfigurationParam: 'tcp://localhost:61616'
@@ -246,8 +249,9 @@ In a source checkout, use `drivers/java/jms/target/omb-plugin/ext` as the target
   classes collide with the Pulsar plugin.
 - Connection factory: `com.datastax.oss.pulsar.jms.PulsarConnectionFactory`, parameter a JSON object with
   at least `brokerServiceUrl` and `webServiceUrl`.
-- Delegate: `io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver`, which needs the `pulsar`
-  plugin and reads the `client` and `producer` sections of the same file (see the [Pulsar driver](pulsar.md)).
+- Delegate: `io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver` (requires the `driver-pulsar`
+  and Pulsar client jars in `drivers/driver-jms/ext/`, which `package-pulsar.sh` copies automatically)
+  reads the `client` and `producer` sections of the same file (see the [Pulsar driver](pulsar.md)).
   It creates a namespace `public/default-<random>` per run through the admin URL `client.httpUrl`, and
   the JMS producers and consumers use topics in it.
 - `client.clusterName` is `local` in the shipped files; the Pulsar standalone broker and the regression
@@ -267,8 +271,9 @@ In a source checkout, use `drivers/java/jms/target/omb-plugin/ext` as the target
   durable subscribers used by the driver, so consumers are plain `createConsumer` consumers, and the
   consumer group is `group.id` from the connection factory parameter, not the benchmark subscription
   name.
-- Delegate: `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`, which needs the `kafka` plugin
-  and reads `replicationFactor`, `topicConfig`, `commonConfig`, `producerConfig` and `consumerConfig` from
+- Delegate: `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver` (requires the `driver-kafka`
+  and Kafka client jars in `drivers/driver-jms/ext/`, copied automatically by `package-kafka.sh`)
+  reads `replicationFactor`, `topicConfig`, `commonConfig`, `producerConfig` and `consumerConfig` from
   the same file (see the [Kafka driver](kafka.md#configuration-reference)). All four property blocks must
   be present.
 - Tested broker: `apache/kafka:4.4.0` from the `kafka` Compose stack, with `replicationFactor: 1`.
@@ -390,16 +395,17 @@ e2e-tests/compose/run-e2e.sh --cases jms-pulsar-selectors
 A passing case is a functional check at a low rate, not a performance result. See the
 [Compose regression suite README](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/README.md).
 
-|                                Symptom                                 |                                                        Cause and fix                                                        |
-|------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| `ClassNotFoundException` for the connection factory class              | The provider jar is not in the plugin's `ext/` directory on this host, or the process was started before it was added.      |
-| `ClassNotFoundException` or `NoClassDefFoundError` for `jakarta.jms.*` | The provider implements `jakarta.jms` (for example `pulsar-jms-all` 7.x). Use a `javax.jms` release.                        |
-| `Cannot find a suitable constructor`                                   | The factory has neither a `String` nor a `Properties` constructor.                                                          |
-| `Cannot initialize JMS benchmark driver`                               | Inspect the cause: the provider or delegate plugin may be missing, its settings invalid, or the connection unable to start. |
-| Plugin fails to load with conflicting classes                          | The provider jar bundles libraries that conflict with the delegate plugin, for example an unshaded Pulsar client.           |
-| Pulsar transacted sends fail                                           | Transactions are not enabled on the broker or `enableTransaction` is missing in the factory parameter.                      |
-| Kafka JMS lane reported as `blocked`                                   | The fat jar was not supplied.                                                                                               |
-| Topic names start with `-`                                             | No delegate and no `topicNamePrefix`.                                                                                       |
+|                                Symptom                                 |                                                                 Cause and fix                                                                 |
+|------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| `ClassNotFoundException` for the connection factory class              | The provider jar is not in the plugin's `ext/` directory on this host, or the process was started before it was added.                        |
+| `ClassNotFoundException` or `NoClassDefFoundError` for `jakarta.jms.*` | The provider implements `jakarta.jms` (for example `pulsar-jms-all` 7.x). Use a `javax.jms` release.                                          |
+| `Cannot find a suitable constructor`                                   | The factory has neither a `String` nor a `Properties` constructor.                                                                            |
+| `Cannot initialize JMS benchmark driver`                               | Inspect the cause: the provider or delegate plugin may be missing, its settings invalid, or the connection unable to start.                   |
+| `ClassNotFoundException` or `NoClassDefFoundError` for a delegate      | Copy the admin delegate driver jar and its broker client jars into `drivers/driver-jms/ext/` (run `package-pulsar.sh` or `package-kafka.sh`). |
+| Plugin fails to load with conflicting classes                          | The provider jar in `ext/` bundles libraries that conflict with `lib/` or the delegate jars, for example an unshaded Pulsar client.           |
+| Pulsar transacted sends fail                                           | Transactions are not enabled on the broker or `enableTransaction` is missing in the factory parameter.                                        |
+| Kafka JMS lane reported as `blocked`                                   | The fat jar was not supplied.                                                                                                                 |
+| Topic names start with `-`                                             | No delegate and no `topicNamePrefix`.                                                                                                         |
 
 See also [Troubleshooting](../guides/troubleshooting.md).
 

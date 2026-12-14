@@ -503,6 +503,20 @@ fetch_artifact() {
     echo "$dir"
 }
 
+compose_jms_ext() {
+    local name=$1 provider_dir=$2 delegate=$3
+    local ext_dir="$CACHE_DIR/jms-ext-$name"
+    rm -rf "$ext_dir"
+    mkdir -p "$ext_dir"
+    cp "$provider_dir"/*.jar "$ext_dir/"
+    if [ -n "$delegate" ]; then
+        docker run --rm -v "$ext_dir:/out" "$IMAGE" sh -c \
+            "for f in /benchmark/drivers/driver-$delegate/lib/*.jar; do [ -f \"\$f\" ] || continue; b=\$(basename \"\$f\"); [ -e \"/benchmark/drivers/driver-jms/lib/\$b\" ] || cp \"\$f\" \"/out/\$b\"; done" \
+            >> "$RUN_LOG" 2>&1 || return 1
+    fi
+    echo "$ext_dir"
+}
+
 # prepare_prerequisite <prerequisite> <stack dir>: exports the variables needed by the stack.
 # Prints a failure reason and returns non-zero when the prerequisite is unavailable.
 prepare_prerequisite() {
@@ -517,8 +531,13 @@ prepare_prerequisite() {
             dir=$(fetch_artifact kop-nar) || { echo "Could not download the pinned KoP protocol handler NAR"; return 1; }
             export OMB_E2E_KOP_DIR="$dir"
             ;;
-        jms:artemis|jms:pulsar)
-            dir=$(fetch_artifact "jms-${1#jms:}") || { echo "Could not download the pinned ${1#jms:} JMS provider jar"; return 1; }
+        jms:artemis)
+            dir=$(fetch_artifact jms-artemis) || { echo "Could not download the pinned artemis JMS provider jar"; return 1; }
+            export OMB_E2E_JMS_EXT="$dir"
+            ;;
+        jms:pulsar)
+            dir=$(fetch_artifact jms-pulsar) || { echo "Could not download the pinned pulsar JMS provider jar"; return 1; }
+            dir=$(compose_jms_ext pulsar "$dir" pulsar) || { echo "Could not copy pulsar admin delegate jars"; return 1; }
             export OMB_E2E_JMS_EXT="$dir"
             ;;
         jms:kafka)
@@ -534,6 +553,7 @@ prepare_prerequisite() {
             rm -rf "$dir"
             mkdir -p "$dir"
             cp "$jar" "$dir/"
+            dir=$(compose_jms_ext kafka "$dir" kafka) || { echo "Could not copy kafka admin delegate jars"; return 1; }
             export OMB_E2E_JMS_EXT="$dir"
             ;;
         *) echo "Unknown prerequisite $1"; return 1 ;;

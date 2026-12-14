@@ -417,6 +417,43 @@ class DlogBenchmarkConsumerTest {
         }
     }
 
+    @Test
+    void closesAReaderOnTheInterruptedReaderThreadWithoutFailing() throws Exception {
+        DistributedLogManager manager = mock(DistributedLogManager.class);
+        LogReader initial = mock(LogReader.class);
+        LogReader late = mock(LogReader.class);
+        CountDownLatch reopening = new CountDownLatch(1);
+        when(initial.readNext(false)).thenThrow(new IOException("read failed"));
+        when(manager.openLogReader(DLSN.InitialDLSN))
+                .thenAnswer(invocation -> {
+                    reopening.countDown();
+                    try {
+                        new CountDownLatch(1).await();
+                    } catch (InterruptedException _) {
+                        // DistributedLog restores the flag before it returns
+                        Thread.currentThread().interrupt();
+                    }
+                    return late;
+                });
+        doAnswer(
+                        invocation -> {
+                            if (Thread.currentThread().isInterrupted()) {
+                                throw new InterruptedException("closed on an interrupted thread");
+                            }
+                            return null;
+                        })
+                .when(late)
+                .close();
+        DlogBenchmarkConsumer consumer =
+                new DlogBenchmarkConsumer(manager, initial, mock(ConsumerCallback.class));
+        assertThat(reopening.await(5, TimeUnit.SECONDS)).isTrue();
+
+        consumer.close();
+
+        verify(late, times(1)).close();
+        verify(manager, times(1)).close();
+    }
+
     private static LogRecordWithDLSN record(long timestamp) {
         return new LogRecordWithDLSN(new DLSN(1, timestamp, 0), timestamp, new byte[] {1}, 0);
     }

@@ -158,12 +158,11 @@ append_unique() {
 }
 
 # Discover every *E2eIT.java and harness *IT.java under e2e-tests.
-e2e_test_dir="$REPO_ROOT/e2e-tests/src/test/java/io/github/mihkels/omb/e2e"
+e2e_test_dir="$REPO_ROOT/e2e-tests/src/test/java"
 discovered_it_pairs=()
 harness_tests=""
 
-for test_file in "$e2e_test_dir"/*IT.java; do
-    [[ -f "$test_file" ]] || continue
+while IFS= read -r test_file; do
     cls=$(basename "$test_file" .java)
     if [[ "$cls" == "BaseE2eIT" ]]; then
         continue
@@ -183,7 +182,7 @@ for test_file in "$e2e_test_dir"/*IT.java; do
     else
         harness_tests=$(append_unique "$harness_tests" "$cls")
     fi
-done
+done < <(find "$e2e_test_dir" -name '*IT.java' | LC_ALL=C sort)
 
 if [[ ${#discovered_it_pairs[@]} -eq 0 ]]; then
     echo "No *E2eIT.java files found under $e2e_test_dir" >&2
@@ -281,8 +280,9 @@ stack_is_runnable() {
         case "$prereq" in
             -) return 0 ;;
             kop-nar)
-                has_artifact "kop-nar"
-                return $?
+                has_artifact "kop-nar" && return 0
+                echo "Stack '$target' needs a kop-nar entry in $ARTIFACTS_FILE" >&2
+                exit 1
                 ;;
             jms:*)
                 provider=${prereq#jms:}
@@ -438,7 +438,8 @@ else
         case "$path" in
             *.md)
                 ;;
-            .github/workflows/e2e.yml | .github/scripts/e2e-matrix.sh | .github/scripts/test-e2e-matrix.sh)
+            .github/workflows/e2e.yml | .github/scripts/e2e-matrix.sh | .github/scripts/test-e2e-matrix.sh \
+                | docker/select-drivers.sh | docker/drivers.txt)
                 select_all_tc=true
                 select_all_compose=true
                 ;;
@@ -510,12 +511,13 @@ else
     if [[ ${#non_e2e_paths[@]} -gt 0 ]]; then
         ca_drivers=""
         ca_distribution=false
+        ca_output=$(printf '%s\n' "${non_e2e_paths[@]}" | "$CHANGED_AREAS_SCRIPT")
         while IFS= read -r ca_line; do
             case "$ca_line" in
                 drivers=*) ca_drivers=${ca_line#drivers=} ;;
                 distribution=*) ca_distribution=${ca_line#distribution=} ;;
             esac
-        done < <(printf '%s\n' "${non_e2e_paths[@]}" | "$CHANGED_AREAS_SCRIPT")
+        done <<< "$ca_output"
 
         if [[ "$ca_distribution" == "true" || "$ca_drivers" == "all" ]]; then
             select_all_tc=true

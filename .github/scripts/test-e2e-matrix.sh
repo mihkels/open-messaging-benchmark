@@ -75,6 +75,16 @@ assert_eq() {
     fi
 }
 
+# A copy without the Kafka JMS provider jar, which a developer may have in the checkout
+tmp_root=$(mktemp -d)
+trap 'rm -rf "$tmp_root"' EXIT
+mkdir -p "$tmp_root/drivers/java" "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e" "$tmp_root/e2e-tests/compose"
+cp -R "$REPO_ROOT/drivers/java/"* "$tmp_root/drivers/java/"
+cp -R "$REPO_ROOT/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/"* "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/"
+cp "$REPO_ROOT/e2e-tests/compose/stacks.txt" "$REPO_ROOT/e2e-tests/compose/cases.txt" "$REPO_ROOT/e2e-tests/compose/artifacts.txt" "$tmp_root/e2e-tests/compose/"
+export E2E_MATRIX_ROOT="$tmp_root"
+unset OMB_E2E_KAFKA_JMS_JAR
+
 # 1. Verify schedule mode maps every *E2eIT.java and every Compose stack.
 out=$(./e2e-matrix.sh --event schedule)
 parse_output "$out"
@@ -95,15 +105,20 @@ all_tc_classes=$(if command -v jq > /dev/null 2>&1; then
 else
     python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(",".join(x["tests"] for x in d["include"]))' "$tc_json"
 fi)
-for f in "$REPO_ROOT"/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/*E2eIT.java; do
+while IFS= read -r f; do
     cls=$(basename "$f" .java)
     [[ "$cls" == "BaseE2eIT" ]] && continue
     if [[ ",$all_tc_classes," != *",$cls,"* ]]; then
         echo "FAIL  *E2eIT.java coverage: $cls is missing from schedule matrix"
         failures=$((failures + 1))
     fi
-done
+done < <(find "$REPO_ROOT/e2e-tests/src/test/java" -name '*E2eIT.java')
 echo "ok    every *E2eIT.java file is mapped"
+
+touch "$tmp_root/kafka-jms-client.jar"
+out=$(OMB_E2E_KAFKA_JMS_JAR="$tmp_root/kafka-jms-client.jar" ./e2e-matrix.sh --event workflow_dispatch --suite compose --driver jms)
+parse_output "$out"
+assert_eq "jms-kafka runs with a provider jar" "jms-artemis,jms-pulsar,jms-kafka" "$(json_names "$compose_json")"
 
 # 2. Verify workflow_dispatch filtering by suite and driver.
 out=$(./e2e-matrix.sh --event workflow_dispatch --suite testcontainers --driver rabbitmq)
@@ -189,6 +204,16 @@ check_pr "pr root pom" \
     true "$expected_compose_stacks" \
     pom.xml
 
+check_pr "pr driver selection of the distribution" \
+    true "$expected_tc_drivers" \
+    true "$expected_compose_stacks" \
+    docker/select-drivers.sh
+
+check_pr "pr driver list of the distribution" \
+    true "$expected_tc_drivers" \
+    true "$expected_compose_stacks" \
+    docker/drivers.txt
+
 # Targeted e2e-tests changes
 check_pr "pr single E2eIT" \
     true "rabbitmq" \
@@ -241,15 +266,10 @@ check_pr "pr e2e-matrix script" \
     .github/scripts/e2e-matrix.sh
 
 # 4. Verify loud failures on unmapped *E2eIT.java, unmapped driver, and bad inputs.
-tmp_root=$(mktemp -d)
-trap 'rm -rf "$tmp_root"' EXIT
-mkdir -p "$tmp_root/drivers/java" "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e" "$tmp_root/e2e-tests/compose"
-cp -R "$REPO_ROOT/drivers/java/"* "$tmp_root/drivers/java/"
-cp -R "$REPO_ROOT/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/"* "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/"
-cp "$REPO_ROOT/e2e-tests/compose/stacks.txt" "$REPO_ROOT/e2e-tests/compose/cases.txt" "$REPO_ROOT/e2e-tests/compose/artifacts.txt" "$tmp_root/e2e-tests/compose/"
-
-touch "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/UnmappedNewE2eIT.java"
-if err=$(E2E_MATRIX_ROOT="$tmp_root" ./e2e-matrix.sh --event schedule 2>&1); then
+# In a subpackage, where Maven finds it too
+mkdir "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/sub"
+touch "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/sub/UnmappedNewE2eIT.java"
+if err=$(./e2e-matrix.sh --event schedule 2>&1); then
     echo "FAIL  unmapped E2eIT should fail loudly"
     failures=$((failures + 1))
 else
@@ -260,11 +280,11 @@ else
         failures=$((failures + 1))
     fi
 fi
-rm -f "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/UnmappedNewE2eIT.java"
+rm -r "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/sub"
 
 mkdir -p "$tmp_root/drivers/java/brandnew"
 touch "$tmp_root/drivers/java/brandnew/pom.xml"
-if err=$(E2E_MATRIX_ROOT="$tmp_root" ./e2e-matrix.sh --event schedule 2>&1); then
+if err=$(./e2e-matrix.sh --event schedule 2>&1); then
     echo "FAIL  driver without E2eIT should fail loudly"
     failures=$((failures + 1))
 else
@@ -274,6 +294,27 @@ else
         echo "FAIL  unexpected error for driver without E2eIT: $err"
         failures=$((failures + 1))
     fi
+fi
+
+rm -r "$tmp_root/drivers/java/brandnew"
+
+sed -i.bak '/^kop-nar/d' "$tmp_root/e2e-tests/compose/artifacts.txt"
+if err=$(./e2e-matrix.sh --event workflow_dispatch --suite compose --driver kop 2>&1); then
+    echo "FAIL  missing kop-nar artifact should fail loudly"
+    failures=$((failures + 1))
+else
+    assert_eq "missing kop-nar artifact fails loudly" \
+        "Stack 'kop' needs a kop-nar entry in $tmp_root/e2e-tests/compose/artifacts.txt" "$err"
+fi
+mv "$tmp_root/e2e-tests/compose/artifacts.txt.bak" "$tmp_root/e2e-tests/compose/artifacts.txt"
+
+# Without changed-areas.sh next to it
+cp e2e-matrix.sh "$tmp_root/"
+if echo drivers/java/redis/pom.xml | "$tmp_root/e2e-matrix.sh" --event pull_request > /dev/null 2>&1; then
+    echo "FAIL  failing changed-areas.sh should fail the selection"
+    failures=$((failures + 1))
+else
+    echo "ok    failing changed-areas.sh fails the selection"
 fi
 
 if ./e2e-matrix.sh --event workflow_dispatch --driver unknown-driver 2>/dev/null; then

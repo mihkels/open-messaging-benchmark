@@ -350,6 +350,9 @@ runs both the Testcontainers and Docker Compose end-to-end suites in GitHub Acti
 - **Manual dispatch (`workflow_dispatch`):** Accepts `suite` (`all`, `testcontainers`, or `compose`)
   and an optional `driver` filter to run a single driver on demand.
 
+The `build` job builds the distribution once and hands it to every lane. Do not build it in the lanes:
+they start together, and Maven Central rejects that many equal downloads with HTTP 429.
+
 ### Timeouts, retries, and artifacts
 
 - Each `testcontainers` and `compose` matrix job runs with `fail-fast: false`, a 45-minute job

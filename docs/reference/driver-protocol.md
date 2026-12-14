@@ -17,17 +17,17 @@ limitations under the License.
 The driver process protocol is the HTTP/1.1 loopback contract between the Java worker supervisor and
 a driver executable ([ADR 0023](../development/adr/0023-language-neutral-driver-protocol.md)). Its
 machine-readable schema is the [OpenAPI 3.1 specification](driver-protocol.yaml), backed by golden
-JSON fixtures in `sdk/java/worker-protocol/src/test/resources/golden/driver-protocol/`, and its
+JSON fixtures in `sdk/java/worker-protocol/src/test/resources/golden/driver-protocol/` (released as the
+`fixtures` classifier of `io.github.mihkels.omb:worker-protocol`), and its
 hot-loop and measurement rules are defined in the normative
 [driver protocol semantics](driver-protocol-semantics.md).
 
 !!! note "Implementation status"
 This page specifies the target protocol v1 contract from
 [ADR 0023](../development/adr/0023-language-neutral-driver-protocol.md) (currently `Proposed`).
-`GET /info` (pre-init, post-init, and retained after `POST /stop-all`), inline YAML initialization
-(`POST /initialize-driver`), JSON `{kind, message}` error bodies, nullable `load.gc`, and `404`
-tolerance on `GET /metrics` are implemented; migrating `DriverProcess.start` to spawn bundle
-`command` executables remains in follow-up issues.
+The protocol is implemented, including bundles that declare a `command` (descriptor version 2). The
+Java drivers in this repository still use descriptor version 1 until
+[#631](https://github.com/mihkels/open-messaging-benchmark/issues/631) moves them.
 
 ```text
 coordinator ──worker API (HTTP/2 / TLS)──> worker supervisor (Java)
@@ -87,7 +87,8 @@ bundle directory, and invokes `command` with the following appended flags:
 3. **PROTO-LAUNCH-05 (Write the port atomically):** the child writes the decimal ASCII port number
    to a sibling temporary file (such as `port.tmp`) and atomically renames it onto `--port-file`.
    The supervisor polls for `--port-file` up to the startup timeout (`120` seconds by default,
-   configured via `omb.driver.startupTimeoutSeconds`).
+   configured via `omb.driver.startupTimeoutSeconds`) and fails the launch when the file does not
+   hold a port number from `1` to `65535`.
 
 ### Environment variables
 
@@ -124,8 +125,8 @@ bundle directory, and invokes `command` with the following appended flags:
   media types return `415`.
 - **Error body:** `400` and `500` responses return JSON `{"kind": "<kind>", "message": "<text>"}`
   without Java class names:
-  - `invalid_request` (`400`): malformed JSON/YAML, missing required fields, or invalid driver
-    configuration.
+  - `invalid_request` (`400`): malformed JSON/YAML, a `null` body, missing required fields, or
+    invalid driver configuration.
   - `unsupported` (`400`): workload requests a capability the driver does not support (for example
     headers, partition telemetry, or shared subscriptions).
   - `internal` (`500`): operational broker failure or unexpected driver error.
@@ -154,7 +155,7 @@ bundle directory, and invokes `command` with the following appended flags:
 
 ### `GET /info` lifecycle
 
-- **PROTO-HTTP-03:** `GET /info` follows three lifecycle states:
+- **PROTO-HTTP-03:** `GET /info` follows two lifecycle states:
   1. **Pre-init (right after startup):** `client` and `capabilities` are `null` or omitted;
      `protocolVersion`, `sdk`, and `runtime` are populated so the supervisor can check protocol
      compatibility before sending configuration.

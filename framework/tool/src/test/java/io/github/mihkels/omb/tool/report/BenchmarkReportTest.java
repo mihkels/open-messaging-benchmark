@@ -351,7 +351,32 @@ class BenchmarkReportTest {
                 .contains("Client stacks differ")
                 .contains("separate stack")
                 .doesNotContain("regressed");
-        assertThat(err()).isEmpty();
+        assertThat(err()).startsWith("Warning: --fail-on-regression checked nothing");
+    }
+
+    @Test
+    void diffFailsOnARegressionBetweenVersionsOfOneClientStack() throws IOException {
+        Path before =
+                Fixtures.withClientStack(
+                        "baseline-1.json",
+                        Files.createDirectory(tempDir.resolve("before")),
+                        "java",
+                        "java 0.6.0",
+                        "kafka-clients 4.0.0");
+        Path after =
+                Fixtures.withClientStack(
+                        "candidate-regression-1.json",
+                        Files.createDirectory(tempDir.resolve("after")),
+                        "java",
+                        "java 0.7.0",
+                        "kafka-clients 4.1.0");
+
+        int exit = run("diff", before.toString(), after.toString(), "--fail-on-regression", "10%");
+
+        assertThat(exit).isEqualTo(DiffCommand.EXIT_REGRESSION);
+        assertThat(out())
+                .contains("18 regressed", "kafka-clients 4.0.0", "kafka-clients 4.1.0")
+                .doesNotContain("Client stacks differ");
     }
 
     @Test

@@ -17,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import io.github.mihkels.omb.plugin.PluginFixtures;
 import io.github.mihkels.omb.worker.FakeDriverChildProcess;
 import io.github.mihkels.omb.worker.ProcessWorker;
 import io.github.mihkels.omb.worker.WorkerRejectedException;
@@ -31,7 +30,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,28 +40,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.JacksonException;
 
 /**
- * Exercises coordinator and supervisor resilience against misbehaving driver child processes over
- * real loopback HTTP with short {@link WorkerTimeouts} and bounded response reads.
+ * Exercises coordinator and supervisor resilience against misbehaving driver bundles, launched
+ * through their descriptor v2 command, over real loopback HTTP with short {@link WorkerTimeouts}
+ * and bounded response reads.
  */
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
 class DriverProcessResilienceTest {
     private static final long MAX_RESPONSE_BYTES = 1024;
     private static final Duration TEST_TIMEOUT = Duration.ofSeconds(15);
 
-    @TempDir static Path sharedDir;
-    private static Path pluginsDir;
-
     @TempDir Path runDir;
     private String oldRequestTimeout;
     private String oldStopTimeout;
-
-    @BeforeAll
-    static void createFixtureBundle() throws IOException {
-        pluginsDir = sharedDir.resolve("plugins");
-        Path bundle = pluginsDir.resolve("fake");
-        PluginFixtures.descriptor(bundle, "fake", List.of("fixture.FakeDriver"), "");
-        PluginFixtures.writeJar(bundle.resolve("fake.jar"), Map.of());
-    }
 
     @BeforeEach
     void configureShortTimeouts() {
@@ -185,7 +173,8 @@ class DriverProcessResilienceTest {
     private Throwable runFaultyDriver(String mode, int retries, boolean collectShortWindow)
             throws IOException {
         Path driverConfig = runDir.resolve("driver.yaml");
-        Files.writeString(driverConfig, "name: fake-driver\ndriverClass: fixture.FakeDriver\n");
+        Files.writeString(
+                driverConfig, "name: fake-driver\ndriver: " + FakeDriverChildProcess.BUNDLE_ID + "\n");
         Path output = runDir.resolve("result.json");
 
         Benchmark.Arguments arguments = new Benchmark.Arguments();
@@ -207,7 +196,8 @@ class DriverProcessResilienceTest {
         workload.warmupDurationMinutes = 0;
         workload.testDurationMinutes = 1;
 
-        ProcessWorker worker = FakeDriverChildProcess.newWorker(pluginsDir, mode, MAX_RESPONSE_BYTES);
+        ProcessWorker worker =
+                FakeDriverChildProcess.newWorker(runDir.resolve("plugins"), mode, MAX_RESPONSE_BYTES);
         Benchmark.GeneratorFactory factory =
                 (driverName, selectedWorkload, ownedWorker) -> {
                     WorkloadGenerator generator =

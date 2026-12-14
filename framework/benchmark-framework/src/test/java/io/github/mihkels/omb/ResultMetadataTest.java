@@ -212,5 +212,15 @@ class ResultMetadataTest {
         assertThat(ClientStack.UNKNOWN.isUnknown()).isTrue();
         assertThat(ClientStack.UNKNOWN.displayLabel()).isEqualTo("unknown");
         assertThat(new ClientStack(" ", "", null)).isEqualTo(ClientStack.UNKNOWN);
+        assertThat(ClientStack.UNKNOWN.withoutVersions()).isEqualTo(ClientStack.UNKNOWN);
+        assertThat(
+                        new ClientStack(
+                                        "java,rust",
+                                        "java 0.6.0,java 0.7.0-SNAPSHOT,rust 0.1.0",
+                                        "kafka-clients 4.0.0 / pulsar-client 4.1.2,librdkafka v2.16.0,nsq-client")
+                                .withoutVersions())
+                .isEqualTo(
+                        new ClientStack(
+                                "java,rust", "java,rust", "kafka-clients / pulsar-client,librdkafka,nsq-client"));
     }
 }

@@ -130,6 +130,25 @@
                     </execution>
                 </executions>
             </plugin>
+            <plugin>
+                <!-- Publishes the golden fixtures and test vectors for SDKs and drivers outside this repository -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>fixtures</id>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                        <configuration>
+                            <classifier>fixtures</classifier>
+                            <includes>
+                                <include>golden/driver-protocol/**</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>

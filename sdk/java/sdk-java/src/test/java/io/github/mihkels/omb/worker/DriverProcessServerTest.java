@@ -33,7 +33,6 @@ import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
-import io.github.mihkels.omb.worker.commands.RunContext;
 import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.SdkInfo;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
@@ -51,6 +50,7 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -61,6 +61,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 class DriverProcessServerTest {
     private static final String TOKEN = DriverProcessServer.newToken();
@@ -259,6 +261,68 @@ class DriverProcessServerTest {
         assertThat(internalError.message()).contains("boom").contains("caused by: root cause");
     }
 
+    // PROTO-HTTP-01: the token is checked before the body is read
+    @Test
+    void rejectsAnUnauthenticatedRequestWithoutWaitingForItsBody() throws Exception {
+        try (Socket socket = new Socket(LOCALHOST, server.port())) {
+            socket.setSoTimeout(10_000);
+            String headers =
+                    "POST "
+                            + DriverProcessServer.START_LOAD
+                            + " HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+                            + "Content-Length: 1000000000\r\n\r\n";
+            socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+
+            byte[] status = socket.getInputStream().readNBytes("HTTP/1.1 401".length());
+
+            assertThat(new String(status, StandardCharsets.US_ASCII)).isEqualTo("HTTP/1.1 401");
+        }
+        verifyNoInteractions(worker);
+    }
+
+    // SEM-ERR-01: a JSON null body is malformed input
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                DriverProcessServer.SET_PHASE,
+                DriverProcessServer.CREATE_TOPICS,
+                DriverProcessServer.CREATE_PRODUCERS,
+                DriverProcessServer.CREATE_CONSUMERS,
+                DriverProcessServer.START_LOAD,
+                DriverProcessServer.ADJUST_PUBLISH_RATE
+            })
+    void rejectsANullBodyAsAnInvalidRequest(String path) throws Exception {
+        HttpResponse<String> response =
+                send("POST", path, "application/json", "null", BearerTokenAuth.BEARER_PREFIX + TOKEN);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(ObjectMappers.DEFAULT.mapper().readValue(response.body(), ErrorResponse.class))
+                .isEqualTo(
+                        new ErrorResponse(
+                                ErrorResponse.Kind.INVALID_REQUEST, "The request body must not be null"));
+        verifyNoInteractions(worker);
+    }
+
+    /** A route added without a spec entry, or the reverse, fails here. */
+    @Test
+    void servesExactlyTheOperationsOfTheProtocolSpecification() throws IOException {
+        JsonNode paths;
+        try (var spec = Files.newInputStream(Path.of("../../../docs/reference/driver-protocol.yaml"))) {
+            paths = YAMLMapper.builder().build().readTree(spec).get("paths");
+        }
+        Set<String> documented = new HashSet<>();
+        paths
+                .properties()
+                .forEach(path ->
+                        path.getValue()
+                                .propertyNames()
+                                .forEach(method ->
+                                        documented.add(method.toUpperCase(Locale.ROOT) + " " + path.getKey())));
+
+        assertThat(server.operations()).containsExactlyInAnyOrderElementsOf(documented);
+    }
+
     @Test
     void reportsAnErrorThrownByTheDriverAsAnInternalError() throws Exception {
         when(worker.createTopics(any())).thenThrow(new NoClassDefFoundError("com/example/Client"));
@@ -279,7 +343,7 @@ class DriverProcessServerTest {
     }
 
     @Test
-    void rejectsBrowserOriginUnknownPathsAndInitializesContextAndTopics() throws Exception {
+    void rejectsBrowserOriginUnknownPathsAndForwardsPhaseAndTopics() throws Exception {
         String bearer = BearerTokenAuth.BEARER_PREFIX + TOKEN;
         var mapper = ObjectMappers.DEFAULT.mapper();
 
@@ -305,24 +369,6 @@ class DriverProcessServerTest {
         assertThat(
                         send("POST", "/unknown", "application/json; charset=utf-8", "{}", bearer).statusCode())
                 .isEqualTo(404);
-
-        assertThat(
-                        send("POST", DriverProcessServer.SET_RUN_ID, "application/json", "\"run-1\"", bearer)
-                                .statusCode())
-                .isEqualTo(200);
-        verify(worker).setRunContext(new RunContext("run-1", null));
-
-        RunContext context = new RunContext("run-2", "workload-a");
-        assertThat(
-                        send(
-                                        "POST",
-                                        DriverProcessServer.SET_RUN_ID,
-                                        "application/json",
-                                        mapper.writeValueAsString(context),
-                                        bearer)
-                                .statusCode())
-                .isEqualTo(200);
-        verify(worker).setRunContext(context);
 
         assertThat(
                         send(

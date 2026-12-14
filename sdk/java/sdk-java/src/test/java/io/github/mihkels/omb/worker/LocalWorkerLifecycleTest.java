@@ -1391,6 +1391,19 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    @Test
+    void startsADriverThatCannotNameItsClientLibrary() throws Exception {
+        try (LocalWorker worker = new LocalWorker()) {
+            Scenario scenario = new Scenario(List.of());
+            scenario.clientLibraryFailure = new NoClassDefFoundError("com/example/Version");
+            initialize(worker, scenario);
+
+            DriverInfo info = worker.info().orElseThrow();
+            assertThat(info.client()).isNull();
+            assertThat(info.capabilities()).isNotNull();
+        }
+    }
+
     private static ProducerWorkAssignment telemetryAssignment() {
         return new ProducerWorkAssignment(
                 PayloadTemplates.of(List.of(new byte[32]), null),
@@ -1526,6 +1539,7 @@ class LocalWorkerLifecycleTest {
         private boolean supportsPartitionTelemetry;
         private boolean supportsSharedSubscriptions = true;
         private String clientLibrary;
+        private Error clientLibraryFailure;
 
         private Scenario(List<BenchmarkProducer> producers) {
             createProducers = () -> CompletableFuture.completedFuture(producers);
@@ -1549,6 +1563,9 @@ class LocalWorkerLifecycleTest {
 
         @Override
         public java.util.Optional<String> clientLibrary() {
+            if (scenario.clientLibraryFailure != null) {
+                throw scenario.clientLibraryFailure;
+            }
             return java.util.Optional.ofNullable(scenario.clientLibrary);
         }
 

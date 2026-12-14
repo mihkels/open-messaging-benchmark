@@ -36,7 +36,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -52,8 +51,9 @@ import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
- * Checks that docs/reference/driver-protocol.yaml is valid OpenAPI 3.1, documents every child
- * endpoint, and matches both the golden JSON fixtures and the Java protocol records.
+ * Checks that docs/reference/driver-protocol.yaml is valid OpenAPI 3.1 and matches both the golden
+ * JSON fixtures and the Java protocol records. {@code DriverProcessServerTest} in {@code sdk/java}
+ * checks its paths against the routes a driver process serves.
  */
 class DriverProtocolSpecTest {
     private static final Path SPEC_PATH = resolveSpecPath();
@@ -85,42 +85,8 @@ class DriverProtocolSpecTest {
     }
 
     @Test
-    void specDocumentsOpenApiVersionAndEveryChildEndpoint() {
+    void specIsAValidOpenApiDocument() {
         assertThat(validateOpenApiStructure(spec)).isEmpty();
-
-        Map<String, String> expectedEndpoints =
-                Map.ofEntries(
-                        Map.entry("/info", "get"),
-                        Map.entry("/initialize-driver", "post"),
-                        Map.entry("/set-phase", "post"),
-                        Map.entry("/create-topics", "post"),
-                        Map.entry("/create-producers", "post"),
-                        Map.entry("/probe-producers", "post"),
-                        Map.entry("/create-consumers", "post"),
-                        Map.entry("/pause-consumers", "post"),
-                        Map.entry("/resume-consumers", "post"),
-                        Map.entry("/start-load", "post"),
-                        Map.entry("/adjust-publish-rate", "post"),
-                        Map.entry("/stop-all", "post"),
-                        Map.entry("/period-stats", "get"),
-                        Map.entry("/cumulative-latencies", "get"),
-                        Map.entry("/counters-stats", "get"),
-                        Map.entry("/reset-stats", "post"),
-                        Map.entry("/metrics", "get"));
-
-        Set<Map.Entry<String, String>> actualOperations = new HashSet<>();
-        spec.path("paths")
-                .properties()
-                .forEach(pathEntry ->
-                        pathEntry
-                                .getValue()
-                                .propertyNames()
-                                .forEach(member -> {
-                                    if (HTTP_METHODS.contains(member)) {
-                                        actualOperations.add(Map.entry(pathEntry.getKey(), member));
-                                    }
-                                }));
-        assertThat(actualOperations).containsExactlyInAnyOrderElementsOf(expectedEndpoints.entrySet());
     }
 
     @Test

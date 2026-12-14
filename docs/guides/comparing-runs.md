@@ -57,7 +57,8 @@ The status of a row is one of:
 - `unchanged`: the change is smaller than `--min-change`.
 - `within noise`: both sides have repeated runs and their ranges overlap; see below.
 - `separate stack`: baseline and candidate used different client stacks (`workerRuntime`,
-  `workerSdk`, `workerClient`), so they are not judged as regressions or improvements.
+  `workerSdk`, `workerClient`, ignoring versions), so they are not judged as regressions or
+  improvements.
 - `n/a`: a side does not have the metric. For example, version 1 result files have no error count.
 
 A change from a zero baseline, such as new publish errors, has no relative delta. It is reported as
@@ -108,9 +109,15 @@ definition, so only their name, message size and partition count are checked.
 
 Results record their client stack in `metadata.workerRuntime`, `metadata.workerSdk` and
 `metadata.workerClient`. Runs with differing client stacks are treated as separate series and never
-compared as regressions or improvements (`--fail-on-regression` ignores cross-stack differences).
+compared as regressions or improvements (`--fail-on-regression` ignores cross-stack differences, and
+warns on stderr when the two sides have no stack in common).
 When one side or both sides mix multiple client stacks, `diff` reports each stack as its own
 series instead of pooling numbers across stacks.
+
+Versions do not separate stacks: a run with `kafka-clients 4.0.0` is compared with one that uses
+`kafka-clients 4.1.0`, and the settings table names both versions. A result recorded before a field
+existed has no value for it and counts as a different stack, so record a new baseline after upgrading
+from such a release.
 
 ## Output formats
 

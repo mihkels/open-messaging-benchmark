@@ -233,13 +233,23 @@ public final class LocalWorker implements Worker {
                                             DriverInfo.CURRENT_PROTOCOL_VERSION,
                                             PRE_INIT_INFO.sdk(),
                                             WorkerHealth.JAVA_RUNTIME,
-                                            driver.clientLibrary().orElse(null),
+                                            clientLibrary(driver),
                                             new DriverCapabilities(
                                                     driver.supportsHeaders(),
                                                     driver.supportsPartitionTelemetry(),
                                                     driver.supportsSharedSubscriptions()));
                             return null;
                         }));
+    }
+
+    // Only names the client in the results, so a driver that cannot tell still runs
+    private static @Nullable String clientLibrary(BenchmarkDriver driver) {
+        try {
+            return driver.clientLibrary().filter(name -> !name.isBlank()).orElse(null);
+        } catch (RuntimeException | LinkageError e) {
+            log.warn("Cannot determine the client library of {}", driver.getClass().getName(), e);
+            return null;
+        }
     }
 
     @Override

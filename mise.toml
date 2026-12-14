@@ -83,9 +83,13 @@ description = "Format Java, POM and Markdown files and add license headers"
 dir = "{{config_root}}"
 run = '''
 set -eu
-for root in . sdk/java framework drivers/java package e2e-tests; do
+for root in . sdk/java framework drivers/java; do
   mvn -q -f "$root" -Pperformance spotless:apply
+  # The next roots import this POM from the local repository
+  mvn -q -N -f "$root" -Dlicense.skip -Dspotless.check.skip install
 done
+mvn -q -f package spotless:apply
+mvn -q -f e2e-tests spotless:apply
 mvn -q license:format
 '''
 

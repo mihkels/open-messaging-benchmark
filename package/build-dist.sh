@@ -28,8 +28,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-skip="-Dmaven.test.skip=true -Derrorprone.skip -Dlicense.skip -Dspotless.check.skip
-    -Dcheckstyle.skip -Dspotbugs.skip -Djacoco.skip"
+# Error Prone stays on: a later build with checks would not recompile the classes this one leaves behind
+skip="-Dmaven.test.skip=true -Dlicense.skip -Dspotless.check.skip -Dcheckstyle.skip -Dspotbugs.skip
+    -Djacoco.skip"
 sdk_only=false
 case "${1:-}" in
     --verify) skip=""; shift ;;
@@ -49,16 +50,22 @@ if [[ "$sdk_only" == true ]]; then
     exit 0
 fi
 build framework/pom.xml
-# The tarball takes every bundle it finds, so drop those of an earlier build with other drivers
-rm -rf drivers/java/*/target/omb-plugin
+# The tarball takes every bundle it finds, so drop those of an earlier build with other drivers. Keep
+# ext/, where users put their JMS provider jars
+for bundle in drivers/java/*/target/omb-plugin; do
+    if [[ -d "$bundle" ]]; then
+        find "$bundle" -mindepth 1 -maxdepth 1 ! -name ext -exec rm -rf {} +
+    fi
+done
 # shellcheck disable=SC2086
 build drivers/java/pom.xml $driver_args
+# Leave exactly one tarball, also after a version change
+rm -f package/target/openmessaging-benchmark-*-bin.tar.gz
 build package/pom.xml
 
 # bin.xml lists the bundles by name and Maven leaves out a missing one without an error
-version=$(sed -n 's|.*<revision>\(.*\)</revision>.*|\1|p' pom.xml)
 bundles=$(find drivers/java/*/target/omb-plugin -name plugin.yaml | wc -l)
-packaged=$(tar -tzf "package/target/openmessaging-benchmark-$version-bin.tar.gz" \
+packaged=$(tar -tzf package/target/openmessaging-benchmark-*-bin.tar.gz \
     | grep -c '/drivers/driver-[^/]*/plugin\.yaml$' || true)
 if [[ "$packaged" -ne "$bundles" ]]; then
     echo "Built $bundles driver bundles but packaged $packaged; add the missing one to package/src/assemble/bin.xml" >&2

@@ -144,8 +144,9 @@ After a source-tree build, the `bin/` scripts run straight from the checkout. Th
 and [NullAway](https://github.com/uber/NullAway) runs inside it. Both fail the compile, so their
 findings surface in `mvn compile` instead of later in the SonarCloud scan. The configuration is the
 `errorprone.args` property in the root `pom.xml`, applied by the `errorprone` profile. The profile is
-active unless `-Derrorprone.skip` is set; CI sets it only in jobs that package code the `build` jobs
-have already checked, such as the Docker image build.
+active unless `-Derrorprone.skip` is set; CI sets it only in the performance smoke
+job, which rebuilds code the `build` jobs check. Maven does not recompile unchanged classes when you turn
+the checks back on, so run `mvn clean` in that root first.
 
 - **Error Prone** runs its default checks plus a set promoted to errors. Some of them match Sonar
   rules that used to fail pull requests: `UnnamedVariable` (S7467), `UnusedVariable` and
@@ -399,8 +400,8 @@ and `package/build-dist.sh` fails when it built a bundle that the tarball misses
 package/build-dist.sh kafka,pulsar
 ```
 
-The distribution then holds only those plugins. `kop` also builds `kafka` and `pulsar`, which it compiles
-against. The `e2e-tests` module needs every driver.
+The distribution then holds those plugins and the ones they depend on: `package/build-dist.sh kop` also
+builds and packages `kafka` and `pulsar`, which `kop` compiles against. The `e2e-tests` module needs every driver.
 
 ## Docker images
 

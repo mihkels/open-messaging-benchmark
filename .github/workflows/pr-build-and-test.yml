@@ -105,6 +105,7 @@ jobs:
           key: maven-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('**/pom.xml') }}
           restore-keys: maven-${{ runner.os }}-${{ matrix.name }}-
       - name: Install the Java SDK
+        if: matrix.name != 'sdk'
         run: package/build-dist.sh --sdk-only
 
       - name: Select drivers

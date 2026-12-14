@@ -60,7 +60,13 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
 
     /** Loads and validates the bundle in {@code directory}. */
     public static PluginBundle load(Path directory) {
-        Path dir = directory.toAbsolutePath().normalize();
+        // Canonical, so that repointing a symlink to the bundle cannot mix two releases in one launch
+        Path dir;
+        try {
+            dir = directory.toRealPath();
+        } catch (IOException e) {
+            throw new PluginException("Cannot resolve plugin bundle directory " + directory, e);
+        }
         Path file = dir.resolve(DESCRIPTOR_FILE);
         if (!Files.isRegularFile(file)) {
             throw new PluginException("Plugin bundle " + dir + " has no " + DESCRIPTOR_FILE);
@@ -68,14 +74,18 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
         JsonNode tree;
         PluginDescriptor descriptor;
         try {
-            tree = MAPPER.readTree(file.toFile());
+            byte[] yaml = Files.readAllBytes(file);
+            tree = MAPPER.readTree(yaml);
             if (tree == null || tree.isMissingNode() || tree.isNull()) {
                 throw new PluginException("Invalid plugin descriptor " + file + ": file is empty");
             }
-            descriptor = MAPPER.treeToValue(tree, PluginDescriptor.class);
+            // Not bound from the tree, which turns an unquoted 1.00 into 1.0
+            descriptor = MAPPER.readValue(yaml, PluginDescriptor.class);
         } catch (JacksonException e) {
             throw new PluginException(
                     "Invalid plugin descriptor " + file + ": " + e.getOriginalMessage(), e);
+        } catch (IOException e) {
+            throw new PluginException("Cannot read plugin descriptor " + file, e);
         }
         if (descriptor == null) {
             throw new PluginException("Invalid plugin descriptor " + file + ": file is empty");
@@ -168,8 +178,10 @@ public record PluginBundle(Path directory, PluginDescriptor descriptor) {
             throw new PluginException(
                     "Cannot resolve plugin bundle directory " + directory + " for '" + id() + "'", e);
         }
-        Path candidate = realDir.resolve(relative).normalize();
-        if (!candidate.startsWith(realDir) || candidate.equals(realDir)) {
+        // Only checked in normalized form: "link/../run" names another file once link is followed
+        Path candidate = realDir.resolve(relative);
+        Path normalized = candidate.normalize();
+        if (!normalized.startsWith(realDir) || normalized.equals(realDir)) {
             throw new PluginException(
                     "Plugin bundle '"
                             + id()

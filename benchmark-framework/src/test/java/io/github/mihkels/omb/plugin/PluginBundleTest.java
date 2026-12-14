@@ -155,6 +155,52 @@ class PluginBundleTest {
     }
 
     @Test
+    void followsSymlinksBeforeParentComponentsInTheExecutablePath() throws IOException {
+        Path bundleDir = dir.resolve("symlink-parent");
+        Path declared =
+                PluginFixtures.executableScript(bundleDir.resolve("libexec/run"), "#!/bin/sh\n");
+        PluginFixtures.executableScript(bundleDir.resolve("bin/run"), "#!/bin/sh\n");
+        Files.createDirectories(bundleDir.resolve("libexec/sub"));
+        Files.createSymbolicLink(bundleDir.resolve("bin/link"), Path.of("../libexec/sub"));
+        PluginFixtures.v2Descriptor(bundleDir, "symlink-parent", List.of("bin/link/../run"), "");
+
+        assertThat(PluginBundle.load(bundleDir).executable()).isEqualTo(declared.toRealPath());
+    }
+
+    @Test
+    void staysOnTheLoadedReleaseWhenItsSymlinkIsRepointed() throws IOException {
+        Path first = PluginFixtures.executableScript(dir.resolve("1/bin/run"), "#!/bin/sh\n");
+        PluginFixtures.v2Descriptor(dir.resolve("1"), "kafka", List.of("bin/run"), "");
+        PluginFixtures.executableScript(dir.resolve("2/bin/run"), "#!/bin/sh\n");
+        Path current = Files.createSymbolicLink(dir.resolve("current"), dir.resolve("1"));
+
+        PluginBundle loaded = PluginBundle.load(current);
+        Files.delete(current);
+        Files.createSymbolicLink(current, dir.resolve("2"));
+
+        assertThat(loaded.directory()).isEqualTo(dir.resolve("1").toRealPath());
+        assertThat(loaded.executable()).isEqualTo(first.toRealPath());
+    }
+
+    @Test
+    void keepsTheTextOfUnquotedNumbers() throws IOException {
+        PluginFixtures.executableScript(dir.resolve("bin/run"), "#!/bin/sh\n");
+        Files.writeString(
+                dir.resolve(PluginBundle.DESCRIPTOR_FILE),
+                """
+                descriptorVersion: 2
+                id: 1.00
+                protocolVersion: 1
+                command: [bin/run, 2.50]
+                """);
+
+        PluginDescriptor descriptor = PluginBundle.load(dir).descriptor();
+
+        assertThat(descriptor.id()).isEqualTo("1.00");
+        assertThat(descriptor.command()).containsExactly("bin/run", "2.50");
+    }
+
+    @Test
     void rejectsExplicitNullForbiddenFieldsInV2AndV1Descriptors() throws IOException {
         Path v2NullV1Field = dir.resolve("v2-null-v1");
         PluginFixtures.executableScript(v2NullV1Field.resolve("bin/run"), "#!/bin/sh\n");

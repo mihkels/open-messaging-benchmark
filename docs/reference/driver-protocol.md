@@ -52,11 +52,11 @@ The supervisor validates `command[0]` from the bundle's `plugin.yaml` as a relat
 bundle directory without path or symlink traversal, sets the child process working directory to the
 bundle directory, and invokes `command` with the following appended flags:
 
-|      Flag      | Required |                                         Description                                         |
-|----------------|----------|---------------------------------------------------------------------------------------------|
-| `--port-file`  | yes      | Path inside the work directory where the child writes its bound loopback port               |
-| `--token-file` | yes      | Path inside the work directory holding the 32-byte base64url bearer token                   |
-| `--tag`        | zero+    | Repeated `key=value` metric tags (`run_id`, `workload`, `driver`) when run tags are present |
+|      Flag      | Required |                                            Description                                             |
+|----------------|----------|----------------------------------------------------------------------------------------------------|
+| `--port-file`  | yes      | Path inside the work directory where the child writes its bound loopback port, in at most 16 bytes |
+| `--token-file` | yes      | Path inside the work directory holding the 32-byte base64url bearer token                          |
+| `--tag`        | zero+    | Repeated `key=value` metric tags (`run_id`, `workload`, `driver`) when run tags are present        |
 
 - `--port-file` and `--token-file` appear at most once; a missing or repeated flag must fail startup
   with exit status `2`.

@@ -298,6 +298,10 @@ class DriverProcessTest {
             tags.put("run_id", "run-123");
             tags.put("driver", "v2-test");
 
+            // The launcher keeps an OMB_JAVA_HOME or OMB_LOG_DIR set where the tests run
+            Map<String, String> expectedEnv = new HashMap<>(System.getenv());
+            DriverProcess.configureCommandEnvironment(expectedEnv);
+
             driverProcess.start(bundle, tags, () -> false);
 
             HttpWorkerClient client = driverProcess.client().orElseThrow();
@@ -324,8 +328,8 @@ class DriverProcessTest {
 
             List<String> envLines = Files.readAllLines(captureDir.resolve("env.txt"));
             assertThat(envLines)
-                    .contains("OMB_JAVA_HOME=" + System.getProperty("java.home"))
-                    .contains("OMB_LOG_DIR=" + logDir)
+                    .contains("OMB_JAVA_HOME=" + expectedEnv.get("OMB_JAVA_HOME"))
+                    .contains("OMB_LOG_DIR=" + expectedEnv.get("OMB_LOG_DIR"))
                     .contains("OMB_LOG_FORMAT=json")
                     .contains("OMB_DRIVER_JVM_OPTS=-Xmx192m")
                     .contains("HAS_CLASSPATH=")
@@ -373,6 +377,25 @@ class DriverProcessTest {
         } finally {
             restoreProperty(ProcessWorker.STARTUP_TIMEOUT_PROPERTY, oldTimeout);
             silentProcess.stop(new Failures());
+        }
+    }
+
+    @Test
+    void rejectsAnOversizedPortFile() throws Exception {
+        Path bundleDir = dir.resolve("oversized-port");
+        PluginFixtures.executableScript(
+                bundleDir.resolve("bin/run"),
+                "#!/bin/sh\nprintf '%017d' 8080 > \"$2.tmp\"\nmv \"$2.tmp\" \"$2\"\nsleep 30\n");
+        PluginFixtures.v2Descriptor(bundleDir, "oversized-port", List.of("bin/run"), "");
+        PluginBundle bundle = PluginBundle.load(bundleDir);
+
+        DriverProcess process = new DriverProcess("oversized port");
+        try {
+            assertThatThrownBy(() -> process.start(bundle, Map.of(), () -> false))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("port file is longer than 16 bytes");
+        } finally {
+            process.stop(new Failures());
         }
     }
 

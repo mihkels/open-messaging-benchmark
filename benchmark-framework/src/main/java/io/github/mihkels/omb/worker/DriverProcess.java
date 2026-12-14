@@ -18,6 +18,7 @@ import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.utils.SecureTempFiles;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -63,6 +64,7 @@ class DriverProcess {
     private static final String JAVA_HOME_ENV = "OMB_JAVA_HOME";
     private static final String LOG_DIR_ENV = "OMB_LOG_DIR";
     private static final String LOG_FORMAT_ENV = "OMB_LOG_FORMAT";
+    private static final int MAX_PORT_FILE_BYTES = 16;
     private static final String DRIVER_PROCESS = "Driver process ";
     private static final String DRIVER_LOG_NAME = "benchmark-driver";
 
@@ -256,7 +258,8 @@ class DriverProcess {
     }
 
     Path prepareWorkDir(String token) throws IOException {
-        Path directory = SecureTempFiles.createDirectory("omb-driver-");
+        // Absolute even if java.io.tmpdir is not, because a v2 command runs in the bundle directory
+        Path directory = SecureTempFiles.createDirectory("omb-driver-").toAbsolutePath();
         workDir = directory;
         // The token reaches the child through the owner-only work directory, never argv or the
         // environment, which other local users can read; the child deletes the file once read
@@ -291,10 +294,23 @@ class DriverProcess {
             }
             Thread.sleep(50);
         }
-        int port = Integer.parseInt(Files.readString(portFile, StandardCharsets.US_ASCII).trim());
+        int port = readPort(portFile);
         String endpoint = "http://127.0.0.1:" + port;
         client = new HttpWorkerClient(endpoint, token, null, maxResponseBodyBytes);
         log.info("Driver process pid {} is serving {} on {}", started.pid(), description, endpoint);
+    }
+
+    // Bounded, because the file is written by the driver command and may hold anything
+    private static int readPort(Path portFile) throws IOException {
+        byte[] content;
+        try (InputStream in = Files.newInputStream(portFile)) {
+            content = in.readNBytes(MAX_PORT_FILE_BYTES + 1);
+        }
+        if (content.length > MAX_PORT_FILE_BYTES) {
+            throw new IllegalStateException(
+                    "Driver port file is longer than " + MAX_PORT_FILE_BYTES + " bytes");
+        }
+        return Integer.parseInt(new String(content, StandardCharsets.US_ASCII).trim());
     }
 
     private static long startupTimeoutSeconds() {

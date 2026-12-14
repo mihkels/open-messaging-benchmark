@@ -14,6 +14,11 @@ limitations under the License.
 
 # Loopback driver
 
+**Status: target specification.** No SDK ships this driver yet. Until one does, use the Java
+`SyntheticDriver` in `performance-harness` (bundle `synthetic`, descriptor v1). It supports `mode`,
+`queueCapacity`, `threads`, `receiveRate`, `receivePayloadSize` and `closeTimeoutMillis`, and silently
+ignores `captureFile` and every fault switch described here.
+
 The loopback driver is an in-process, broker-less driver fixture shared across every language SDK
 (Java, Rust, Go). It reconciles the Java `SyntheticDriver` in `performance-harness` and the Rust
 `synthetic` driver in `worker-rs`, adding deterministic fault injection and payload capture so the
@@ -149,9 +154,12 @@ would depend on how many producers were probed.
   window in reverse order. Only delivery is held back; sends are acknowledged without waiting for the
   window. A partial window is delivered, also in reverse order, once no message has joined it for
   `100` ms and on drain/close, so the last messages of a load arrive during `DELIVERY_DRAIN`.
-  Messages arrive out of sequence while remaining inside the `65_536`-entry sliding window,
-  exercising `NEW_OUT_OF_ORDER` (`outOfOrder`). A larger `reorderWindow` is invalid, because the
-  verifier would count the oldest messages of a full window as duplicates.
+  The sequence numbers of one producer in a window must span at most `65_536` (highest minus lowest
+  plus one), because the verifier counts older ones as duplicates (`SEM-VER-07`). Sends rejected by a
+  full queue leave gaps, so a window that the next message would stretch beyond this span is
+  delivered first, as a partial window, and the message starts a new one. Without gaps, the
+  `reorderWindow` limit of `65536` ensures this. Messages thus arrive out of sequence while remaining
+  inside the verifier's sliding window, exercising `NEW_OUT_OF_ORDER` (`outOfOrder`).
 - **`dropStampEvery`:** when `n % dropStampEvery == 0`, zeroes the leading 20 bytes of the delivered
   copy before invoking consumer callbacks. Consumers still count `messagesReceived` and
   `bytesReceived`, while delivery verification skips the message per `SEM-VER-05`.

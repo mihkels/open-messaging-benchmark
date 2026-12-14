@@ -510,8 +510,8 @@ compose_jms_ext() {
     mkdir -p "$ext_dir"
     cp "$provider_dir"/*.jar "$ext_dir/"
     if [ -n "$delegate" ]; then
-        docker run --rm -v "$ext_dir:/out" "$IMAGE" sh -c \
-            "for f in /benchmark/drivers/driver-$delegate/lib/*.jar; do [ -f \"\$f\" ] || continue; b=\$(basename \"\$f\"); [ -e \"/benchmark/drivers/driver-jms/lib/\$b\" ] || cp \"\$f\" \"/out/\$b\"; done" \
+        docker run --rm --user "$(id -u):$(id -g)" -v "$ext_dir:/out" "$IMAGE" sh -c \
+            "set -e; for f in /benchmark/drivers/driver-$delegate/lib/*.jar; do [ -f \"\$f\" ] || continue; b=\$(basename \"\$f\"); [ -e \"/benchmark/drivers/driver-jms/lib/\$b\" ] || cp \"\$f\" \"/out/\$b\"; done" \
             >> "$RUN_LOG" 2>&1 || return 1
     fi
     echo "$ext_dir"

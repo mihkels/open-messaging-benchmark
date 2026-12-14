@@ -28,15 +28,26 @@ import io.nats.streaming.StreamingConnection;
 import io.nats.streaming.SubscriptionOptions;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
 public class NatsStreamingBenchmarkDriver implements BenchmarkDriver {
+    // Outlasts the client, which expires a message once it is unacknowledged for DEFAULT_ACK_WAIT, or
+    // closes itself sooner if the server stops answering pings. With the client's 5 s close request
+    // it stays within the 45 s a worker gives a driver to close.
+    private static final Duration ACK_WAIT = SubscriptionOptions.DEFAULT_ACK_WAIT.plusSeconds(5);
+
     private final ConnectionFactory connectionFactory;
+    private final Duration ackWait;
+    private final Set<CompletableFuture<Void>> unacknowledged = ConcurrentHashMap.newKeySet();
     private String clusterId;
     private @Nullable StreamingConnection natsStreamingPublisher;
     private final SubscriptionOptions.Builder subBuilder = new SubscriptionOptions.Builder();
@@ -48,7 +59,12 @@ public class NatsStreamingBenchmarkDriver implements BenchmarkDriver {
     }
 
     NatsStreamingBenchmarkDriver(ConnectionFactory connectionFactory) {
+        this(connectionFactory, ACK_WAIT);
+    }
+
+    NatsStreamingBenchmarkDriver(ConnectionFactory connectionFactory, Duration ackWait) {
         this.connectionFactory = connectionFactory;
+        this.ackWait = ackWait;
     }
 
     @FunctionalInterface
@@ -111,7 +127,7 @@ public class NatsStreamingBenchmarkDriver implements BenchmarkDriver {
         }
 
         return CompletableFuture.completedFuture(
-                new NatsStreamingBenchmarkProducer(natsStreamingPublisher, topic));
+                new NatsStreamingBenchmarkProducer(natsStreamingPublisher, topic, unacknowledged));
     }
 
     @Override
@@ -152,7 +168,23 @@ public class NatsStreamingBenchmarkDriver implements BenchmarkDriver {
         if (natsStreamingPublisher != null) {
             StreamingConnection publisher = natsStreamingPublisher;
             natsStreamingPublisher = null;
-            publisher.close();
+            try (publisher) {
+                awaitAcknowledgements();
+            }
+        }
+    }
+
+    // Closing the client while it tracks an unacknowledged message throws a NullPointerException and
+    // leaves the connection registered on the server (java-nats-streaming 2.2.3, the final release)
+    private void awaitAcknowledgements() throws InterruptedException {
+        try {
+            CompletableFuture.allOf(unacknowledged.toArray(CompletableFuture<?>[]::new))
+                    .get(ackWait.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException | ExecutionException e) {
+            log.warn(
+                    "Closing the NATS Streaming publisher with {} unacknowledged messages",
+                    unacknowledged.size(),
+                    e);
         }
     }
 

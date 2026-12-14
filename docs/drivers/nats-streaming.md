@@ -168,9 +168,12 @@ are not comparable to end-to-end latency from other drivers, which measure from 
 
 **Durability.** Determined by the server store (`-store memory` or `file`) and its sync settings, not by the driver.
 
-**Cleanup.** Each consumer closes its connection; the driver closes the shared producer connection. The driver does
-not delete channels. With the memory store they disappear when the server stops; with the file store they remain until
-removed by server channel limits or by deleting the store.
+**Cleanup.** Each consumer closes its connection; the driver closes the shared producer connection. The client cannot
+close that connection while a published message is unacknowledged, so the driver first waits for outstanding
+acknowledgements. The client expires a message after 30 seconds without one, or closes the connection itself when the
+server stops answering pings, so the driver waits at most 35 seconds, logs a warning if any are still missing and then
+closes the connection. The driver does not delete channels. With the memory store they disappear when the server
+stops; with the file store they remain until removed by server channel limits or by deleting the store.
 
 **Workload features.** Multiple topics, multiple subscriptions per topic and multiple consumers per subscription
 work. Partition counts and keys are ignored. For backlog workloads (`consumerBacklogSizeGB`) the framework blocks the

@@ -60,7 +60,8 @@ e2e-tests/compose/run-e2e.sh --stacks nats-streaming
 ```
 
 Connection and subscription failures complete creation futures exceptionally with the original cause.
-Producer handles settle pending sends on close; their shared connection is owned by the driver.
+Producer handles settle pending sends on close; their shared connection is owned by the driver, which waits up to
+35 seconds for outstanding acknowledgements before closing it.
 Closing from a callback running synchronously inside a send on the same handle is rejected; retry after
 the send returns or schedule close on another thread without waiting in the callback.
 

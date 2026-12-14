@@ -162,7 +162,8 @@ go run "golang.org/x/vuln/cmd/govulncheck@v1.11.0" ./...
   [Testcontainers end-to-end tests](https://mihkels.github.io/open-messaging-benchmark/development/testing-a-driver/#testcontainers-end-to-end-tests)
   and
   [Adding a stack and a case](https://mihkels.github.io/open-messaging-benchmark/development/testing-a-driver/#adding-a-stack-and-a-case).
-- **Static analysis.** SonarCloud analyses every pull request. A few rules are suppressed in the root
+- **Static analysis.** SonarCloud analysis is skipped when `SONAR_TOKEN` is unavailable, including
+  pull requests from forks. A few rules are suppressed in the root
   `pom.xml` (`sonar.issue.ignore.multicriteria`) because the code follows them by design: catch
   `Throwable` only to aggregate, propagate or rethrow a failure, and restore the interrupt flag when
   the failure is an `InterruptedException`; mark a field `volatile` only to publish an immutable or

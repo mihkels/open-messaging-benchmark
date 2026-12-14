@@ -19,8 +19,8 @@ A driver can be tested at three levels:
 |          Level           |                   Command                   |         Needs          | Runs in CI |
 |--------------------------|---------------------------------------------|------------------------|------------|
 | Unit tests               | `mvn -f drivers/java -pl <name> -am verify` | JDK and Maven          | yes        |
-| Testcontainers e2e tests | `mvn -f e2e-tests -De2e verify`             | JDK, Maven and Docker  | no         |
-| Compose regression suite | `e2e-tests/compose/run-e2e.sh`              | Docker with Compose v2 | no         |
+| Testcontainers e2e tests | `mvn -f e2e-tests -De2e verify`             | JDK, Maven and Docker  | yes        |
+| Compose regression suite | `e2e-tests/compose/run-e2e.sh`              | Docker with Compose v2 | yes        |
 
 All commands run from the repository root.
 
@@ -328,5 +328,51 @@ Then run only the new stack until it passes, replacing `my-stack` with its ID:
 
 ```bash
 e2e-tests/compose/run-e2e.sh --stacks my-stack
+```
+
+## Continuous integration (`e2e.yml`)
+
+[`.github/workflows/e2e.yml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/workflows/e2e.yml)
+runs both the Testcontainers and Docker Compose end-to-end suites in GitHub Actions using
+[`.github/scripts/e2e-matrix.sh`](https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/scripts/e2e-matrix.sh):
+
+- **Nightly schedule (`0 3 * * *` UTC):** Runs the full Testcontainers matrix (every driver plus the
+  shared harness `*IT` tests) and every runnable Compose stack from `e2e-tests/compose/stacks.txt`.
+  The `jms-kafka` stack is excluded in CI unless a Confluent `kafka-jms-client` jar is supplied.
+  If a scheduled run fails, the `notify-failure` job opens or updates the `Nightly E2E suite failed`
+  tracking issue.
+- **Pull requests to `main`:** Selects only the affected lanes from the changed paths (delegating to
+  `.github/scripts/changed-areas.sh` alongside rules for `e2e-tests/`, `worker-rs/`, and `e2e.yml`).
+  For example, a change in `drivers/java/rabbitmq/` runs only `RabbitMqE2eIT,RabbitMq41E2eIT` and the
+  `rabbitmq` Compose cases; a change in `drivers/java/kafka/` also includes dependent `kop`; a
+  change in `sdk/java/`, `framework/`, or `e2e.yml` runs the full matrix; documentation-only
+  changes skip both suites.
+- **Manual dispatch (`workflow_dispatch`):** Accepts `suite` (`all`, `testcontainers`, or `compose`)
+  and an optional `driver` filter to run a single driver on demand.
+
+The `build` job builds the distribution once and hands it to every lane. Do not build it in the lanes:
+they start together, and Maven Central rejects that many equal downloads with HTTP 429.
+
+### Timeouts, retries, and artifacts
+
+- Each `testcontainers` and `compose` matrix job runs with `fail-fast: false`, a 45-minute job
+  timeout, and no automatic test retries so intermittent broker or driver failures remain visible.
+- Compose cases enforce `OMB_E2E_CASE_TIMEOUT` (default `420` seconds) and
+  `OMB_E2E_STARTUP_TIMEOUT` (default `600` seconds). Testcontainers checks enforce a 30-second
+  delivery polling deadline and per-broker startup timeouts of 2–8 minutes.
+- Both jobs upload their reports (`failsafe-reports/`, `testcontainers-runs/`,
+  `testcontainers-coverage.txt`, and `e2e-reports/`) with `if: always()` and a 7-day retention.
+
+### Running a single driver locally
+
+Run one driver end to end before pushing:
+
+```bash
+# Testcontainers (builds the full distribution required by e2e-tests/pom.xml)
+package/build-dist.sh
+mvn -f e2e-tests -De2e -Dit.test=RabbitMqE2eIT,RabbitMq41E2eIT verify
+
+# Docker Compose regression cases for one stack
+e2e-tests/compose/run-e2e.sh --stacks rabbitmq --cases rabbitmq-contract,rabbitmq-classic-fanout,rabbitmq-stream
 ```
 

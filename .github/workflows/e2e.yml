@@ -1,0 +1,227 @@
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: End-to-end tests
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: End-to-end suite to run
+        type: choice
+        default: all
+        options:
+          - all
+          - testcontainers
+          - compose
+      driver:
+        description: Driver name (leave empty for all drivers)
+        type: string
+        default: ""
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  select:
+    name: Select suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      run_testcontainers: ${{ steps.matrix.outputs.run_testcontainers }}
+      testcontainers_matrix: ${{ steps.matrix.outputs.testcontainers_matrix }}
+      run_compose: ${{ steps.matrix.outputs.run_compose }}
+      compose_matrix: ${{ steps.matrix.outputs.compose_matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit and its parents; the first parent is the target branch
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify matrix selection rules
+        run: .github/scripts/test-e2e-matrix.sh
+
+      - name: Select end-to-end suites
+        id: matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SUITE_INPUT: ${{ inputs.suite }}
+          DRIVER_INPUT: ${{ inputs.driver }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD \
+              | .github/scripts/e2e-matrix.sh --event pull_request \
+              | tee -a "$GITHUB_OUTPUT"
+          else
+            .github/scripts/e2e-matrix.sh \
+              --event "$EVENT_NAME" \
+              --suite "${SUITE_INPUT:-all}" \
+              --driver "${DRIVER_INPUT:-}" \
+              | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  testcontainers:
+    name: Testcontainers (${{ matrix.name }})
+    needs: select
+    if: needs.select.outputs.run_testcontainers == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.select.outputs.testcontainers_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          # The cache key hashes this list, so it must match "Build and test", which writes the cache
+          install_args: java http:maven python
+          cache_save: false
+          cache_key_prefix: mise-v1-jvm
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-drivers-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-drivers-
+
+      - name: Build distribution and run Testcontainers tests
+        env:
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
+          IT_TESTS: ${{ matrix.tests }}
+        run: |
+          package/build-dist.sh
+          mvn -f e2e-tests -De2e -Dit.test="$IT_TESTS" verify
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: testcontainers-${{ matrix.name }}-reports
+          path: |
+            e2e-tests/target/failsafe-reports/
+            e2e-tests/target/testcontainers-runs/
+            e2e-tests/target/testcontainers-coverage.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  compose:
+    name: Compose (${{ matrix.name }})
+    needs: select
+    if: needs.select.outputs.run_compose == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.select.outputs.compose_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          # The cache key hashes this list, so it must match "Build and test", which writes the cache
+          install_args: java http:maven python
+          cache_save: false
+          cache_key_prefix: mise-v1-jvm
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-drivers-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-drivers-
+
+      - name: Build distribution and run Compose regression cases
+        env:
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
+          COMPOSE_STACK: ${{ matrix.stack }}
+          COMPOSE_CASES: ${{ matrix.cases }}
+        run: |
+          package/build-dist.sh
+          e2e-tests/compose/run-e2e.sh --build skip --stacks "$COMPOSE_STACK" --cases "$COMPOSE_CASES"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: compose-${{ matrix.name }}-report
+          path: e2e-tests/target/e2e-reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  notify-failure:
+    name: Notify nightly E2E failure
+    needs: [select, testcontainers, compose]
+    if: >-
+      always()
+      && github.event_name == 'schedule'
+      && (needs.select.result == 'failure' || needs.testcontainers.result == 'failure' || needs.compose.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Create or update nightly failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SELECT_RESULT: ${{ needs.select.result }}
+          TESTCONTAINERS_RESULT: ${{ needs.testcontainers.result }}
+          COMPOSE_RESULT: ${{ needs.compose.result }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          title="Nightly E2E suite failed"
+          body=$(cat <<EOF
+          The scheduled nightly E2E run failed.
+
+          - Run: $RUN_URL
+          - Commit: \`$COMMIT_SHA\`
+          - Matrix selection: \`$SELECT_RESULT\`
+          - Testcontainers job: \`$TESTCONTAINERS_RESULT\`
+          - Compose job: \`$COMPOSE_RESULT\`
+          EOF
+          )
+          existing=$(gh issue list \
+            --state open \
+            --search "$title in:title" \
+            --json number,title \
+            --jq '.[] | select(.title == "Nightly E2E suite failed") | .number' \
+            | head -n 1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

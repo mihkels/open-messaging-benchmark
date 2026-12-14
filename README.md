@@ -1,6 +1,7 @@
 # OpenMessaging Benchmark
 
 [![Build](https://github.com/mihkels/open-messaging-benchmark/actions/workflows/pr-build-and-test.yml/badge.svg)](https://github.com/mihkels/open-messaging-benchmark/actions/workflows/pr-build-and-test.yml)
+[![End-to-end](https://github.com/mihkels/open-messaging-benchmark/actions/workflows/e2e.yml/badge.svg)](https://github.com/mihkels/open-messaging-benchmark/actions/workflows/e2e.yml)
 [![Docs](https://github.com/mihkels/open-messaging-benchmark/actions/workflows/docs.yml/badge.svg)](https://mihkels.github.io/open-messaging-benchmark/)
 [![Coverage](https://raw.githubusercontent.com/mihkels/open-messaging-benchmark/badges/jacoco.svg)](docs/development/building-the-project.md#coverage-thresholds)
 [![Branches](https://raw.githubusercontent.com/mihkels/open-messaging-benchmark/badges/branches.svg)](docs/development/building-the-project.md#coverage-thresholds)
@@ -34,7 +35,7 @@ and artifacts do not. See
 | Signed images with SBOM and provenance |      ✅       |      ❌       | cosign signatures, SBOM and SLSA provenance, Trivy-scanned                                                                                                          |
 | Published Helm chart                   |      ✅       |      ➖       | `oci://registry-1.docker.io/mihkels/open-messaging-benchmark-chart`, versioned and signed with each release. The original OMB keeps a 0.0.1 chart in its repository |
 | Versioned releases                     |      ✅       |      ❌       | Binary tarball with `SHA256SUMS` for each release                                                                                                                   |
-| End-to-end tests for every driver      |      ✅       |      ❌       | Each driver runs against a real broker in CI; both projects have unit tests                                                                                         |
+| End-to-end tests for every driver      |      ✅       |      ❌       | Each driver runs against a real broker on PRs and nightly in CI (Testcontainers and Docker Compose); both projects have unit tests                                  |
 | Authenticated workers                  |      ✅       |      ❌       | Workers require a shared bearer token (`OMB_WORKER_TOKEN`)                                                                                                          |
 | Schema-validated configuration         |      ✅       |      ❌       | Workload and driver YAML are checked against published JSON Schemas before a run starts                                                                             |
 

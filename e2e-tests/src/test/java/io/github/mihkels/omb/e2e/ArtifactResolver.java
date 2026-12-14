@@ -47,13 +47,13 @@ final class ArtifactResolver {
                 URI uri = URI.create(fields[1].trim());
                 String checksum = fields[2].trim();
                 String filename = Path.of(uri.getPath()).getFileName().toString();
-                Path cache = root.resolve("e2e-tests/target/testcontainers-artifacts");
+                // Shared with run-e2e.sh, whose --fetch-artifacts option fills it before the CI lanes start
+                Path cache = root.resolve("e2e-tests/target/e2e-cache").resolve(name);
                 Files.createDirectories(cache);
-                Path artifact = cache.resolve(checksum + "-" + filename);
-                if (!Files.isRegularFile(artifact)) {
+                Path artifact = cache.resolve(filename);
+                if (!Files.isRegularFile(artifact) || !sha256(artifact).equalsIgnoreCase(checksum)) {
                     download(uri, artifact, checksum);
                 }
-                verify(artifact, checksum);
                 return artifact;
             }
         }
@@ -88,14 +88,18 @@ final class ArtifactResolver {
     }
 
     static void verify(Path artifact, String expected) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (InputStream input = new DigestInputStream(Files.newInputStream(artifact), digest)) {
-            input.transferTo(OutputStream.nullOutputStream());
-        }
-        String actual = HexFormat.of().formatHex(digest.digest());
+        String actual = sha256(artifact);
         if (!actual.equalsIgnoreCase(expected)) {
             throw new IllegalStateException(
                     "SHA-256 mismatch for " + artifact + ": expected " + expected + ", got " + actual);
         }
+    }
+
+    private static String sha256(Path artifact) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new DigestInputStream(Files.newInputStream(artifact), digest)) {
+            input.transferTo(OutputStream.nullOutputStream());
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 }

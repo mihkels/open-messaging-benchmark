@@ -128,6 +128,25 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+      # Maven Central answers shared runner addresses with HTTP 429, so download these only when the
+      # manifest changes
+      - name: Cache pinned artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: e2e-tests/target/e2e-cache
+          key: e2e-artifacts-${{ hashFiles('e2e-tests/compose/artifacts.txt') }}
+
+      - name: Fetch pinned artifacts
+        run: e2e-tests/compose/run-e2e.sh --fetch-artifacts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pinned-artifacts
+          path: e2e-tests/target/e2e-cache/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
       # One test without a broker, so that Maven downloads everything the lanes need
       - name: Prepare Maven repository for Testcontainers tests
         if: needs.select.outputs.run_testcontainers == 'true'
@@ -177,6 +196,11 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: pinned-artifacts
+          path: e2e-tests/target/e2e-cache
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           name: maven-repository
           path: ${{ runner.temp }}
 
@@ -223,6 +247,11 @@ jobs:
         with:
           name: distribution
           path: package/target
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pinned-artifacts
+          path: e2e-tests/target/e2e-cache
 
       - name: Run Compose regression cases
         env:

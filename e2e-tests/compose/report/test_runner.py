@@ -13,6 +13,7 @@
 # limitations under the License.
 #
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -82,6 +83,33 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("missing-stack", result.stderr)
 
+    def test_fetch_artifacts_downloads_once_and_rejects_a_wrong_checksum(self):
+        content = b"pinned jar"
+        manifest = self.suite / "artifacts.txt"
+        manifest.write_text("jar | https://example.test/a.jar | " + hashlib.sha256(content).hexdigest() + "\n",
+                            encoding="utf-8")
+        self.executable("curl", """#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+printf 'pinned jar' > "$2"
+""")
+        result = self.run_suite("--fetch-artifacts")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        cached = self.root / "e2e-tests" / "target" / "e2e-cache" / "jar" / "a.jar"
+        self.assertEqual(cached.read_bytes(), content)
+
+        self.executable("curl", "#!/bin/sh\nexit 22\n")
+        result = self.run_suite("--fetch-artifacts")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        self.executable("curl", """#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+printf 'other' > "$2"
+""")
+        cached.unlink()
+        result = self.run_suite("--fetch-artifacts")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertFalse(cached.exists())
+
     def test_report_falls_back_to_host_python_when_container_exits_one(self):
         self.executable("mvn", "#!/bin/sh\nexit 1\n")
         self.executable("docker", """#!/bin/sh
@@ -103,6 +131,7 @@ exit 1
         target = self.root / "package" / "target"
         target.mkdir(parents=True)
         (target / "openmessaging-benchmark-test-bin.tar.gz").write_bytes(b"fixture")
+        (self.root / "pom.xml").write_text("<revision>test</revision>\n", encoding="utf-8")
         self.executable("docker", """#!/bin/sh
 case "$1" in
     info) exit 0 ;;

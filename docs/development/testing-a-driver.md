@@ -86,8 +86,8 @@ mvn -f e2e-tests -De2e verify
 - Pravega and KoP use `linux/amd64` images and need amd64 emulation on arm64 hosts. The shared-network
   runner builds an image containing the distribution; allow sufficient Docker disk space and memory.
   The first run downloads broker images and the Artemis/Pulsar JMS jars and KoP NAR pinned and
-  SHA-256-checked against `e2e-tests/compose/artifacts.txt`. Testcontainers caches these artifacts under
-  `e2e-tests/target/testcontainers-artifacts/`; JMS providers are copied into separate runner containers.
+  SHA-256-checked against `e2e-tests/compose/artifacts.txt`. Both suites cache these artifacts under
+  `e2e-tests/target/e2e-cache/`; JMS providers are copied into separate runner containers.
 - The license Maven plugin can fail in a linked Git worktree because it treats the worktree as a bare
   repository. Run the full command in a regular clone if that happens.
 
@@ -350,8 +350,9 @@ runs both the Testcontainers and Docker Compose end-to-end suites in GitHub Acti
 - **Manual dispatch (`workflow_dispatch`):** Accepts `suite` (`all`, `testcontainers`, or `compose`)
   and an optional `driver` filter to run a single driver on demand.
 
-The `build` job builds the distribution once and hands it to every lane. Do not build it in the lanes:
-they start together, and Maven Central rejects that many equal downloads with HTTP 429.
+The `build` job builds the distribution once and hands it to every lane, together with the artifacts pinned
+in `artifacts.txt`, which it caches between runs. Do not build or download them in the lanes: they start
+together, and Maven Central rejects that many downloads with HTTP 429.
 
 ### Timeouts, retries, and artifacts
 

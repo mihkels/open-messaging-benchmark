@@ -21,6 +21,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import io.github.mihkels.omb.plugin.HostRuntime;
+import io.github.mihkels.omb.plugin.PluginBundle;
+import io.github.mihkels.omb.plugin.PluginException;
+import io.github.mihkels.omb.plugin.PluginFixtures;
 import io.github.mihkels.omb.plugin.PluginRegistry;
 import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.worker.commands.DriverCapabilities;
@@ -33,6 +36,7 @@ import io.github.mihkels.omb.worker.commands.WorkerHealth;
 import io.github.mihkels.omb.worker.commands.WorkerHealth.DriverState;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import io.javalin.Javalin;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -42,6 +46,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -50,6 +55,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -395,22 +402,94 @@ class ProcessWorkerTest {
     }
 
     @Test
-    void rejectsDriverConfigurationsWithoutADriverClass() throws Exception {
+    void rejectsDriverConfigurationsWithoutADriverOrDriverClass() throws Exception {
         Path missing = Files.writeString(Files.createTempFile(dir, "missing", ".yaml"), "name: test\n");
-        Path blank =
-                Files.writeString(Files.createTempFile(dir, "blank", ".yaml"), "driverClass: ' '\n");
+        Path blankDriver =
+                Files.writeString(Files.createTempFile(dir, "blank-driver", ".yaml"), "driver: ' '\n");
+        Path blankClass =
+                Files.writeString(Files.createTempFile(dir, "blank-class", ".yaml"), "driverClass: ' '\n");
         ProcessWorker worker = newWorker();
         try {
-            for (Path config : List.of(missing, blank)) {
-                assertThatThrownBy(() -> worker.initializeDriver(config))
-                        .isInstanceOf(IllegalArgumentException.class)
-                        .hasMessageContaining("must specify a driverClass");
-            }
+            assertThatThrownBy(() -> worker.initializeDriver(missing))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("must specify a driver");
+            assertThatThrownBy(() -> worker.initializeDriver(blankDriver))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("non-blank driver");
+            assertThatThrownBy(() -> worker.initializeDriver(blankClass))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("non-blank driverClass");
             assertThat(worker.canReuseAfterFailure()).isTrue();
         } finally {
             worker.close();
         }
         assertThat(worker.canReuseAfterFailure()).isFalse();
+    }
+
+    @Test
+    void launchesV2BundleByDriverIdAndDriverLocationOverride() throws Exception {
+        Path v2Plugins = Files.createTempDirectory(dir, "v2-plugins");
+        Path v2Bundle = v2Plugins.resolve("v2-alpha");
+        String testClasspath =
+                System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        String absoluteClasspath =
+                Arrays.stream(testClasspath.split(Pattern.quote(File.pathSeparator)))
+                        .map(entry -> Path.of(entry).toAbsolutePath().normalize().toString())
+                        .collect(Collectors.joining(File.pathSeparator));
+        String script =
+                """
+                #!/bin/sh
+                set -eu
+                exec "$OMB_JAVA_HOME/bin/java" -Xmx128m -cp '%s' '%s' "$@"
+                """
+                        .formatted(absoluteClasspath, DriverProcessTest.CommandServerMain.class.getName());
+        PluginFixtures.executableScript(v2Bundle.resolve("bin/run"), script);
+        PluginFixtures.v2Descriptor(v2Bundle, "v2-alpha", List.of("bin/run"), "");
+
+        Path v2DriverYaml = Files.createTempFile(dir, "v2-driver", ".yaml");
+        Files.writeString(v2DriverYaml, "name: v2-alpha\ndriver: v2-alpha\n");
+
+        try (ProcessWorker worker =
+                new ProcessWorker(
+                        () -> PluginRegistry.discover(List.of(v2Plugins)),
+                        () -> {
+                            throw new AssertionError("v2 launch must not compose HostRuntime");
+                        })) {
+            worker.initializeDriver(v2DriverYaml);
+            DriverInfo info = worker.info().orElseThrow();
+            assertThat(info.sdk().language()).isEqualTo("shell-fixture");
+            assertThat(info.client()).isEqualTo("fixture-client 1.0");
+            assertThat(info.capabilities()).isEqualTo(new DriverCapabilities(true, false, true));
+            worker.stopAll();
+        }
+
+        // --driver-location accepts matching driver id, or driverClass-only config without driver id,
+        // and rejects mismatched id
+        Path overrideBundle = Files.createTempDirectory(dir, "v2-override");
+        PluginFixtures.executableScript(overrideBundle.resolve("bin/run"), script);
+        PluginFixtures.v2Descriptor(overrideBundle, "v2-override", List.of("bin/run"), "");
+
+        Path matchingOverrideYaml = Files.createTempFile(dir, "v2-override-match", ".yaml");
+        Files.writeString(matchingOverrideYaml, "name: override\ndriver: v2-override\n");
+        Path classOnlyYaml = Files.createTempFile(dir, "v1-style", ".yaml");
+        Files.writeString(classOnlyYaml, "name: legacy\ndriverClass: fixture.LegacyDriver\n");
+
+        try (ProcessWorker overrideWorker =
+                new ProcessWorker(
+                        overrideBundle,
+                        () -> PluginRegistry.discover(List.of(v2Plugins)),
+                        () -> {
+                            throw new AssertionError("v2 override launch must not compose HostRuntime");
+                        })) {
+            overrideWorker.initializeDriver(matchingOverrideYaml);
+            assertThat(overrideWorker.info()).isPresent();
+            overrideWorker.initializeDriver(classOnlyYaml);
+            assertThat(overrideWorker.info()).isPresent();
+            assertThatThrownBy(() -> overrideWorker.initializeDriver(v2DriverYaml))
+                    .isInstanceOf(PluginException.class)
+                    .hasMessageContaining("has id 'v2-override'")
+                    .hasMessageContaining("expected 'v2-alpha'");
+        }
     }
 
     @Test
@@ -570,6 +649,14 @@ class ProcessWorkerTest {
         StubDriverProcess(String description, String host) {
             super(description);
             this.host = host;
+        }
+
+        @Override
+        void start(
+                PluginBundle bundle,
+                Map<String, String> metricTags,
+                java.util.function.BooleanSupplier closed) {
+            client = new HttpWorkerClient(host);
         }
 
         @Override

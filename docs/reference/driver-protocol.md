@@ -52,11 +52,11 @@ The supervisor validates `command[0]` from the bundle's `plugin.yaml` as a relat
 bundle directory without path or symlink traversal, sets the child process working directory to the
 bundle directory, and invokes `command` with the following appended flags:
 
-|      Flag      | Required |                                         Description                                         |
-|----------------|----------|---------------------------------------------------------------------------------------------|
-| `--port-file`  | yes      | Path inside the work directory where the child writes its bound loopback port               |
-| `--token-file` | yes      | Path inside the work directory holding the 32-byte base64url bearer token                   |
-| `--tag`        | zero+    | Repeated `key=value` metric tags (`run_id`, `workload`, `driver`) when run tags are present |
+|      Flag      | Required |                                            Description                                             |
+|----------------|----------|----------------------------------------------------------------------------------------------------|
+| `--port-file`  | yes      | Path inside the work directory where the child writes its bound loopback port, in at most 16 bytes |
+| `--token-file` | yes      | Path inside the work directory holding the 32-byte base64url bearer token                          |
+| `--tag`        | zero+    | Repeated `key=value` metric tags (`run_id`, `workload`, `driver`) when run tags are present        |
 
 - `--port-file` and `--token-file` appear at most once; a missing or repeated flag must fail startup
   with exit status `2`.
@@ -79,8 +79,9 @@ bundle directory, and invokes `command` with the following appended flags:
 
 ### Environment variables
 
-- **Forwarded / provided:** `OMB_LOG_DIR`, `OMB_LOG_FORMAT`, `OMB_JAVA_HOME`, and
-  `OMB_DRIVER_JVM_OPTS` (when set).
+- **Always set:** `OMB_LOG_DIR`, the absolute path of the supervisor's log directory, and
+  `OMB_JAVA_HOME`.
+- **Forwarded when set:** `OMB_LOG_FORMAT` and `OMB_DRIVER_JVM_OPTS`.
 - **Removed:** `CLASSPATH` and `OMB_WORKER_TOKEN` are stripped from the child environment so the
   driver cannot inherit host classpath entries or the public worker API token.
 

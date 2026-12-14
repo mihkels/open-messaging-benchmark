@@ -173,29 +173,48 @@ class PluginRegistryTest {
 
     @Test
     void rejectsMissingOrMismatchedOverrideLocations() throws IOException {
-        Path wrongDriver = descriptor(dir.resolve("other"), "other", List.of(JMS), "");
-        PluginFixtures.writeJar(wrongDriver.resolve("other.jar"), Map.of("marker", new byte[0]));
+        Path v2Dir = dir.resolve("v2-other");
+        PluginFixtures.executableScript(v2Dir.resolve("bin/run"), "#!/bin/sh\n");
+        PluginFixtures.v2Descriptor(v2Dir, "other", List.of("bin/run"), "");
+        Path v1Dir = descriptor(dir.resolve("v1-other"), "v1-other", List.of(JMS), "");
+        PluginFixtures.writeJar(v1Dir.resolve("other.jar"), Map.of("marker", new byte[0]));
+        Path jar = PluginFixtures.writeJar(dir.resolve("standalone.jar"), Map.of("m", new byte[0]));
+        Path unpackagedDir = dir.resolve("unpackaged");
+        Files.createDirectories(unpackagedDir.resolve("target/classes"));
 
         PluginRegistry registry = discover();
         Path missing = dir.resolve("missing");
 
-        assertThatThrownBy(() -> registry.resolveOverride(KAFKA, Map.of(), missing))
+        assertThatThrownBy(() -> registry.resolveOverride(missing, "kafka"))
                 .isInstanceOf(PluginException.class)
                 .hasMessageContaining("does not exist");
-        assertThatThrownBy(() -> registry.resolveOverride(KAFKA, Map.of(), wrongDriver))
+        assertThatThrownBy(() -> registry.resolveOverride(jar, "kafka"))
                 .isInstanceOf(PluginException.class)
-                .hasMessageContaining("does not provide")
-                .hasMessageContaining(JMS);
+                .hasMessageContaining("must be a descriptorVersion 2 plugin bundle directory");
+        assertThatThrownBy(() -> registry.resolveOverride(unpackagedDir, "kafka"))
+                .isInstanceOf(PluginException.class)
+                .hasMessageContaining("has no " + PluginBundle.DESCRIPTOR_FILE);
+        assertThatThrownBy(() -> registry.resolveOverride(v1Dir, "v1-other"))
+                .isInstanceOf(PluginException.class)
+                .hasMessageContaining("requires a descriptorVersion 2 bundle directory");
+        assertThatThrownBy(() -> registry.resolveOverride(v2Dir, "kafka"))
+                .isInstanceOf(PluginException.class)
+                .hasMessageContaining("has id 'other'")
+                .hasMessageContaining("expected 'kafka'");
     }
 
     @Test
     void collectsErrorsOfAllInvalidBundles() throws IOException {
         bundle("kafka", List.of(KAFKA), "");
+        Path badDescriptorVersion = bundle("bad-descriptor-version", List.of("a.A0"), "");
+        Files.writeString(
+                badDescriptorVersion.resolve(PluginBundle.DESCRIPTOR_FILE),
+                Files.readString(badDescriptorVersion.resolve(PluginBundle.DESCRIPTOR_FILE))
+                        .replace("descriptorVersion: 1", "descriptorVersion: 3"));
         Path badVersion = bundle("bad-version", List.of("a.A"), "");
         Files.writeString(
                 badVersion.resolve(PluginBundle.DESCRIPTOR_FILE),
                 Files.readString(badVersion.resolve(PluginBundle.DESCRIPTOR_FILE))
-                        .replace("descriptorVersion: 1", "descriptorVersion: 2")
                         .replace("driverApiVersion: 2", "driverApiVersion: 99"));
         bundle("escape", List.of("b.B"), "classpath:\n  - \"../kafka/kafka.jar\"\n");
         bundle("missing", List.of("c.C"), "classpath:\n  - absent.jar\n");
@@ -205,7 +224,7 @@ class PluginRegistryTest {
         PluginRegistry registry = discover();
 
         assertThat(registry.errors())
-                .anySatisfy(e -> assertThat(e).contains("unsupported descriptorVersion 2"))
+                .anySatisfy(e -> assertThat(e).contains("unsupported descriptorVersion 3"))
                 .anySatisfy(e -> assertThat(e).contains("driverApiVersion 99"))
                 .anySatisfy(e -> assertThat(e).contains("escapes the bundle directory"))
                 .anySatisfy(e -> assertThat(e).contains("'absent.jar' does not match any file"))
@@ -465,15 +484,50 @@ class PluginRegistryTest {
     }
 
     @Test
-    void resolvesUnpackagedDriverDirectoryOverride() throws IOException {
-        Path module = dir.resolve("module with spaces");
-        Files.createDirectories(module.resolve("target/classes"));
-        Path lib = artifactJar(module.resolve("lib"), "org.example", "client", "1.0");
+    void resolvesV2OverrideBundleWithMatchingOrUnspecifiedExpectedId() throws IOException {
+        Path bundleDir = dir.resolve("override with spaces");
+        Path script = PluginFixtures.executableScript(bundleDir.resolve("bin/run"), "#!/bin/sh\n");
+        PluginFixtures.v2Descriptor(bundleDir, "kafka-v2", List.of("bin/run"), "");
 
-        ResolvedDriver resolved = discover().resolveOverride(KAFKA, Map.of(), module);
+        PluginRegistry registry = discover();
 
-        assertThat(real(resolved.primary().classpath()))
-                .contains(module.resolve("target/classes").toRealPath(), lib.toRealPath());
+        PluginBundle matched = registry.resolveOverride(bundleDir, "kafka-v2");
+        assertThat(matched.id()).isEqualTo("kafka-v2");
+        assertThat(matched.executable()).isEqualTo(script.toRealPath());
+        assertThat(registry.resolveOverride(bundleDir, null).id()).isEqualTo("kafka-v2");
+        assertThat(registry.resolveOverride(bundleDir, " ").id()).isEqualTo("kafka-v2");
+    }
+
+    @Test
+    void discoversAndResolvesV2BundlesByIdAndRejectsMissingDuplicateOrV1Bundles()
+            throws IOException {
+        Path v2Dir = dir.resolve("drivers").resolve("kafka-v2");
+        Path script = PluginFixtures.executableScript(v2Dir.resolve("bin/run"), "#!/bin/sh\n");
+        PluginFixtures.v2Descriptor(v2Dir, "kafka-v2", List.of("bin/run"), "");
+        bundle("v1-bundle", List.of(KAFKA), "");
+
+        PluginRegistry registry = discover();
+        PluginBundle resolved = registry.resolveById("kafka-v2");
+        assertThat(resolved.id()).isEqualTo("kafka-v2");
+        assertThat(resolved.executable()).isEqualTo(script.toRealPath());
+
+        assertThatThrownBy(() -> registry.resolveById("missing-id"))
+                .isInstanceOf(PluginException.class)
+                .hasMessageContaining("No driver plugin bundle with id 'missing-id'")
+                .hasMessageContaining("kafka-v2");
+
+        assertThatThrownBy(() -> registry.resolveById("v1-bundle"))
+                .isInstanceOf(PluginException.class)
+                .hasMessageContaining("uses descriptorVersion 1")
+                .hasMessageContaining("cannot be selected with 'driver:'");
+
+        Path dupDir = dir.resolve("drivers").resolve("kafka-v2-dup");
+        PluginFixtures.executableScript(dupDir.resolve("bin/run"), "#!/bin/sh\n");
+        PluginFixtures.v2Descriptor(dupDir, "kafka-v2", List.of("bin/run"), "");
+        PluginRegistry dupRegistry = discover();
+        assertThatThrownBy(() -> dupRegistry.resolveById("kafka-v2"))
+                .isInstanceOf(PluginException.class)
+                .hasMessageContaining("Duplicate plugin id 'kafka-v2'");
     }
 
     @Test
@@ -543,36 +597,6 @@ class PluginRegistryTest {
         assertThat(registry.resolve(JMS, Map.of("delegate", JMS)).bundles())
                 .extracting(PluginBundle::id)
                 .containsExactly("jms");
-    }
-
-    @Test
-    void overrideBundleFollowsClassReferencesToDiscoveredBundles() throws IOException {
-        bundle("kafka", List.of(KAFKA), "");
-        Path override =
-                descriptor(
-                        dir.resolve("override"),
-                        "jms",
-                        List.of(JMS),
-                        "classReferenceProperties:\n  - delegate\n");
-        PluginFixtures.writeJar(override.resolve("jms.jar"), Map.of("marker", new byte[0]));
-
-        ResolvedDriver resolved = discover().resolveOverride(JMS, Map.of("delegate", KAFKA), override);
-
-        assertThat(resolved.bundles()).extracting(PluginBundle::id).containsExactly("jms", "kafka");
-    }
-
-    @Test
-    void resolvesJarOverrideAndRejectsOtherFiles() throws IOException {
-        Path jar = PluginFixtures.writeJar(dir.resolve("standalone.jar"), Map.of("m", new byte[0]));
-        Path text = Files.writeString(dir.resolve("standalone.txt"), "text");
-
-        PluginRegistry registry = discover();
-        ResolvedDriver resolved = registry.resolveOverride(KAFKA, Map.of(), jar);
-
-        assertThat(real(resolved.primary().classpath())).containsExactly(jar.toRealPath());
-        assertThatThrownBy(() -> registry.resolveOverride(KAFKA, Map.of(), text))
-                .isInstanceOf(PluginException.class)
-                .hasMessageContaining("does not exist");
     }
 
     private static void restoreProperty(String name, String value) {

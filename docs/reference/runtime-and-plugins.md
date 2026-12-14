@@ -101,41 +101,48 @@ second copy of an installed plugin to the plugin path.
    may be a bundle directory or a directory of bundles; relative entries are resolved against the
    home directory.
 
-A driver configuration selects a plugin through its `driverClass`. The plugin IDs and driver
-classes are listed in [Supported drivers](../drivers/index.md).
+A driver configuration selects a `descriptorVersion: 2` plugin bundle by its `id` using
+`driver: <bundle-id>` (or `driverClass` for temporary `descriptorVersion: 1` fallback bundles). The
+plugin IDs and driver classes are listed in [Supported drivers](../drivers/index.md).
 
 ### Bundle layout
 
 ```text
 drivers/driver-jms/
 ├── plugin.yaml
-├── driver-jms-<version>.jar
-├── lib/          # driver dependencies
+├── bin/          # driver executable launched by `command`
+├── lib/          # self-contained dependencies
 └── ext/          # optional, user-supplied jars
 ```
 
 ### plugin.yaml
 
-|           Field            | Required |                                                      Description                                                      |
-|----------------------------|----------|-----------------------------------------------------------------------------------------------------------------------|
-| `descriptorVersion`        | yes      | Must be `1`                                                                                                           |
-| `id`                       | yes      | Bundle ID; letters, digits, `.`, `_` and `-`                                                                          |
-| `version`                  | no       | Bundle version                                                                                                        |
-| `driverApiVersion`         | yes      | Must match the framework's driver API version, currently `2`                                                          |
-| `javaVersion`              | no       | Minimum Java feature version; the bundle is rejected on an older runtime                                              |
-| `drivers`                  | yes      | Fully qualified driver classes the bundle provides                                                                    |
-| `classpath`                | yes      | Jar paths or globs relative to the bundle directory                                                                   |
-| `optionalClasspath`        | no       | Like `classpath`, but entries may match nothing                                                                       |
-| `classReferenceProperties` | no       | Driver configuration properties whose values name classes in other bundles; those bundles are added to the driver JVM |
-| `description`              | no       | Free text                                                                                                             |
+Descriptor version 2 bundles declare a self-contained command rather than a Java classpath:
+
+|        Field        | Required |                                                 Description                                                 |
+|---------------------|----------|-------------------------------------------------------------------------------------------------------------|
+| `descriptorVersion` | yes      | `2` (or `1` as a temporary fallback)                                                                        |
+| `id`                | yes      | Bundle ID; letters, digits, `.`, `_` and `-`                                                                |
+| `version`           | no       | Bundle version                                                                                              |
+| `protocolVersion`   | yes      | Driver process protocol version, within `1..1`                                                              |
+| `command`           | yes      | Non-empty argv list; `command[0]` is a relative executable path inside the bundle directory without `*`/`?` |
+| `description`       | no       | Free text                                                                                                   |
+
+When launching a `descriptorVersion: 2` bundle, the supervisor runs `command[0]` with working
+directory set to the bundle directory, followed by remaining `command` elements, `--port-file`,
+`--token-file`, and any `--tag key=value` flags. `CLASSPATH` and `OMB_WORKER_TOKEN` are stripped from
+the child environment. `OMB_JAVA_HOME` and `OMB_LOG_DIR` are always set; `OMB_LOG_DIR` is the absolute
+path of the supervisor's log directory. `OMB_LOG_FORMAT` and `OMB_DRIVER_JVM_OPTS` are forwarded when
+configured.
+
+`descriptorVersion: 1` bundles (`driverApiVersion: 2`, `drivers`, `classpath`, `optionalClasspath`,
+`classReferenceProperties`, `javaVersion`) remain temporarily supported as a fallback and must not
+mix v2 fields (`protocolVersion`, `command`); v2 bundles reject v1 fields. All bundles shipped with
+the benchmark still use version 1; its fields are described in
+[Packaging a plugin](../development/packaging-a-plugin.md#pluginyaml).
 
 Invalid bundles are reported with every problem found. See
 [Packaging a plugin](../development/packaging-a-plugin.md) for building one.
-
-**Version-1 bundles are rejected:** bundles declaring `driverApiVersion: 1` fail discovery with an
-error that asks for a rebuild. Rebuild them against the current `sdk-java` and declare
-`driverApiVersion: 2`; see
-[Upgrading a plugin to driver API version 2](../development/packaging-a-plugin.md#upgrading-a-plugin-to-driver-api-version-2).
 
 ### Adding provider jars
 
@@ -144,10 +151,11 @@ The JMS plugin loads `ext/*.jar` from its bundle. Copy a JMS provider's client j
 
 ### --driver-location
 
-For local runs only, `--driver-location <path>` loads the driver from a specific location instead
-of the installed plugins. The path may be a plugin bundle directory, a driver module directory or a
-jar. It is ignored, with a warning, when remote workers are used, because workers load drivers from
-their own plugins. `--legacy-driver-name` is a deprecated alias.
+For local runs only, `--driver-location <path>` loads the driver from a specific
+`descriptorVersion: 2` plugin bundle directory instead of the installed plugins (bare `.jar` files,
+unpackaged module directories, and `descriptorVersion: 1` bundles are rejected). It is ignored,
+with a warning, when remote workers are used, because workers load drivers from their own plugins.
+`--legacy-driver-name` is a deprecated alias.
 
 ## Logs
 
@@ -161,13 +169,14 @@ and error are also shown in the supervisor's output.
 
 ## Common errors
 
-|                                 Message                                 |                                                  Cause                                                  |
-|-------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| `No driver plugin bundle provides driver class ...`                     | No plugin with that `driverClass` was found. The message lists known classes and the searched locations |
-| `Duplicate plugin id ...` or `Driver class ... is provided by both ...` | The same plugin was found in two locations                                                              |
-| `Driver configuration ... must specify a driverClass`                   | The driver YAML has no `driverClass`                                                                    |
-| `Driver process for ... exited during startup with code N`              | The driver JVM failed; its output is shown above the message                                            |
-| `... did not start within Ns`                                           | Raise `omb.driver.startupTimeoutSeconds` or check the driver JVM output                                 |
-| `Failed to initialize driver ...`                                       | The driver's `initialize` method threw, usually a connection or configuration error                     |
+|                                 Message                                 |                                                   Cause                                                    |
+|-------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
+| `No driver plugin bundle with id ...`                                   | No plugin with that `driver` bundle ID was found. The message lists known IDs and the searched locations   |
+| `No driver plugin bundle provides driver class ...`                     | No v1 plugin with that `driverClass` was found. The message lists known classes and the searched locations |
+| `Duplicate plugin id ...` or `Driver class ... is provided by both ...` | The same plugin was found in two locations                                                                 |
+| `Driver configuration ... must specify a driver (or driverClass)`       | The driver YAML has neither `driver` nor `driverClass`                                                     |
+| `Driver process for ... exited during startup with code N`              | The driver JVM failed; its output is shown above the message                                               |
+| `... did not start within Ns`                                           | Raise `omb.driver.startupTimeoutSeconds` or check the driver JVM output                                    |
+| `Failed to initialize driver ...`                                       | The driver's `initialize` method threw, usually a connection or configuration error                        |
 
 See [Troubleshooting](../guides/troubleshooting.md) for more.

@@ -13,10 +13,12 @@
  */
 package io.github.mihkels.omb.worker;
 
+import io.github.mihkels.omb.plugin.PluginBundle;
 import io.github.mihkels.omb.utils.Failures;
 import io.github.mihkels.omb.utils.SecureTempFiles;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -58,6 +60,11 @@ class DriverProcess {
                     WorkerTimeouts.REQUEST_PROPERTY,
                     WorkerTimeouts.STOP_PROPERTY);
     private static final String LOG_NAME_PROPERTY = "omb.log.name";
+    private static final String LOG_FORMAT_PROPERTY = "omb.log.format";
+    private static final String JAVA_HOME_ENV = "OMB_JAVA_HOME";
+    private static final String LOG_DIR_ENV = "OMB_LOG_DIR";
+    private static final String LOG_FORMAT_ENV = "OMB_LOG_FORMAT";
+    private static final int MAX_PORT_FILE_BYTES = 16;
     private static final String DRIVER_PROCESS = "Driver process ";
     private static final String DRIVER_LOG_NAME = "benchmark-driver";
 
@@ -104,7 +111,94 @@ class DriverProcess {
     }
 
     /**
+     * Starts the descriptor v2 bundle executable and waits until it serves the worker API.
+     *
+     * @param bundle the validated {@code descriptorVersion: 2} plugin bundle
+     * @param metricTags common tags of every metric of the process, such as the run id
+     * @param closed whether the owning worker was closed meanwhile, in which case the process is told
+     *     to exit
+     * @throws IOException if the bundle directory, executable, or work directory cannot be accessed
+     * @throws InterruptedException if interrupted while waiting for the process
+     */
+    void start(PluginBundle bundle, Map<String, String> metricTags, BooleanSupplier closed)
+            throws IOException, InterruptedException {
+        if (!bundle.descriptor().isV2()) {
+            throw new IllegalArgumentException(
+                    "Descriptor v2 bundle is required to start driver command, got descriptorVersion "
+                            + bundle.descriptor().descriptorVersion());
+        }
+        Path realBundleDir = bundle.directory().toRealPath();
+        Path executable = bundle.executable();
+
+        String newToken = BearerTokenAuth.newToken();
+        Path directory = prepareWorkDir(newToken);
+        Path portFile = directory.resolve(PORT_FILE);
+        Path tokenFile = directory.resolve(TOKEN_FILE);
+
+        List<String> declaredCommand = bundle.descriptor().command();
+        List<String> argv = new ArrayList<>(declaredCommand.size() + 4 + metricTags.size() * 2);
+        argv.add(executable.toString());
+        for (int i = 1; i < declaredCommand.size(); i++) {
+            argv.add(declaredCommand.get(i));
+        }
+        argv.add("--port-file");
+        argv.add(portFile.toString());
+        argv.add("--token-file");
+        argv.add(tokenFile.toString());
+        metricTags.forEach((key, value) -> {
+            argv.add("--tag");
+            argv.add(key + "=" + value);
+        });
+
+        ProcessBuilder builder =
+                new ProcessBuilder(argv)
+                        .directory(realBundleDir.toFile())
+                        .redirectOutput(ProcessBuilder.Redirect.INHERIT)
+                        .redirectError(ProcessBuilder.Redirect.INHERIT)
+                        .redirectInput(ProcessBuilder.Redirect.PIPE);
+        configureCommandEnvironment(builder.environment());
+        log.debug("Driver process command: {} in {}", argv, realBundleDir);
+        launchAndConnect(builder, portFile, newToken, closed);
+    }
+
+    static void configureCommandEnvironment(Map<String, String> env) {
+        env.remove("CLASSPATH");
+        // The child checks its own per-process token and has no use for the public worker token,
+        // so the public token is not passed down to it
+        env.remove(BearerTokenAuth.TOKEN_ENV);
+
+        String envJavaHome = env.get(JAVA_HOME_ENV);
+        if (envJavaHome == null || envJavaHome.isBlank()) {
+            String javaHome = System.getProperty("java.home");
+            if (javaHome != null && !javaHome.isBlank()) {
+                env.put(JAVA_HOME_ENV, javaHome);
+            }
+        }
+
+        // Absolute, because the command runs in the bundle directory, which may be read-only, while
+        // its log belongs next to the supervisor's
+        String logDir = env.get(LOG_DIR_ENV);
+        if (logDir == null || logDir.isBlank()) {
+            Path parent = Path.of(System.getProperty(LOG_NAME_PROPERTY, "")).getParent();
+            logDir = parent == null ? "" : parent.toString();
+        }
+        env.put(LOG_DIR_ENV, Path.of(logDir).toAbsolutePath().normalize().toString());
+
+        String logFormat = System.getProperty(LOG_FORMAT_PROPERTY);
+        if (logFormat != null && !logFormat.isBlank()) {
+            env.put(LOG_FORMAT_ENV, logFormat);
+        }
+
+        String jvmOpts = System.getProperty(JvmOptions.PROPERTY);
+        if (jvmOpts != null && !jvmOpts.isBlank()) {
+            env.put(JvmOptions.ENV, jvmOpts);
+        }
+    }
+
+    /**
      * Starts the JVM and waits until it serves the worker API.
+     *
+     * <p>Temporary v1 fallback; removed in #631.
      *
      * @param classpath the driver process classpath
      * @param metricTags common tags of every metric of the process, such as the run id
@@ -164,7 +258,8 @@ class DriverProcess {
     }
 
     Path prepareWorkDir(String token) throws IOException {
-        Path directory = SecureTempFiles.createDirectory("omb-driver-");
+        // Absolute even if java.io.tmpdir is not, because a v2 command runs in the bundle directory
+        Path directory = SecureTempFiles.createDirectory("omb-driver-").toAbsolutePath();
         workDir = directory;
         // The token reaches the child through the owner-only work directory, never argv or the
         // environment, which other local users can read; the child deletes the file once read
@@ -199,10 +294,23 @@ class DriverProcess {
             }
             Thread.sleep(50);
         }
-        int port = Integer.parseInt(Files.readString(portFile, StandardCharsets.US_ASCII).trim());
+        int port = readPort(portFile);
         String endpoint = "http://127.0.0.1:" + port;
         client = new HttpWorkerClient(endpoint, token, null, maxResponseBodyBytes);
         log.info("Driver process pid {} is serving {} on {}", started.pid(), description, endpoint);
+    }
+
+    // Bounded, because the file is written by the driver command and may hold anything
+    private static int readPort(Path portFile) throws IOException {
+        byte[] content;
+        try (InputStream in = Files.newInputStream(portFile)) {
+            content = in.readNBytes(MAX_PORT_FILE_BYTES + 1);
+        }
+        if (content.length > MAX_PORT_FILE_BYTES) {
+            throw new IllegalStateException(
+                    "Driver port file is longer than " + MAX_PORT_FILE_BYTES + " bytes");
+        }
+        return Integer.parseInt(new String(content, StandardCharsets.US_ASCII).trim());
     }
 
     private static long startupTimeoutSeconds() {
@@ -332,10 +440,12 @@ class DriverProcess {
         try {
             if (!closing.waitFor(10, TimeUnit.SECONDS)) {
                 failures.add(new TimeoutException(DRIVER_PROCESS + closing.pid() + " did not stop"));
+                List<ProcessHandle> children = closing.descendants().toList();
+                children.forEach(ProcessHandle::destroy);
                 closing.destroy();
-                if (!closing.waitFor(5, TimeUnit.SECONDS)) {
-                    closing.destroyForcibly();
-                    if (!closing.waitFor(5, TimeUnit.SECONDS)) {
+                if (!awaitExit(closing, children)) {
+                    killForcibly(closing, children);
+                    if (!awaitExit(closing, children)) {
                         failures.add(
                                 new TimeoutException(
                                         DRIVER_PROCESS + closing.pid() + " did not exit after being killed"));
@@ -344,9 +454,10 @@ class DriverProcess {
             }
         } catch (InterruptedException e) {
             failures.addInterruption(e);
-            closing.destroyForcibly();
+            List<ProcessHandle> children = closing.descendants().toList();
+            killForcibly(closing, children);
             try {
-                if (!closing.waitFor(5, TimeUnit.SECONDS)) {
+                if (!awaitExit(closing, children)) {
                     failures.add(
                             new TimeoutException("Interrupted driver process did not exit after being killed"));
                 }
@@ -362,6 +473,28 @@ class DriverProcess {
             }
             processStopped = true;
         }
+    }
+
+    // A command that starts the driver without exec has it as a child, which outlives a kill of the
+    // command alone. Callers list the children first: once the command exits, they are orphans.
+    private static void killForcibly(Process command, List<ProcessHandle> children) {
+        children.forEach(ProcessHandle::destroyForcibly);
+        command.destroyForcibly();
+    }
+
+    private static boolean awaitExit(Process command, List<ProcessHandle> children)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        if (!command.waitFor(5, TimeUnit.SECONDS)) {
+            return false;
+        }
+        while (children.stream().anyMatch(ProcessHandle::isAlive)) {
+            if (System.nanoTime() > deadline) {
+                return false;
+            }
+            Thread.sleep(50);
+        }
+        return true;
     }
 
     boolean isStopped() {
@@ -386,13 +519,14 @@ class DriverProcess {
         try {
             if (!current.waitFor(5, TimeUnit.SECONDS)) {
                 log.warn("Driver process {} did not stop during shutdown, killing it", current.pid());
-                current.destroyForcibly();
-                if (!current.waitFor(5, TimeUnit.SECONDS)) {
+                List<ProcessHandle> children = current.descendants().toList();
+                killForcibly(current, children);
+                if (!awaitExit(current, children)) {
                     log.error("Driver process {} did not exit after being killed", current.pid());
                 }
             }
         } catch (InterruptedException _) {
-            current.destroyForcibly();
+            killForcibly(current, current.descendants().toList());
             Thread.currentThread().interrupt();
         }
         if (!current.isAlive() && directory != null) {

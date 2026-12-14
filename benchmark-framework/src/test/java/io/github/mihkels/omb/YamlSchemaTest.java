@@ -108,17 +108,21 @@ class YamlSchemaTest {
         // Driver-specific keys are free-form; each driver reads its own settings
         builder
                 .forFields()
-                .withRequiredCheck(_ -> true)
+                .withRequiredCheck(field -> "name".equals(field.getDeclaredName()))
                 .withNullableCheck(_ -> false)
                 .withStringMinLengthResolver(_ -> 1);
         ObjectNode schema =
                 new SchemaGenerator(builder.build()).generateSchema(DriverConfiguration.class);
+        // Temporary v1 fallback: keep driver optional until #631 updates all in-tree YAMLs
+        ArrayNode anyOf = schema.putArray("anyOf");
+        anyOf.addObject().putArray("required").add("driver");
+        anyOf.addObject().putArray("required").add("driverClass");
         return render(
                 schema,
                 "driver-schema.json",
                 "OpenMessaging Benchmark driver configuration",
-                "Driver YAML file passed to the benchmark CLI; keys other than name and driverClass are"
-                        + " read by the driver.");
+                "Driver YAML file passed to the benchmark CLI; keys other than name, driver, and"
+                        + " driverClass are read by the driver.");
     }
 
     private static SchemaGeneratorConfigBuilder baseConfig() {

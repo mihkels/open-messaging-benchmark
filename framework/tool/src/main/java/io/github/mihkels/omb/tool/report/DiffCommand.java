@@ -177,6 +177,12 @@ final class DiffCommand {
 
     // Lists the regressions at or past the threshold; returns the exit code
     private static int checkRegressions(DiffReport report, double threshold, PrintStream err) {
+        if (!report.comparesAnyStack()) {
+            err.println(
+                    "Warning: --fail-on-regression checked nothing, because the baseline and candidate have no"
+                            + " client stack in common");
+            return 0;
+        }
         if (!report.rows().isEmpty()) {
             List<Row> regressions = Comparison.regressions(report.rows(), threshold);
             if (regressions.isEmpty()) {

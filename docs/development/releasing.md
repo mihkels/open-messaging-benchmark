@@ -99,7 +99,8 @@ hand.
 
 External driver authors compile against `io.github.mihkels.omb:sdk-java` with `provided` scope.
 The `Maven Central` workflow (`.github/workflows/maven-central.yml`) publishes it, with its parent
-POMs (`sdk-java-parent` and `messaging-benchmark`) and its internal dependencies (`worker-protocol`, `metrics-otlp`). No other module goes to
+POMs (`sdk-java-parent` and `messaging-benchmark`) and its internal dependencies (`worker-protocol`, `metrics-otlp`).
+`worker-protocol` also publishes the protocol fixtures and test vectors, under the classifier `fixtures`. No other module goes to
 Central: drivers, the tool and the distribution ship in the tarball and the Docker image.
 
 Central's free tier limits file count, size and release count per month; only the release count

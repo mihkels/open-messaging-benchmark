@@ -82,6 +82,8 @@ public class WorkerHandler implements AutoCloseable {
     static final String YAML_CONTENT_TYPE = "application/yaml";
     private static final Set<String> ACCEPTED_POST_TYPES =
             Set.of(JSON_CONTENT_TYPE, YAML_CONTENT_TYPE);
+    // Payload templates travel base64-encoded in start-load; the limit matches worker-rs
+    private static final long MAX_REQUEST_BYTES = 256L * 1024 * 1024;
     private final Worker worker;
     private final @Nullable BearerTokenAuth auth;
 
@@ -106,6 +108,7 @@ public class WorkerHandler implements AutoCloseable {
     }
 
     public void configure(JavalinConfig config) {
+        config.http.maxRequestSize = MAX_REQUEST_BYTES;
         config.jetty.modifyHttpConfiguration(
                 http -> http.setIdleTimeout(WorkerTimeouts.serverIdle().toMillis()));
         registerRoutes(config.routes);
@@ -122,7 +125,7 @@ public class WorkerHandler implements AutoCloseable {
                                             ? HttpStatus.INTERNAL_SERVER_ERROR
                                             : HttpStatus.BAD_REQUEST)
                             .contentType(JSON_CONTENT_TYPE)
-                            .result(writer.writeValueAsString(new ErrorResponse(kind, describe(e, kind))));
+                            .result(writer.writeValueAsString(ErrorResponses.of(kind, e)));
                 });
         // Runs first so an unauthenticated caller learns nothing, not even the accepted types.
         // Before handlers apply to every path, including routes callers add after these.
@@ -144,7 +147,9 @@ public class WorkerHandler implements AutoCloseable {
 
         routes.post(INITIALIZE_DRIVER, this::handleInitializeDriver);
         routes.post(SET_RUN_ID, this::handleSetRunId);
-        routes.post(SET_PHASE, ctx -> worker.setPhase(mapper.readValue(ctx.body(), RunPhase.class)));
+        routes.post(
+                SET_PHASE,
+                ctx -> worker.setPhase(requireBody(mapper.readValue(ctx.body(), RunPhase.class))));
         routes.post(CREATE_TOPICS, this::handleCreateTopics);
         routes.post(CREATE_PRODUCERS, this::handleCreateProducers);
         routes.post(PROBE_PRODUCERS, _ -> worker.probeProducers());
@@ -255,35 +260,12 @@ public class WorkerHandler implements AutoCloseable {
         return ErrorResponse.Kind.INTERNAL;
     }
 
-    private static String describe(Throwable e, ErrorResponse.Kind kind) {
-        StringBuilder message = new StringBuilder();
-        appendDescription(message, e, "", Collections.newSetFromMap(new IdentityHashMap<>()));
-        if (!message.isEmpty()) {
-            return message.toString();
+    // JSON null parses to a null value, which is a malformed body, not an internal error
+    private static <T> T requireBody(@Nullable T body) {
+        if (body == null) {
+            throw new IllegalArgumentException("The request body must not be null");
         }
-        return switch (kind) {
-            case INVALID_REQUEST -> "Invalid request";
-            case UNSUPPORTED -> "Unsupported capability";
-            case INTERNAL -> "Internal server error";
-        };
-    }
-
-    private static void appendDescription(
-            StringBuilder message, @Nullable Throwable failure, String relation, Set<Throwable> visited) {
-        if (failure == null || !visited.add(failure)) {
-            return;
-        }
-        String detail = failure.getMessage();
-        if (detail != null && !detail.isBlank()) {
-            if (!message.isEmpty()) {
-                message.append(" | ");
-            }
-            message.append(relation).append(detail);
-        }
-        appendDescription(message, failure.getCause(), "caused by: ", visited);
-        for (Throwable suppressed : failure.getSuppressed()) {
-            appendDescription(message, suppressed, "suppressed: ", visited);
-        }
+        return body;
     }
 
     private void handleInitializeDriver(Context ctx) throws Exception {
@@ -303,11 +285,11 @@ public class WorkerHandler implements AutoCloseable {
         worker.setRunContext(
                 body.isString()
                         ? new RunContext(body.asString(), null)
-                        : mapper.treeToValue(body, RunContext.class));
+                        : requireBody(mapper.treeToValue(body, RunContext.class)));
     }
 
     private void handleCreateTopics(Context ctx) {
-        TopicsInfo topicsInfo = mapper.readValue(ctx.body(), TopicsInfo.class);
+        TopicsInfo topicsInfo = requireBody(mapper.readValue(ctx.body(), TopicsInfo.class));
         log.atInfo()
                 .setMessage("Received create topics request for topics: {}")
                 .addArgument(ctx::body)
@@ -317,13 +299,13 @@ public class WorkerHandler implements AutoCloseable {
     }
 
     private void handleCreateProducers(Context ctx) {
-        var topics = mapper.readValue(ctx.body(), new TypeReference<List<String>>() {});
+        var topics = requireBody(mapper.readValue(ctx.body(), new TypeReference<List<String>>() {}));
         log.info("Received create producers request for topics: {}", topics);
         worker.createProducers(topics);
     }
 
     private void handleCreateConsumers(Context ctx) {
-        var consumerAssignment = mapper.readValue(ctx.body(), ConsumerAssignment.class);
+        var consumerAssignment = requireBody(mapper.readValue(ctx.body(), ConsumerAssignment.class));
 
         log.info(
                 "Received create consumers request for topics: {}", consumerAssignment.topicsSubscriptions);
@@ -332,7 +314,7 @@ public class WorkerHandler implements AutoCloseable {
 
     private void handleStartLoad(Context ctx) {
         ProducerWorkAssignment producerWorkAssignment =
-                mapper.readValue(ctx.body(), ProducerWorkAssignment.class);
+                requireBody(mapper.readValue(ctx.body(), ProducerWorkAssignment.class));
 
         // The worker validates the payloads, so an empty list must not fail here first
         log.info(
@@ -344,7 +326,7 @@ public class WorkerHandler implements AutoCloseable {
     }
 
     private void handleAdjustPublishRate(Context ctx) {
-        Double publishRate = mapper.readValue(ctx.body(), Double.class);
+        double publishRate = requireBody(mapper.readValue(ctx.body(), Double.class));
         log.info("Adjust publish-rate: {} msg/s", publishRate);
         worker.adjustPublishRate(publishRate);
     }

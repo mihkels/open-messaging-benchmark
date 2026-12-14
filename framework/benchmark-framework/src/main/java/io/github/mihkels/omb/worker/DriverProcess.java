@@ -301,7 +301,7 @@ class DriverProcess {
     }
 
     // Bounded, because the file is written by the driver command and may hold anything
-    private static int readPort(Path portFile) throws IOException {
+    private int readPort(Path portFile) throws IOException {
         byte[] content;
         try (InputStream in = Files.newInputStream(portFile)) {
             content = in.readNBytes(MAX_PORT_FILE_BYTES + 1);
@@ -310,7 +310,28 @@ class DriverProcess {
             throw new IllegalStateException(
                     "Driver port file is longer than " + MAX_PORT_FILE_BYTES + " bytes");
         }
-        return Integer.parseInt(new String(content, StandardCharsets.US_ASCII).trim());
+        String text = new String(content, StandardCharsets.US_ASCII).trim();
+        int port;
+        try {
+            port = Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            throw invalidPort(text, e);
+        }
+        if (port < 1 || port > 65_535) {
+            throw invalidPort(text, null);
+        }
+        return port;
+    }
+
+    private IllegalStateException invalidPort(String text, @Nullable Throwable cause) {
+        return new IllegalStateException(
+                "Driver process for "
+                        + description
+                        + " wrote \""
+                        + text
+                        + "\" to its port file instead of a port number; the file must be written under another"
+                        + " name and then renamed",
+                cause);
     }
 
     private static long startupTimeoutSeconds() {

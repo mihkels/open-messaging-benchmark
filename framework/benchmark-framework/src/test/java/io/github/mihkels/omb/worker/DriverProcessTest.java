@@ -53,6 +53,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DriverProcessTest {
 
@@ -394,6 +396,27 @@ class DriverProcessTest {
             assertThatThrownBy(() -> process.start(bundle, Map.of(), () -> false))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("port file is longer than 16 bytes");
+        } finally {
+            process.stop(new Failures());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "http", "0", "65536"})
+    void rejectsAPortFileWithoutAPortNumber(String content) throws Exception {
+        Path bundleDir = dir.resolve("invalid-port");
+        PluginFixtures.executableScript(
+                bundleDir.resolve("bin/run"),
+                "#!/bin/sh\nprintf '%s' '" + content + "' > \"$2\"\ncat > /dev/null\n");
+        PluginFixtures.v2Descriptor(bundleDir, "invalid-port", List.of("bin/run"), "");
+        PluginBundle bundle = PluginBundle.load(bundleDir);
+
+        DriverProcess process = new DriverProcess("invalid port");
+        try {
+            assertThatThrownBy(() -> process.start(bundle, Map.of(), () -> false))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(
+                            "Driver process for invalid port wrote \"" + content + "\" to its port file");
         } finally {
             process.stop(new Failures());
         }

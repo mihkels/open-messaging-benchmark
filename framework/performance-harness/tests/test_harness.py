@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location("harness", Path(__file__).parents[1] / "run.py")
 harness = importlib.util.module_from_spec(SPEC)
@@ -229,6 +230,26 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(harness.scenario_from(defaults)["consumers"], 1)
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             harness.parser().parse_args(["run", "--output", "x", "--consumers", "0"])
+
+    def test_failed_repetition_leaves_a_failure_record_and_fails_the_run(self):
+        def misbehaving_driver(_args, _scenario, directory, _classpath):
+            directory.mkdir()
+            raise RuntimeError("driver returned a truncated histogram")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "out"
+            args = harness.parser().parse_args(["run", "--output", str(output), "--repetitions", "2"])
+            with mock.patch.multiple(
+                harness, classpath=lambda: "", environment=dict, execute_scenario=misbehaving_driver
+            ), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(ValueError):
+                harness.run(args)
+
+            for run in ("run-001", "run-002"):
+                self.assertEqual(
+                    json.loads((output / run / "failure.json").read_text()),
+                    {"run": run, "error": "driver returned a truncated histogram"},
+                )
+            self.assertEqual(json.loads((output / "manifest.json").read_text())["status"], "failed")
 
     def test_fixture_callback_failures_are_invalid(self):
         result = self.result()

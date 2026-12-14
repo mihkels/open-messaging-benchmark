@@ -271,10 +271,10 @@ PIT runs only in the opt-in `mutation` profile. It is not part of the default bu
 score is enforced. The profile is defined in `sdk-java` and `benchmark-framework`, and only
 deterministic code is mutated:
 
-|        Module         |                                    Mutated                                     |
-|-----------------------|--------------------------------------------------------------------------------|
-| `sdk-java`            | The whole driver SPI and child worker runtime                                  |
-| `benchmark-framework` | Workload and threshold parsing, plugin descriptors, rate control, stats, utils |
+|        Module         |                                 Mutated                                 |
+|-----------------------|-------------------------------------------------------------------------|
+| `sdk-java`            | The whole driver SPI, latency recording and worker statistics           |
+| `benchmark-framework` | Workload and threshold parsing, plugin descriptors, rate control, utils |
 
 Coordinator orchestration, worker processes, HTTP and process IPC, broker contracts and the wall-clock
 `Timer` are left out, together with their tests. Those are slow, need real processes, or turn timing

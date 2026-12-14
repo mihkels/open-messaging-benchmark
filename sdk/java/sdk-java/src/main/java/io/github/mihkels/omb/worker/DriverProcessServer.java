@@ -21,7 +21,6 @@ import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.DriverInfo;
 import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
-import io.github.mihkels.omb.worker.commands.RunContext;
 import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
@@ -39,6 +38,7 @@ import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -48,8 +48,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectWriter;
 
@@ -65,7 +63,6 @@ final class DriverProcessServer implements AutoCloseable {
     static final String TOKEN_FILE = "token";
 
     static final String INITIALIZE_DRIVER = "/initialize-driver";
-    static final String SET_RUN_ID = "/set-run-id";
     static final String SET_PHASE = "/set-phase";
     static final String CREATE_TOPICS = "/create-topics";
     static final String CREATE_PRODUCERS = "/create-producers";
@@ -104,6 +101,7 @@ final class DriverProcessServer implements AutoCloseable {
     private final Worker worker;
     private final Supplier<String> metrics;
     private final BearerTokenAuth auth;
+    private final Map<String, Route> routes;
     private @Nullable HttpServer server;
     private @Nullable ExecutorService serverExecutor;
 
@@ -118,6 +116,7 @@ final class DriverProcessServer implements AutoCloseable {
         this.worker = worker;
         this.metrics = metrics;
         this.auth = new BearerTokenAuth(token, Set.of());
+        this.routes = createRoutes();
     }
 
     /**
@@ -194,9 +193,6 @@ final class DriverProcessServer implements AutoCloseable {
         try (exchange) {
             String method = exchange.getRequestMethod();
             String path = exchange.getRequestURI().getPath();
-            // Drain the request body so persistent HTTP/1.1 connections stay synchronized
-            byte[] body = exchange.getRequestBody().readAllBytes();
-
             if (!auth.matches(exchange.getRequestHeaders().getFirst(BearerTokenAuth.AUTHORIZATION))) {
                 exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
                 sendText(exchange, HTTP_UNAUTHORIZED, "Missing or invalid bearer token");
@@ -214,8 +210,16 @@ final class DriverProcessServer implements AutoCloseable {
                 return;
             }
 
+            Route route = routes.get(method.toUpperCase(Locale.ROOT) + " " + path);
+            if (route == null) {
+                sendEmpty(exchange, HTTP_NOT_FOUND);
+                return;
+            }
+
             try {
-                dispatch(exchange, method, path, body);
+                // Read only after the checks above, so a caller without the token cannot fill the heap.
+                // The server drains what is left of a rejected body, or closes the connection.
+                route.handle(exchange, exchange.getRequestBody().readAllBytes());
             } catch (Throwable e) {
                 // Includes errors such as NoClassDefFoundError from a driver's classpath; uncaught, they
                 // would close the connection without a response
@@ -226,7 +230,7 @@ final class DriverProcessServer implements AutoCloseable {
                         exchange,
                         status,
                         JSON_CONTENT_TYPE,
-                        writer.writeValueAsBytes(new ErrorResponse(kind, describe(e, kind))));
+                        writer.writeValueAsBytes(ErrorResponses.of(kind, e)));
             }
         }
     }
@@ -245,72 +249,72 @@ final class DriverProcessServer implements AutoCloseable {
         return mediaType.strip().toLowerCase(Locale.ROOT);
     }
 
-    private void dispatch(HttpExchange exchange, String method, String path, byte[] body)
-            throws Exception {
-        if ("GET".equalsIgnoreCase(method)) {
-            switch (path) {
-                case PERIOD_STATS ->
-                        sendBytes(
-                                exchange,
-                                HTTP_OK,
-                                JSON_CONTENT_TYPE,
-                                writer.writeValueAsBytes(worker.getPeriodStats()));
-                case CUMULATIVE_LATENCIES ->
-                        sendBytes(
-                                exchange,
-                                HTTP_OK,
-                                JSON_CONTENT_TYPE,
-                                writer.writeValueAsBytes(worker.getCumulativeLatencies()));
-                case COUNTERS_STATS -> handleCountersStats(exchange);
-                case INFO -> handleInfo(exchange);
-                case METRICS_PATH -> sendText(exchange, HTTP_OK, metrics.get());
-                default -> sendEmpty(exchange, HTTP_NOT_FOUND);
-            }
-            return;
-        }
-        if ("POST".equalsIgnoreCase(method)) {
-            switch (path) {
-                case INITIALIZE_DRIVER -> handleInitializeDriver(exchange, body);
-                case SET_RUN_ID -> handleSetRunId(exchange, body);
-                case SET_PHASE -> {
-                    worker.setPhase(mapper.readValue(body, RunPhase.class));
-                    sendEmpty(exchange, HTTP_OK);
-                }
-                case CREATE_TOPICS -> handleCreateTopics(exchange, body);
-                case CREATE_PRODUCERS -> handleCreateProducers(exchange, body);
-                case PROBE_PRODUCERS -> {
-                    worker.probeProducers();
-                    sendEmpty(exchange, HTTP_OK);
-                }
-                case CREATE_CONSUMERS -> handleCreateConsumers(exchange, body);
-                case PAUSE_CONSUMERS -> {
-                    worker.pauseConsumers();
-                    sendEmpty(exchange, HTTP_OK);
-                }
-                case RESUME_CONSUMERS -> {
-                    worker.resumeConsumers();
-                    sendEmpty(exchange, HTTP_OK);
-                }
-                case START_LOAD -> handleStartLoad(exchange, body);
-                case ADJUST_PUBLISH_RATE -> handleAdjustPublishRate(exchange, body);
-                case STOP_ALL -> {
-                    log.info("Stop All");
-                    worker.stopAll();
-                    sendEmpty(exchange, HTTP_OK);
-                }
-                case RESET_STATS -> {
-                    log.info("Reset stats");
-                    worker.resetStats();
-                    sendEmpty(exchange, HTTP_OK);
-                }
-                default -> sendEmpty(exchange, HTTP_NOT_FOUND);
-            }
-            return;
-        }
-        sendEmpty(exchange, HTTP_NOT_FOUND);
+    /** Serves one operation of the protocol. */
+    @FunctionalInterface
+    private interface Route {
+        void handle(HttpExchange exchange, byte[] body) throws Exception;
     }
 
-    private void handleInitializeDriver(HttpExchange exchange, byte[] body) throws Exception {
+    /** A request that answers with an empty body. */
+    @FunctionalInterface
+    private interface Command {
+        void run(byte[] body) throws Exception;
+    }
+
+    private Map<String, Route> createRoutes() {
+        return Map.ofEntries(
+                Map.entry("GET " + INFO, (exchange, _) -> handleInfo(exchange)),
+                Map.entry(
+                        "GET " + PERIOD_STATS, (exchange, _) -> sendJson(exchange, worker.getPeriodStats())),
+                Map.entry(
+                        "GET " + CUMULATIVE_LATENCIES,
+                        (exchange, _) -> sendJson(exchange, worker.getCumulativeLatencies())),
+                Map.entry("GET " + COUNTERS_STATS, (exchange, _) -> handleCountersStats(exchange)),
+                Map.entry(
+                        "GET " + METRICS_PATH, (exchange, _) -> sendText(exchange, HTTP_OK, metrics.get())),
+                Map.entry("POST " + CREATE_TOPICS, this::handleCreateTopics),
+                command(INITIALIZE_DRIVER, this::initializeDriver),
+                command(SET_PHASE, body -> worker.setPhase(read(body, RunPhase.class))),
+                command(CREATE_PRODUCERS, this::createProducers),
+                command(PROBE_PRODUCERS, _ -> worker.probeProducers()),
+                command(CREATE_CONSUMERS, this::createConsumers),
+                command(PAUSE_CONSUMERS, _ -> worker.pauseConsumers()),
+                command(RESUME_CONSUMERS, _ -> worker.resumeConsumers()),
+                command(START_LOAD, this::startLoad),
+                command(ADJUST_PUBLISH_RATE, this::adjustPublishRate),
+                command(
+                        STOP_ALL,
+                        _ -> {
+                            log.info("Stop All");
+                            worker.stopAll();
+                        }),
+                command(
+                        RESET_STATS,
+                        _ -> {
+                            log.info("Reset stats");
+                            worker.resetStats();
+                        }));
+    }
+
+    private static Map.Entry<String, Route> command(String path, Command command) {
+        return Map.entry(
+                "POST " + path,
+                (exchange, body) -> {
+                    command.run(body);
+                    sendEmpty(exchange, HTTP_OK);
+                });
+    }
+
+    /**
+     * Returns the served operations, such as {@code "GET /info"}.
+     *
+     * @return the method and path of each operation
+     */
+    Set<String> operations() {
+        return routes.keySet();
+    }
+
+    private void initializeDriver(byte[] body) throws Exception {
         Path tempFile = SecureTempFiles.createFile("driver-configuration", ".yaml");
         try {
             Files.write(tempFile, body);
@@ -318,59 +322,43 @@ final class DriverProcessServer implements AutoCloseable {
         } finally {
             Files.deleteIfExists(tempFile);
         }
-        sendEmpty(exchange, HTTP_OK);
-    }
-
-    private void handleSetRunId(HttpExchange exchange, byte[] body) throws IOException {
-        JsonNode tree = mapper.readTree(body);
-        worker.setRunContext(
-                tree.isString()
-                        ? new RunContext(tree.asString(), null)
-                        : mapper.treeToValue(tree, RunContext.class));
-        sendEmpty(exchange, HTTP_OK);
     }
 
     private void handleCreateTopics(HttpExchange exchange, byte[] body) throws IOException {
-        TopicsInfo topicsInfo = mapper.readValue(body, TopicsInfo.class);
+        TopicsInfo topicsInfo = read(body, TopicsInfo.class);
         log.atInfo()
                 .setMessage("Received create topics request for topics: {}")
                 .addArgument(() -> new String(body, StandardCharsets.UTF_8))
                 .log();
-        List<String> topics = worker.createTopics(topicsInfo);
-        sendBytes(exchange, HTTP_OK, JSON_CONTENT_TYPE, writer.writeValueAsBytes(topics));
+        sendJson(exchange, worker.createTopics(topicsInfo));
     }
 
-    private void handleCreateProducers(HttpExchange exchange, byte[] body) throws IOException {
-        List<String> topics = mapper.readValue(body, new TypeReference<>() {});
+    private void createProducers(byte[] body) {
+        List<String> topics = Arrays.asList(read(body, String[].class));
         log.info("Received create producers request for topics: {}", topics);
         worker.createProducers(topics);
-        sendEmpty(exchange, HTTP_OK);
     }
 
-    private void handleCreateConsumers(HttpExchange exchange, byte[] body) throws IOException {
-        ConsumerAssignment consumerAssignment = mapper.readValue(body, ConsumerAssignment.class);
+    private void createConsumers(byte[] body) {
+        ConsumerAssignment consumerAssignment = read(body, ConsumerAssignment.class);
         log.info(
                 "Received create consumers request for topics: {}", consumerAssignment.topicsSubscriptions);
         worker.createConsumers(consumerAssignment);
-        sendEmpty(exchange, HTTP_OK);
     }
 
-    private void handleStartLoad(HttpExchange exchange, byte[] body) throws IOException {
-        ProducerWorkAssignment producerWorkAssignment =
-                mapper.readValue(body, ProducerWorkAssignment.class);
+    private void startLoad(byte[] body) throws IOException {
+        ProducerWorkAssignment producerWorkAssignment = read(body, ProducerWorkAssignment.class);
         log.info(
                 "Start load publish-rate: {} msg/s -- payloads: {}",
                 producerWorkAssignment.publishRate(),
                 producerWorkAssignment.payloads().size());
         worker.startLoad(producerWorkAssignment);
-        sendEmpty(exchange, HTTP_OK);
     }
 
-    private void handleAdjustPublishRate(HttpExchange exchange, byte[] body) throws IOException {
-        Double publishRate = mapper.readValue(body, Double.class);
+    private void adjustPublishRate(byte[] body) {
+        double publishRate = read(body, Double.class);
         log.info("Adjust publish-rate: {} msg/s", publishRate);
         worker.adjustPublishRate(publishRate);
-        sendEmpty(exchange, HTTP_OK);
     }
 
     private void handleCountersStats(HttpExchange exchange) throws IOException {
@@ -380,7 +368,7 @@ final class DriverProcessServer implements AutoCloseable {
                 stats.messagesSent(),
                 stats.messageSendErrors(),
                 stats.messagesReceived());
-        sendBytes(exchange, HTTP_OK, JSON_CONTENT_TYPE, writer.writeValueAsBytes(stats));
+        sendJson(exchange, stats);
     }
 
     private void handleInfo(HttpExchange exchange) throws IOException {
@@ -389,11 +377,15 @@ final class DriverProcessServer implements AutoCloseable {
             sendEmpty(exchange, HTTP_NOT_FOUND);
             return;
         }
-        sendBytes(exchange, HTTP_OK, JSON_CONTENT_TYPE, writer.writeValueAsBytes(info.get()));
+        sendJson(exchange, info.get());
     }
 
     private static void sendEmpty(HttpExchange exchange, int status) throws IOException {
         exchange.sendResponseHeaders(status, -1);
+    }
+
+    private static void sendJson(HttpExchange exchange, Object value) throws IOException {
+        sendBytes(exchange, HTTP_OK, JSON_CONTENT_TYPE, writer.writeValueAsBytes(value));
     }
 
     private static void sendText(HttpExchange exchange, int status, String body) throws IOException {
@@ -437,35 +429,12 @@ final class DriverProcessServer implements AutoCloseable {
         return ErrorResponse.Kind.INTERNAL;
     }
 
-    private static String describe(Throwable e, ErrorResponse.Kind kind) {
-        StringBuilder message = new StringBuilder();
-        appendDescription(message, e, "", Collections.newSetFromMap(new IdentityHashMap<>()));
-        if (!message.isEmpty()) {
-            return message.toString();
+    private static <T> T read(byte[] body, Class<T> type) {
+        T value = mapper.readValue(body, type);
+        if (value == null) { // JSON null is a malformed body, not an internal error
+            throw new IllegalArgumentException("The request body must not be null");
         }
-        return switch (kind) {
-            case INVALID_REQUEST -> "Invalid request";
-            case UNSUPPORTED -> "Unsupported capability";
-            case INTERNAL -> "Internal server error";
-        };
-    }
-
-    private static void appendDescription(
-            StringBuilder message, @Nullable Throwable failure, String relation, Set<Throwable> visited) {
-        if (failure == null || !visited.add(failure)) {
-            return;
-        }
-        String detail = failure.getMessage();
-        if (detail != null && !detail.isBlank()) {
-            if (!message.isEmpty()) {
-                message.append(" | ");
-            }
-            message.append(relation).append(detail);
-        }
-        appendDescription(message, failure.getCause(), "caused by: ", visited);
-        for (Throwable suppressed : failure.getSuppressed()) {
-            appendDescription(message, suppressed, "suppressed: ", visited);
-        }
+        return value;
     }
 
     /**

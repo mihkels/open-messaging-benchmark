@@ -30,10 +30,10 @@
 
     <properties>
         <!-- Coverage floors, see docs/development/building-the-project.md#coverage-thresholds -->
-        <jacoco.min.class>0.92</jacoco.min.class>
-        <jacoco.min.method>0.90</jacoco.min.method>
-        <jacoco.min.line>0.90</jacoco.min.line>
-        <jacoco.min.branch>0.84</jacoco.min.branch>
+        <jacoco.min.class>0.98</jacoco.min.class>
+        <jacoco.min.method>0.96</jacoco.min.method>
+        <jacoco.min.line>0.92</jacoco.min.line>
+        <jacoco.min.branch>0.85</jacoco.min.branch>
     </properties>
 
     <dependencies>
@@ -191,9 +191,13 @@
                         <configuration>
                             <targetClasses>
                                 <param>io.github.mihkels.omb.driver.*</param>
+                                <param>io.github.mihkels.omb.worker.LatencyMetric*</param>
+                                <param>io.github.mihkels.omb.worker.WorkerStats*</param>
                             </targetClasses>
                             <targetTests>
                                 <param>io.github.mihkels.omb.driver.*Test</param>
+                                <param>io.github.mihkels.omb.worker.LatencyMetricTest</param>
+                                <param>io.github.mihkels.omb.worker.WorkerStatsTest</param>
                             </targetTests>
                         </configuration>
                     </plugin>

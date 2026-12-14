@@ -577,6 +577,8 @@ impl ConsumerContext for Receiving {
 fn pin_start_positions(consumer: &BaseConsumer<Receiving>, partitions: &mut TopicPartitionList) -> KafkaResult<()> {
     let committed = consumer.committed_offsets(partitions.clone(), SETUP_TIMEOUT)?;
     for partition in committed.elements() {
+        // A failed lookup of one partition also leaves its offset invalid; the end would skip messages
+        partition.error()?;
         let start = match partition.offset() {
             Offset::Invalid => {
                 Offset::Offset(consumer.fetch_watermarks(partition.topic(), partition.partition(), SETUP_TIMEOUT)?.1)
@@ -863,6 +865,22 @@ mod tests {
         context.rebalance(&consumer, RDKafkaRespErr::RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS, &mut partitions);
         assert_eq!(*lock(&context.unpinned), [("t".to_owned(), 1)]);
         assert!(!context.ready.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_failed_offset_lookup_of_one_partition_is_not_a_missing_offset() {
+        let cluster = MockCluster::new(1).unwrap();
+        cluster.create_topic("t", 1, 1).unwrap();
+        let consumer: BaseConsumer<Receiving> = ClientConfig::new()
+            .set("bootstrap.servers", cluster.bootstrap_servers())
+            .set("group.id", "g")
+            .create_with_context(Receiving::default())
+            .unwrap();
+        let mut partitions = TopicPartitionList::new();
+        // The broker answers the request, with an error for the partition it does not have
+        partitions.add_partition("t", 9);
+        let error = pin_start_positions(&consumer, &mut partitions).unwrap_err();
+        assert!(matches!(error, KafkaError::OffsetFetch(_)), "{error:?}");
     }
 
     #[test]

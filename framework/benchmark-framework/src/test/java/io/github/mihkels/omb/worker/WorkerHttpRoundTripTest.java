@@ -364,6 +364,40 @@ class WorkerHttpRoundTripTest {
     }
 
     @Test
+    void rejectsMalformedBodiesAsInvalidRequestsWithoutJavaClassNames() throws Exception {
+        for (String path :
+                List.of(
+                        WorkerHandler.SET_RUN_ID,
+                        WorkerHandler.SET_PHASE,
+                        WorkerHandler.CREATE_TOPICS,
+                        WorkerHandler.CREATE_PRODUCERS,
+                        WorkerHandler.CREATE_CONSUMERS,
+                        WorkerHandler.START_LOAD,
+                        WorkerHandler.ADJUST_PUBLISH_RATE)) {
+            HttpResponse<String> response = rawPost(host + path, "application/json", "null");
+            assertThat(response.statusCode()).as(path).isEqualTo(400);
+            assertThat(response.body()).contains("invalid_request", "The request body must not be null");
+        }
+
+        HttpResponse<String> wrongType =
+                rawPost(
+                        host + WorkerHandler.CREATE_TOPICS,
+                        "application/json",
+                        "{\"numberOfTopics\":\"many\"}");
+        assertThat(wrongType.statusCode()).isEqualTo(400);
+        assertThat(wrongType.body())
+                .contains("Invalid value numberOfTopics")
+                .doesNotContain("io.github");
+    }
+
+    @Test
+    void acceptsAStartLoadLargerThanOneMegabyte() {
+        remote.startLoad(
+                new ProducerWorkAssignment(List.of(new byte[2_000_000]), 10, KeyDistributorType.NO_KEY));
+        verify(worker).startLoad(any());
+    }
+
+    @Test
     void returnsJsonErrorResponsesWithoutJavaClassNamesForUnsupportedCapabilities() throws Exception {
         doThrow(new UnsupportedCapabilityException("Driver does not support message headers"))
                 .when(worker)

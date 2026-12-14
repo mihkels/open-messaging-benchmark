@@ -229,10 +229,16 @@ class RunContextTest {
                 RunContext.groupByStack(List.of(java, legacyJava, rust, legacyV1));
         assertThat(grouped.keySet())
                 .containsExactly(
-                        new ClientStack("java", "java 0.6.0", null),
+                        new ClientStack("java", "java", null),
                         new ClientStack("java", null, null),
-                        new ClientStack("rust", "rust 0.1.0", "librdkafka 2.16.0"),
+                        new ClientStack("rust", "rust", "librdkafka"),
                         ClientStack.UNKNOWN);
+
+        Run newerJava = withStack("baseline-1.json", "java", "java 0.7.0", null);
+        assertThat(RunContext.groupByStack(List.of(java, newerJava))).hasSize(1);
+        assertThat(RunContext.commonStack(List.of(java, java))).isEqualTo(java.clientStack());
+        assertThat(RunContext.commonStack(List.of(java, newerJava)))
+                .isEqualTo(new ClientStack("java", "java", null));
 
         List<SettingDifference> diffs = RunContext.settingDifferences(List.of(java), List.of(rust));
         assertThat(diffs)

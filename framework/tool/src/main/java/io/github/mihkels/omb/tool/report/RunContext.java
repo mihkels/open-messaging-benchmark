@@ -222,17 +222,33 @@ final class RunContext {
     }
 
     /**
-     * Groups runs by their client stack in encounter order.
+     * Groups runs by their client stack in encounter order. Runs that only differ in SDK or client
+     * versions share a group; {@link #settingDifferences} names the versions.
      *
      * @param runs the runs to group
-     * @return the runs keyed by client stack
+     * @return the runs keyed by client stack without versions
      */
     static Map<ClientStack, List<Run>> groupByStack(List<Run> runs) {
         Map<ClientStack, List<Run>> grouped = new LinkedHashMap<>();
         for (Run run : runs) {
-            grouped.computeIfAbsent(run.clientStack(), key -> new ArrayList<>()).add(run);
+            grouped
+                    .computeIfAbsent(run.clientStack().withoutVersions(), key -> new ArrayList<>())
+                    .add(run);
         }
         return grouped;
+    }
+
+    /**
+     * Names the stack of a group from {@link #groupByStack}.
+     *
+     * @param runs the runs of one group, at least one
+     * @return the stack with versions when all runs share them, otherwise without
+     */
+    static ClientStack commonStack(List<Run> runs) {
+        ClientStack first = runs.getFirst().clientStack();
+        return runs.stream().allMatch(run -> run.clientStack().equals(first))
+                ? first
+                : first.withoutVersions();
     }
 
     /**

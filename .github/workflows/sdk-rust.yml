@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - 'sdk/rust/**'
+      # Test vectors and fixtures shared by every SDK
+      - 'sdk/java/worker-protocol/src/test/resources/golden/**'
       - 'mise.toml'
       - '.github/workflows/sdk-rust.yml'
   push:
@@ -14,6 +16,8 @@ on:
       - main
     paths:
       - 'sdk/rust/**'
+      # Test vectors and fixtures shared by every SDK
+      - 'sdk/java/worker-protocol/src/test/resources/golden/**'
       - 'mise.toml'
       - '.github/workflows/sdk-rust.yml'
 

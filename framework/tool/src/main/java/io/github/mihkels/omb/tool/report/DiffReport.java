@@ -115,7 +115,7 @@ record DiffReport(
                             : List.of();
             series.add(
                     new StackSeries(
-                            stack,
+                            RunContext.commonStack(RunContext.all(bRuns, cRuns)),
                             bRuns.stream().map(Run::name).toList(),
                             cRuns.stream().map(Run::name).toList(),
                             stackDiffs,
@@ -130,8 +130,8 @@ record DiffReport(
             settingDifferences = RunContext.settingDifferences(baseline, candidate);
             rows = series.isEmpty() ? List.of() : series.getFirst().rows();
         } else if (baselineByStack.size() == 1 && candidateByStack.size() == 1) {
-            ClientStack bStack = baselineByStack.keySet().iterator().next();
-            ClientStack cStack = candidateByStack.keySet().iterator().next();
+            ClientStack bStack = RunContext.commonStack(baseline);
+            ClientStack cStack = RunContext.commonStack(candidate);
             allWarnings.add(
                     "Client stacks differ (baseline: "
                             + bStack.displayLabel()
@@ -146,7 +146,7 @@ record DiffReport(
         } else {
             allWarnings.add(
                     "Multiple client stacks present ("
-                            + allStacks.stream().map(ClientStack::displayLabel).collect(Collectors.joining(", "))
+                            + series.stream().map(s -> s.stack().displayLabel()).collect(Collectors.joining(", "))
                             + "); each client stack is reported as a separate series and results are not"
                             + " compared across stacks.");
             settingDifferences = List.of();
@@ -166,6 +166,12 @@ record DiffReport(
 
     private static List<Map<Metric, Double>> extractAll(List<Run> runs, LatencySource source) {
         return runs.stream().map(run -> MetricExtractor.extract(run, source)).toList();
+    }
+
+    /** Returns whether any client stack has runs on both sides. */
+    boolean comparesAnyStack() {
+        return series.stream()
+                .anyMatch(s -> !s.baselineFiles().isEmpty() && !s.candidateFiles().isEmpty());
     }
 
     /** Counts the rows per status, such as "2 regressed, 1 improved, 16 unchanged". */

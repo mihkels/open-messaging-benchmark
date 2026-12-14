@@ -25,81 +25,56 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
-import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Launches a real child JVM serving the driver process HTTP protocol with configurable faults for
- * negative resilience tests.
+ * A descriptor v2 bundle whose command runs a real child JVM serving the driver process HTTP
+ * protocol with configurable faults, for negative resilience tests.
  */
-public final class FakeDriverChildProcess extends DriverProcess {
+public final class FakeDriverChildProcess {
+    /** The bundle id, for the {@code driver} key of the driver YAML. */
+    public static final String BUNDLE_ID = "fake";
 
-    private final String faultMode;
-
-    private FakeDriverChildProcess(String description, String faultMode, long maxResponseBodyBytes) {
-        super(description, maxResponseBodyBytes);
-        this.faultMode = faultMode;
-    }
+    private FakeDriverChildProcess() {}
 
     /**
-     * Creates a {@link ProcessWorker} whose child processes run {@link FakeDriverChildMain} in the
-     * requested fault mode with the given HTTP response size limit.
+     * Writes the bundle and creates a {@link ProcessWorker} that launches it in the requested fault
+     * mode with the given HTTP response size limit.
      *
-     * @param pluginsDir directory containing the fixture plugin bundle
+     * @param pluginsDir directory to write the plugin bundle to
      * @param faultMode the fault behavior to inject in the child HTTP server
      * @param maxResponseBodyBytes response size limit enforced by {@link HttpWorkerClient}
      * @return the configured worker
+     * @throws IOException if the bundle cannot be written
      */
     public static ProcessWorker newWorker(
-            Path pluginsDir, String faultMode, long maxResponseBodyBytes) {
-        return new ProcessWorker(
-                null,
-                () -> PluginRegistry.discover(List.of(pluginsDir)),
-                PluginFixtures::emptyHostRuntime,
-                desc -> new FakeDriverChildProcess(desc, faultMode, maxResponseBodyBytes));
-    }
-
-    @Override
-    void start(List<Path> classpath, Map<String, String> metricTags, BooleanSupplier closed)
-            throws IOException, InterruptedException {
-        String newToken = BearerTokenAuth.newToken();
-        Path directory = prepareWorkDir(newToken);
-        Path portFile = directory.resolve(DriverProcess.PORT_FILE);
-        Path tokenFile = directory.resolve(DriverProcess.TOKEN_FILE);
-
+            Path pluginsDir, String faultMode, long maxResponseBodyBytes) throws IOException {
         String testClasspath =
                 System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        // Absolute, because the command runs in the bundle directory
         String absoluteClasspath =
                 Arrays.stream(testClasspath.split(Pattern.quote(File.pathSeparator)))
                         .map(entry -> Path.of(entry).toAbsolutePath().normalize().toString())
                         .collect(Collectors.joining(File.pathSeparator));
-
-        List<String> command = new ArrayList<>();
-        command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-        command.add("-Xmx128m");
-        command.add("-cp");
-        command.add(absoluteClasspath);
-        command.add(FakeDriverChildMain.class.getName());
-        command.add("--port-file");
-        command.add(portFile.toString());
-        command.add("--token-file");
-        command.add(tokenFile.toString());
-        command.add("--mode");
-        command.add(faultMode);
-
-        ProcessBuilder builder =
-                new ProcessBuilder(command)
-                        .redirectOutput(ProcessBuilder.Redirect.INHERIT)
-                        .redirectError(ProcessBuilder.Redirect.INHERIT)
-                        .redirectInput(ProcessBuilder.Redirect.PIPE);
-        launchAndConnect(builder, portFile, newToken, closed);
+        Path bundle = pluginsDir.resolve(BUNDLE_ID);
+        PluginFixtures.executableScript(
+                bundle.resolve("bin/run"),
+                """
+                #!/bin/sh
+                exec "$OMB_JAVA_HOME/bin/java" -Xmx128m -cp '%s' '%s' "$@"
+                """
+                        .formatted(absoluteClasspath, FakeDriverChildMain.class.getName()));
+        PluginFixtures.v2Descriptor(bundle, BUNDLE_ID, List.of("bin/run", "--mode", faultMode), "");
+        return new ProcessWorker(
+                null,
+                () -> PluginRegistry.discover(List.of(pluginsDir)),
+                PluginFixtures::emptyHostRuntime,
+                description -> new DriverProcess(description, maxResponseBodyBytes));
     }
 
     /**
@@ -140,6 +115,7 @@ public final class FakeDriverChildProcess extends DriverProcess {
                     case "--port-file" -> portFile = Path.of(args[i + 1]);
                     case "--token-file" -> tokenFile = Path.of(args[i + 1]);
                     case "--mode" -> mode = args[i + 1];
+                    case "--tag" -> {} // Metric tags, which this child does not use
                     default -> throw new IllegalArgumentException("Unknown argument: " + args[i]);
                 }
             }

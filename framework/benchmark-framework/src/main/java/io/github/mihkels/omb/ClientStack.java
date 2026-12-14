@@ -14,7 +14,10 @@
 package io.github.mihkels.omb;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,6 +33,8 @@ public record ClientStack(@Nullable String runtime, @Nullable String sdk, @Nulla
 
     /** Stack used when a result carries no runtime, SDK, or client metadata. */
     public static final ClientStack UNKNOWN = new ClientStack(null, null, null);
+
+    private static final Pattern VERSION = Pattern.compile(" v?\\d\\S*");
 
     public ClientStack {
         runtime = normalize(runtime);
@@ -59,6 +64,26 @@ public record ClientStack(@Nullable String runtime, @Nullable String sdk, @Nulla
             return UNKNOWN;
         }
         return new ClientStack(metadata.workerRuntime(), metadata.workerSdk(), metadata.workerClient());
+    }
+
+    /**
+     * Returns the stack without versions, such as {@code java / kafka-clients}. Releases of one stack
+     * are comparable: finding what an upgrade changed is the point of comparing them.
+     *
+     * @return the stack with the versions removed from the SDKs and client libraries
+     */
+    public ClientStack withoutVersions() {
+        return new ClientStack(runtime, withoutVersions(sdk), withoutVersions(client));
+    }
+
+    // Values are "<name> <version>" pairs, one per distinct worker value; KoP joins two with " / "
+    private static @Nullable String withoutVersions(@Nullable String value) {
+        return value == null
+                ? null
+                : Arrays.stream(value.split(","))
+                        .map(part -> VERSION.matcher(part.strip()).replaceAll(""))
+                        .distinct()
+                        .collect(Collectors.joining(","));
     }
 
     /**

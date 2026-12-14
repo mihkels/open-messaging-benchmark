@@ -14,7 +14,7 @@ limitations under the License.
 
 # ADR 0024: Move broker drivers to a separate repository
 
-- **Status:** Proposed
+- **Status:** Superseded by [ADR 0025](0025-monorepo-build-roots.md), before any driver moved
 - **Date:** 2026-12-02
 - **Issue:** [#623](https://github.com/mihkels/open-messaging-benchmark/issues/623), clarified in
   [#651](https://github.com/mihkels/open-messaging-benchmark/issues/651), part of the epic

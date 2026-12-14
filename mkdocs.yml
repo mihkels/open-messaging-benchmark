@@ -221,5 +221,6 @@ nav:
             - "ADR 0022: Invalid on schedule lag": development/adr/0022-invalid-on-schedule-lag.md
             - "ADR 0023: Driver protocol and SDKs": development/adr/0023-language-neutral-driver-protocol.md
             - "ADR 0024: Drivers repository": development/adr/0024-separate-drivers-repository.md
+            - "ADR 0025: Monorepo build roots": development/adr/0025-monorepo-build-roots.md
   - Blog:
     - blog/index.md

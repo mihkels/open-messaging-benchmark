@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -223,6 +224,41 @@ class BundleLauncherParityTest {
         assertThat(logFile).isRegularFile();
         String logContents = Files.readString(logFile);
         assertThat(logContents).contains("\"@timestamp\"");
+    }
+
+    @Test
+    void passesLibThenExtJarsInSortedOrder() throws Exception {
+        Path plugins = dir.resolve("classpath-plugins");
+        Path bundleDir = plugins.resolve("order");
+        String driverClass = "fixture.order.OrderDriver";
+        PluginFixtures.v2JavaBundle(
+                bundleDir,
+                "order",
+                List.of(),
+                Map.of(
+                        driverClass,
+                        driverSource(driverClass, "System.getProperty(\"java.class.path\") + \":\"", "")),
+                List.of());
+        for (String jar : List.of("lib/b.jar", "lib/a.jar", "lib/a-b.jar", "lib/Z.jar", "ext/a.jar")) {
+            PluginFixtures.writeJar(bundleDir.resolve(jar), Map.of());
+        }
+        Path config =
+                Files.writeString(
+                        dir.resolve("order.yaml"),
+                        "name: order\ndriver: order\ndriverClass: " + driverClass + "\n");
+        List<String> expected = new ArrayList<>(List.of("."));
+        try (Stream<Path> lib = Files.list(bundleDir.resolve("lib"))) {
+            lib.map(jar -> "lib/" + jar.getFileName()).sorted().forEach(expected::add);
+        }
+        expected.add("ext/a.jar");
+
+        try (ProcessWorker worker =
+                new ProcessWorker(() -> PluginRegistry.discover(List.of(plugins)))) {
+            worker.initializeDriver(config);
+
+            assertThat(worker.createTopics(new TopicsInfo(1, 1)).getFirst())
+                    .startsWith(String.join(":", expected) + ":");
+        }
     }
 
     private static String runDriverProcessMain(Path bundleDir, List<String> command)

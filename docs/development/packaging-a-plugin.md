@@ -121,7 +121,8 @@ self-contained `descriptorVersion: 2` bundle without the benchmark's parent POM.
 
 - depends on `io.github.mihkels.omb:sdk-java` (version property `omb.version`, kept in sync
   by release-please) in default `compile` scope;
-- ships `src/main/plugin/bin/run.sh` (`0755`) setting `-cp '.:lib/*:ext/*'` and launching
+- ships `src/main/plugin/bin/run.sh` (`0755`) putting `.`, then the sorted
+  `lib/*.jar` and `ext/*.jar`, on the classpath and launching
   `io.github.mihkels.omb.worker.DriverProcessMain "$@"`;
 - bundles `commons-lang3` and `sdk-java`'s runtime closure in `lib/`;
 - copies the driver jar into `target/omb-plugin/lib/`.
@@ -173,7 +174,8 @@ To migrate an external Java plugin from `descriptorVersion: 1` to `descriptorVer
    copy your built driver jar into `target/omb-plugin/lib/` instead of the bundle root.
 2. **Add an executable launcher (`bin/run.sh`, mode `0755`).** It should resolve Java via
    `OMB_JAVA_HOME` (falling back to `JAVA_HOME` and `java`), apply JVM flags (`OMB_DRIVER_JVM_OPTS`
-   when set), pass `OMB_LOG_DIR`/`OMB_LOG_FORMAT`, set `-cp '.:lib/*:ext/*'`, and `exec`
+   when set), pass `OMB_LOG_DIR`/`OMB_LOG_FORMAT`, put `.`, then the sorted `lib/*.jar`
+   and `ext/*.jar`, on the classpath (Java expands a `lib/*` wildcard in an unspecified order), and `exec`
    `io.github.mihkels.omb.worker.DriverProcessMain "$@"`. See
    [`examples/external-driver-plugin/src/main/plugin/bin/run.sh`](https://github.com/mihkels/open-messaging-benchmark/blob/main/examples/external-driver-plugin/src/main/plugin/bin/run.sh).
 3. **Update `plugin.yaml` to `descriptorVersion: 2`.** Replace `driverApiVersion`, `drivers`,

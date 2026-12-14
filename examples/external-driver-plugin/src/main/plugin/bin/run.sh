@@ -32,9 +32,22 @@ if [ -n "${OMB_LOG_FORMAT:-}" ]; then
     log_opts+=("-Domb.log.format=${OMB_LOG_FORMAT}")
 fi
 
+# Java expands a classpath wildcard in directory order, which differs between hosts. Sort the jars, so
+# that the same one wins wherever two of them contain the same class.
+build_classpath() {
+    local LC_ALL=C jar
+    classpath=.
+    for jar in lib/*.jar ext/*.jar; do
+        if [ -f "$jar" ]; then
+            classpath+=":$jar"
+        fi
+    done
+}
+build_classpath
+
 # shellcheck disable=SC2086
 exec "$java_bin" \
     ${OMB_DRIVER_JVM_OPTS:--XX:+UseG1GC --enable-native-access=ALL-UNNAMED} \
     ${log_opts[@]+"${log_opts[@]}"} \
-    -cp '.:lib/*:ext/*' \
+    -cp "$classpath" \
     io.github.mihkels.omb.worker.DriverProcessMain ${@+"$@"}

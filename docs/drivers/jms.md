@@ -92,8 +92,8 @@ provider.
 
 ### Provider jars and `ext/`
 
-The Java launcher passes `-cp '.:lib/*:ext/*'`: every jar in the JMS bundle's `ext/` directory is
-loaded by the driver process. The plugin does not ship any provider or admin delegate jars. Put the
+The Java launcher puts `lib/*.jar` and then `ext/*.jar` on the classpath, each sorted by name, so every
+jar in the JMS bundle's `ext/` directory is loaded by the driver process. The plugin does not ship any provider or admin delegate jars. Put the
 provider jar, with all its dependencies (an "all" or fat jar), plus any admin delegate driver jars
 (see [Admin delegate](#admin-delegate)), in:
 

@@ -82,8 +82,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-distribution-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-distribution-
+          key: maven-${{ runner.os }}-drivers-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-drivers-
 
       # Pull requests package the drivers they change, or Kafka alone, because an image needs a driver.
       # Changes to the image build itself package every driver.
@@ -111,6 +111,7 @@ jobs:
         run: |
           if [[ "$REF_TYPE" == "tag" ]]; then
             package/build-dist.sh --verify
+            mvn -f e2e-tests verify
           else
             package/build-dist.sh "$DRIVERS"
           fi

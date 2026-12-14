@@ -182,6 +182,7 @@ nav:
         - CLI: reference/cli.md
         - Driver protocol: reference/driver-protocol.md
         - Driver protocol semantics: reference/driver-protocol-semantics.md
+        - Loopback driver: reference/loopback-driver.md
         - Workload schema: reference/workload-schema.md
         - Runtime and plugins: reference/runtime-and-plugins.md
         - Results schema: reference/results-schema.md

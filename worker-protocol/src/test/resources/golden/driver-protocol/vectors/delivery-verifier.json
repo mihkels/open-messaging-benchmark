@@ -1,0 +1,306 @@
+{
+  "clauseIds" : [ "SEM-VER-07", "SEM-VER-08", "SEM-VER-05" ],
+  "description" : "Delivery verification sliding window (65536 sequences per producerId per (topic, subscription)) covering ordered, duplicate, out-of-order, window eviction, multiple producers, and ignored payloads.",
+  "cases" : [ {
+    "name" : "ordered-sequences",
+    "events" : [ {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 1,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAEAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 2,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAIAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 3,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAMAAAAA",
+      "expectedOutcome" : "NEW"
+    } ],
+    "expectedCounters" : {
+      "delivered" : 4,
+      "duplicated" : 0,
+      "outOfOrder" : 0
+    }
+  }, {
+    "name" : "immediate-duplicate",
+    "events" : [ {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "DUPLICATE"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 1,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAEAAAAA",
+      "expectedOutcome" : "NEW"
+    } ],
+    "expectedCounters" : {
+      "delivered" : 2,
+      "duplicated" : 1,
+      "outOfOrder" : 0
+    }
+  }, {
+    "name" : "out-of-order-in-window",
+    "events" : [ {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 2,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAIAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 1,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAEAAAAA",
+      "expectedOutcome" : "NEW_OUT_OF_ORDER"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 3,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAMAAAAA",
+      "expectedOutcome" : "NEW"
+    } ],
+    "expectedCounters" : {
+      "delivered" : 4,
+      "duplicated" : 0,
+      "outOfOrder" : 1
+    }
+  }, {
+    "name" : "duplicate-in-window",
+    "events" : [ {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 3,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAMAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 1,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAEAAAAA",
+      "expectedOutcome" : "NEW_OUT_OF_ORDER"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 1,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAEAAAAA",
+      "expectedOutcome" : "DUPLICATE"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 2,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAIAAAAA",
+      "expectedOutcome" : "NEW_OUT_OF_ORDER"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 3,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAMAAAAA",
+      "expectedOutcome" : "DUPLICATE"
+    } ],
+    "expectedCounters" : {
+      "delivered" : 4,
+      "duplicated" : 2,
+      "outOfOrder" : 2
+    }
+  }, {
+    "name" : "sequence-jump-evicts-old-slots",
+    "events" : [ {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 5,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAUAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 65538,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAABAAIAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 5,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAUAAAAA",
+      "expectedOutcome" : "DUPLICATE"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 4,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAQAAAAA",
+      "expectedOutcome" : "NEW_OUT_OF_ORDER"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 2,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAAAAIAAAAA",
+      "expectedOutcome" : "DUPLICATE"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 655360,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAKAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 655359,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAAJ//8AAAAA",
+      "expectedOutcome" : "NEW_OUT_OF_ORDER"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : 1,
+      "sequence" : 65538,
+      "payloadBase64" : "T01CVgAAAAAAAAABAAAAAAABAAIAAAAA",
+      "expectedOutcome" : "DUPLICATE"
+    } ],
+    "expectedCounters" : {
+      "delivered" : 6,
+      "duplicated" : 3,
+      "outOfOrder" : 2
+    }
+  }, {
+    "name" : "multiple-producers-and-subscriptions",
+    "events" : [ {
+      "topic" : "t",
+      "subscription" : "sub-a",
+      "producerId" : 10,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAAKAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "sub-a",
+      "producerId" : 20,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAAUAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "sub-a",
+      "producerId" : 10,
+      "sequence" : 1,
+      "payloadBase64" : "T01CVgAAAAAAAAAKAAAAAAAAAAEAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t",
+      "subscription" : "sub-a",
+      "producerId" : 20,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAAUAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "DUPLICATE"
+    }, {
+      "topic" : "t",
+      "subscription" : "sub-b",
+      "producerId" : 10,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAAKAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    }, {
+      "topic" : "t2",
+      "subscription" : "sub-a",
+      "producerId" : 10,
+      "sequence" : 0,
+      "payloadBase64" : "T01CVgAAAAAAAAAKAAAAAAAAAAAAAAAA",
+      "expectedOutcome" : "NEW"
+    } ],
+    "expectedCounters" : {
+      "delivered" : 5,
+      "duplicated" : 1,
+      "outOfOrder" : 0
+    }
+  }, {
+    "name" : "short-and-wrong-magic-ignored",
+    "events" : [ {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : null,
+      "sequence" : null,
+      "payloadBase64" : "AAAAAAAAAAAAAA==",
+      "expectedOutcome" : "IGNORED"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : null,
+      "sequence" : null,
+      "payloadBase64" : "T01CVgAAAAAAAAAAAAAAAAAAAA==",
+      "expectedOutcome" : "IGNORED"
+    }, {
+      "topic" : "t",
+      "subscription" : "s",
+      "producerId" : null,
+      "sequence" : null,
+      "payloadBase64" : "T01CWAAAAAAAAAABAAAAAAAAAAA=",
+      "expectedOutcome" : "IGNORED"
+    } ],
+    "expectedCounters" : {
+      "delivered" : 0,
+      "duplicated" : 0,
+      "outOfOrder" : 0
+    }
+  } ]
+}

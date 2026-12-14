@@ -85,7 +85,8 @@ renumbered**; retired rules remain marked deprecated rather than having their nu
   µs (12 h) to `43_200_000_000` µs. Failed sends must not record latency samples.
 - **SEM-LAT-07:** Every latency histogram serialized on the wire is encoded as base64 without padding
   or whitespace requirements beyond standard base64 over an **HdrHistogram V2 compressed** byte
-  buffer (`encodeIntoCompressedByteBuffer`).
+  buffer (`encodeIntoCompressedByteBuffer`). Any zlib implementation and level is valid, so two
+  encodings are compared by the histogram they decode to, never byte by byte.
 - **SEM-LAT-08:** `GET /period-stats` drains and resets the interval views of the four worker-level
   histograms covering samples recorded since the previous `GET /period-stats` or `POST /reset-stats`.
 - **SEM-LAT-09:** `GET /cumulative-latencies` drains and resets the cumulative views of the four

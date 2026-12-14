@@ -24,6 +24,7 @@ class PayloadSamplerTest {
     private final byte[] small = new byte[1];
     private final byte[] large = new byte[2];
 
+    // SEM-MSG-05: weighted selection excludes zero-weight buckets
     @Test
     void picksOnlyPayloadsWithWeight() {
         PayloadSampler sampler = PayloadSampler.of(List.of(small, large), new int[] {0, 3});

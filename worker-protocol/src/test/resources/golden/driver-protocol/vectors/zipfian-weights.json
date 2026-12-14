@@ -1,0 +1,60 @@
+{
+  "clauseIds" : [ "SEM-MSG-03" ],
+  "description" : "Zipfian key distribution key naming (zipf-0..zipf-(keys-1)), normalized probabilities (i + 1)^(-exponent), CDF, and parameter validation bounds.",
+  "cases" : [ {
+    "name" : "single-key",
+    "keys" : 1,
+    "exponent" : 0.99,
+    "valid" : true,
+    "expectedKeys" : [ "zipf-0" ],
+    "expectedProbabilities" : [ 1.0 ],
+    "expectedCdf" : [ 1.0 ]
+  }, {
+    "name" : "uniform-exponent-zero",
+    "keys" : 4,
+    "exponent" : 0.0,
+    "valid" : true,
+    "expectedKeys" : [ "zipf-0", "zipf-1", "zipf-2", "zipf-3" ],
+    "expectedProbabilities" : [ 0.25, 0.25, 0.25, 0.25 ],
+    "expectedCdf" : [ 0.25, 0.5, 0.75, 1.0 ]
+  }, {
+    "name" : "default-skew-5-keys",
+    "keys" : 5,
+    "exponent" : 0.99,
+    "valid" : true,
+    "expectedKeys" : [ "zipf-0", "zipf-1", "zipf-2", "zipf-3", "zipf-4" ],
+    "expectedProbabilities" : [ 0.43530722445711534, 0.2191675128234391, 0.14670530975467175, 0.11034597171484453, 0.08847398124992921 ],
+    "expectedCdf" : [ 0.43530722445711534, 0.6544747372805544, 0.8011800470352262, 0.9115260187500707, 1.0 ]
+  }, {
+    "name" : "steep-skew-8-keys",
+    "keys" : 8,
+    "exponent" : 1.5,
+    "valid" : true,
+    "expectedKeys" : [ "zipf-0", "zipf-1", "zipf-2", "zipf-3", "zipf-4", "zipf-5", "zipf-6", "zipf-7" ],
+    "expectedProbabilities" : [ 0.5190284444363219, 0.1835042663448142, 0.09988707070412774, 0.06487855555454024, 0.04642331536062353, 0.03531541252387442, 0.028024901782596198, 0.022938033293101776 ],
+    "expectedCdf" : [ 0.5190284444363219, 0.7025327107811361, 0.8024197814852638, 0.8672983370398041, 0.9137216524004276, 0.949037064924302, 0.9770619667068982, 1.0 ]
+  }, {
+    "name" : "ten-keys-default-skew",
+    "keys" : 10,
+    "exponent" : 0.99,
+    "valid" : true,
+    "expectedKeys" : [ "zipf-0", "zipf-1", "zipf-2", "zipf-3", "zipf-4", "zipf-5", "zipf-6", "zipf-7", "zipf-8", "zipf-9" ],
+    "expectedProbabilities" : [ 0.3382826891156122, 0.17031781564653867, 0.11400653125672704, 0.08575123486940958, 0.06875423749586497, 0.05739975469583804, 0.049275690035027575, 0.04317384093798461, 0.03842197542880779, 0.034616230518189496 ],
+    "expectedCdf" : [ 0.3382826891156122, 0.5086005047621509, 0.6226070360188779, 0.7083582708882875, 0.7771125083841525, 0.8345122630799905, 0.8837879531150181, 0.9269617940530027, 0.9653837694818105, 1.0 ]
+  }, {
+    "name" : "zero-keys",
+    "keys" : 0,
+    "exponent" : 0.99,
+    "valid" : false
+  }, {
+    "name" : "exceeds-max-keys",
+    "keys" : 1000001,
+    "exponent" : 0.99,
+    "valid" : false
+  }, {
+    "name" : "negative-exponent",
+    "keys" : 10,
+    "exponent" : -0.1,
+    "valid" : false
+  } ]
+}

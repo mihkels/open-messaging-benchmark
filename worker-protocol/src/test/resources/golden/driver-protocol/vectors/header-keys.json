@@ -1,0 +1,60 @@
+{
+  "clauseIds" : [ "SEM-MSG-04" ],
+  "description" : "Message header key names (omb_h0..omb_h{count-1}), 64-entry pool size, ASCII alphanumeric value alphabet, send-index cycling, and validation bounds.",
+  "cases" : [ {
+    "name" : "single-zero-length-value",
+    "count" : 1,
+    "valueSize" : 0,
+    "valid" : true,
+    "expectedPoolSize" : 64,
+    "expectedKeys" : [ "omb_h0" ],
+    "allowedAlphabet" : "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "sampleSendIndices" : [ 0, 1, 63, 64, 65, 127 ],
+    "expectedPoolIndices" : [ 0, 1, 63, 0, 1, 63 ]
+  }, {
+    "name" : "single-8-byte-value",
+    "count" : 1,
+    "valueSize" : 8,
+    "valid" : true,
+    "expectedPoolSize" : 64,
+    "expectedKeys" : [ "omb_h0" ],
+    "allowedAlphabet" : "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "sampleSendIndices" : [ 0, 1, 63, 64, 65, 127 ],
+    "expectedPoolIndices" : [ 0, 1, 63, 0, 1, 63 ]
+  }, {
+    "name" : "three-headers-16-bytes",
+    "count" : 3,
+    "valueSize" : 16,
+    "valid" : true,
+    "expectedPoolSize" : 64,
+    "expectedKeys" : [ "omb_h0", "omb_h1", "omb_h2" ],
+    "allowedAlphabet" : "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "sampleSendIndices" : [ 0, 1, 63, 64, 65, 127 ],
+    "expectedPoolIndices" : [ 0, 1, 63, 0, 1, 63 ]
+  }, {
+    "name" : "five-headers-4-bytes",
+    "count" : 5,
+    "valueSize" : 4,
+    "valid" : true,
+    "expectedPoolSize" : 64,
+    "expectedKeys" : [ "omb_h0", "omb_h1", "omb_h2", "omb_h3", "omb_h4" ],
+    "allowedAlphabet" : "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "sampleSendIndices" : [ 0, 1, 63, 64, 65, 127 ],
+    "expectedPoolIndices" : [ 0, 1, 63, 0, 1, 63 ]
+  }, {
+    "name" : "zero-count",
+    "count" : 0,
+    "valueSize" : 4,
+    "valid" : false
+  }, {
+    "name" : "negative-count",
+    "count" : -1,
+    "valueSize" : 4,
+    "valid" : false
+  }, {
+    "name" : "negative-value-size",
+    "count" : 1,
+    "valueSize" : -1,
+    "valid" : false
+  } ]
+}

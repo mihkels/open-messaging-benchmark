@@ -76,17 +76,24 @@ public final class DriverProcessMain {
      * @return the parsed path
      * @throws IllegalArgumentException if the flag was already given
      */
-    static Path once(@Nullable Path current, String flag, String value) {
+    private static Path once(@Nullable Path current, String flag, String value) {
         if (current != null) {
             throw new IllegalArgumentException(flag + " given more than once");
         }
         return Path.of(value);
     }
 
-    // DriverProcessServer lives for the whole process; closed by the shutdown hook
-    @SuppressWarnings("java:S2095")
-    public static void main(String[] args) throws Exception {
-        disableConfigFileLookups();
+    record Arguments(Path portFile, Path tokenFile, Tags tags) {}
+
+    /**
+     * Parses the launch flags. Unknown arguments are ignored.
+     *
+     * @param args the command line
+     * @return the parsed flags
+     * @throws IllegalArgumentException if a required flag is missing, a file flag is repeated or a
+     *     tag is malformed
+     */
+    static Arguments parse(String... args) {
         Path portFile = null;
         Path tokenFile = null;
         List<String> tags = new ArrayList<>();
@@ -106,11 +113,27 @@ public final class DriverProcessMain {
             }
         }
         if (portFile == null || tokenFile == null) {
-            System.err.println("Usage: DriverProcessMain --port-file <file> --token-file <file>");
+            throw new IllegalArgumentException("--port-file and --token-file are required");
+        }
+        return new Arguments(portFile, tokenFile, commonTags(tags));
+    }
+
+    // DriverProcessServer lives for the whole process; closed by the shutdown hook
+    @SuppressWarnings("java:S2095")
+    public static void main(String[] args) throws Exception {
+        disableConfigFileLookups();
+        Arguments arguments;
+        try {
+            arguments = parse(args);
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            System.err.println(
+                    "Usage: DriverProcessMain --port-file <file> --token-file <file> [--tag <key>=<value>]...");
             System.exit(2);
             return;
         }
-        String token = DriverProcessServer.readToken(tokenFile);
+        Path portFile = arguments.portFile();
+        String token = DriverProcessServer.readToken(arguments.tokenFile());
 
         Thread supervisorMonitor =
                 Thread.ofPlatform()
@@ -121,7 +144,7 @@ public final class DriverProcessMain {
         PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         MeterRegistry registry = OtlpExport.withOtlp(prometheus, System.getenv());
         // Common tags only reach meters registered after them, so they are set before any meter
-        registry.config().commonTags(commonTags(tags));
+        registry.config().commonTags(arguments.tags());
         new JvmResourceMetrics().bindTo(registry, "driver");
         LocalWorker worker = new LocalWorker(registry);
         DriverProcessServer server = new DriverProcessServer(worker, prometheus::scrape, token);

@@ -180,6 +180,7 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    // SEM-MSG-02: per-producer KEY_ROUND_ROBIN cycles the 10_000-key pool
     @Test
     void producersDoNotShareAKeyDistributor() throws Exception {
         int producerCount = Runtime.getRuntime().availableProcessors() * 2 + 1;
@@ -262,6 +263,7 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    // SEM-MSG-08: pauseConsumers blocks callbacks after recording until resumed or stopped
     @Test
     void resumesPausedCallbacksBeforeReset() throws Exception {
         Scenario scenario = new Scenario(List.of());
@@ -1122,6 +1124,8 @@ class LocalWorkerLifecycleTest {
                 .hasMessageContaining("closed");
     }
 
+    // SEM-RATE-07, SEM-VER-05, SEM-VER-08: DELIVERY_DRAIN stops sends; unstamped messages ignored;
+    // delivery counters track delivered, duplicated, and outOfOrder
     @Test
     void countsDroppedDuplicatedAndReorderedMessagesExactly() throws Exception {
         Scenario scenario = new Scenario(List.of());
@@ -1198,6 +1202,7 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    // SEM-VER-01: verifyDelivery rejects payloads shorter than 20 bytes before starting load
     @Test
     void rejectsPayloadsTooShortForTheDeliveryStamp() throws Exception {
         BenchmarkProducer producer = mock(BenchmarkProducer.class);
@@ -1211,6 +1216,7 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    // SEM-MSG-04: sends pre-generated omb_h* headers when the driver supports them
     @Test
     void sendsGeneratedHeadersWhenTheDriverSupportsThem() throws Exception {
         List<Map<String, byte[]>> sent = new CopyOnWriteArrayList<>();
@@ -1232,6 +1238,7 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    // SEM-ERR-02: refuses headers when capabilities.headers is false
     @Test
     void rejectsHeadersBeforeLoadWhenTheDriverDoesNotSupportThem() throws Exception {
         BenchmarkProducer producer = mock(BenchmarkProducer.class);
@@ -1285,6 +1292,7 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    // SEM-ERR-02: refuses partitionTelemetry when capabilities.partitionTelemetry is false
     @Test
     void rejectsPartitionTelemetryWhenTheDriverDoesNotSupportIt() throws Exception {
         BenchmarkProducer producer = mock(BenchmarkProducer.class);
@@ -1302,6 +1310,7 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    // SEM-ERR-02: refuses sharedSubscriptions when capabilities.sharedSubscriptions is false
     @Test
     void rejectsSharedSubscriptionsWhenTheDriverDoesNotSupportThem() throws Exception {
         AtomicInteger consumerCreations = new AtomicInteger();
@@ -1334,6 +1343,8 @@ class LocalWorkerLifecycleTest {
         }
     }
 
+    // PROTO-HTTP-03, SEM-ERR-06: GET /info pre-init, post-init, and post-stop lifecycle and matching
+    // capabilities
     @Test
     void reportsPreInitPostInitAndRetainedInfoAcrossStopAll() throws Exception {
         try (LocalWorker worker = new LocalWorker()) {

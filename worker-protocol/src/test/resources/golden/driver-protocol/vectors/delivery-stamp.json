@@ -1,0 +1,81 @@
+{
+  "clauseIds" : [ "SEM-VER-03", "SEM-VER-05" ],
+  "description" : "20-byte big-endian OMBV delivery stamp encode/decode vectors, including template preservation, signed 64-bit producerId, and short/non-magic rejection.",
+  "cases" : [ {
+    "name" : "zero-ids-20-bytes",
+    "kind" : "roundTrip",
+    "producerId" : 0,
+    "sequence" : 0,
+    "templateBase64" : "AAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "payloadHex" : "4f4d425600000000000000000000000000000000",
+    "payloadBase64" : "T01CVgAAAAAAAAAAAAAAAAAAAAA=",
+    "expectedIsStamped" : true,
+    "expectedProducerId" : 0,
+    "expectedSequence" : 0
+  }, {
+    "name" : "preserves-suffix-and-big-endian-fields",
+    "kind" : "roundTrip",
+    "producerId" : 72623859790382856,
+    "sequence" : 258,
+    "templateBase64" : "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=",
+    "payloadHex" : "4f4d425601020304050607080000000000000102abababababababababababab",
+    "payloadBase64" : "T01CVgECAwQFBgcIAAAAAAAAAQKrq6urq6urq6urq6s=",
+    "expectedIsStamped" : true,
+    "expectedProducerId" : 72623859790382856,
+    "expectedSequence" : 258
+  }, {
+    "name" : "negative-producer-id-and-65536-sequence",
+    "kind" : "roundTrip",
+    "producerId" : -1,
+    "sequence" : 65536,
+    "templateBase64" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+    "payloadHex" : "4f4d4256ffffffffffffffff000000000001000014151617",
+    "payloadBase64" : "T01CVv//////////AAAAAAABAAAUFRYX",
+    "expectedIsStamped" : true,
+    "expectedProducerId" : -1,
+    "expectedSequence" : 65536
+  }, {
+    "name" : "max-signed-sequence",
+    "kind" : "roundTrip",
+    "producerId" : 42,
+    "sequence" : 9223372036854775807,
+    "templateBase64" : "VVVVVVVVVVVVVVVVVVVVVVVVVVU=",
+    "payloadHex" : "4f4d4256000000000000002a7fffffffffffffff",
+    "payloadBase64" : "T01CVgAAAAAAAAAqf/////////8=",
+    "expectedIsStamped" : true,
+    "expectedProducerId" : 42,
+    "expectedSequence" : 9223372036854775807
+  }, {
+    "name" : "short-19-bytes-with-magic-prefix",
+    "kind" : "decode",
+    "payloadHex" : "4f4d4256000000000000000000000000000000",
+    "payloadBase64" : "T01CVgAAAAAAAAAAAAAAAAAAAA==",
+    "expectedIsStamped" : false,
+    "expectedProducerId" : null,
+    "expectedSequence" : null
+  }, {
+    "name" : "short-10-byte-probe",
+    "kind" : "decode",
+    "payloadHex" : "00000000000000000000",
+    "payloadBase64" : "AAAAAAAAAAAAAA==",
+    "expectedIsStamped" : false,
+    "expectedProducerId" : null,
+    "expectedSequence" : null
+  }, {
+    "name" : "empty-payload",
+    "kind" : "decode",
+    "payloadHex" : "",
+    "payloadBase64" : "",
+    "expectedIsStamped" : false,
+    "expectedProducerId" : null,
+    "expectedSequence" : null
+  }, {
+    "name" : "wrong-magic-20-bytes",
+    "kind" : "decode",
+    "payloadHex" : "4f4d425800000000000000070000000000000009",
+    "payloadBase64" : "T01CWAAAAAAAAAAHAAAAAAAAAAk=",
+    "expectedIsStamped" : false,
+    "expectedProducerId" : null,
+    "expectedSequence" : null
+  } ]
+}

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 
 class WorkerStatsTest {
 
+    // SEM-LAT-11: PeriodStats.load samples interval CPU and GC fractions
     @Test
     void periodStatsCarryThisJvmsCpuAndGcLoad() {
         PrometheusMeterRegistry registry = new PrometheusMeterRegistry(key -> null);
@@ -63,6 +64,8 @@ class WorkerStatsTest {
         }
     }
 
+    // SEM-LAT-01, SEM-LAT-02, SEM-LAT-03, SEM-LAT-04, SEM-LAT-08, SEM-STAT-01: microsecond
+    // truncation, publish/delay/schedule latencies, and interval reset on GET /period-stats
     @Test
     void stalledScheduleAppearsInCorrectedTailButNotServiceTime() {
         PrometheusMeterRegistry registry = new PrometheusMeterRegistry(key -> null);
@@ -126,6 +129,7 @@ class WorkerStatsTest {
         }
     }
 
+    // SEM-STAT-03: sendErrorReasons retained across periods until reset
     @Test
     void keepsTheLastSendErrorReasonUntilReset() {
         PrometheusMeterRegistry registry = new PrometheusMeterRegistry(key -> null);
@@ -153,6 +157,7 @@ class WorkerStatsTest {
         }
     }
 
+    // SEM-STAT-02: monotonic run totals in CountersStats and PeriodStats
     @Test
     void resetClearsErrorTotalsForTheNextRun() {
         PrometheusMeterRegistry registry = new PrometheusMeterRegistry(key -> null);

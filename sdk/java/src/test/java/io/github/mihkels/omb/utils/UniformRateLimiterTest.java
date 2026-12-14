@@ -40,6 +40,7 @@ class UniformRateLimiterTest {
         assertThat(new UniformRateLimiter(1000).getIntervalNs()).isEqualTo(SECONDS.toNanos(1) / 1000);
     }
 
+    // SEM-RATE-03: lazy startNs anchored on first acquire and spaced by k * intervalNs
     @Test
     void acquireSlowSingleThread() {
         LongSupplier mockClock = mock(LongSupplier.class);
@@ -84,6 +85,7 @@ class UniformRateLimiterTest {
         assertThat(rateLimiter.acquire()).isEqualTo(MILLISECONDS.toNanos(3500));
     }
 
+    // SEM-RATE-03: unstarted schedule stays lazy until first acquire
     @Test
     void setRateBeforeTheFirstAcquireStartsOnTheFirstAcquire() {
         AtomicLong clock = new AtomicLong(SECONDS.toNanos(1));
@@ -104,6 +106,7 @@ class UniformRateLimiterTest {
         assertThat(rateLimiter.getOpsPerSec()).isEqualTo(1000.0d);
     }
 
+    // SEM-RATE-05: early slots sleep interruptibly until intendedSendTime
     @Test
     void interruptibleSleepNs() throws InterruptedException {
         long start = System.nanoTime();
@@ -140,6 +143,7 @@ class UniformRateLimiterTest {
                 .isInstanceOf(InterruptedException.class);
     }
 
+    // SEM-RATE-01: publishRate must be finite and strictly greater than 0
     @Test
     void cinitExceptions() {
         assertThatCode(() -> new UniformRateLimiter(Double.NaN))

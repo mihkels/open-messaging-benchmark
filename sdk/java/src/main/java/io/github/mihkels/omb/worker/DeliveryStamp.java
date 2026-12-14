@@ -45,7 +45,12 @@ public final class DeliveryStamp {
     }
 
     DeliveryStamp(long producerId) {
+        this(producerId, 0);
+    }
+
+    DeliveryStamp(long producerId, long firstSequence) {
         this.producerId = producerId;
+        this.nextSequence = firstSequence;
     }
 
     /**

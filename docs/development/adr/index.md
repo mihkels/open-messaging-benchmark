@@ -43,7 +43,8 @@ supersedes the old one.
 | [0021](0021-rust-worker-behind-worker-api.md)    | Add an optional Rust worker behind the existing worker API                        | Accepted              |
 | [0022](0022-invalid-on-schedule-lag.md)          | Mark runs that fall behind their schedule as invalid                              | Accepted, implemented |
 | [0023](0023-language-neutral-driver-protocol.md) | Run drivers in any language behind a driver process protocol and language SDKs    | Proposed              |
-| [0024](0024-separate-drivers-repository.md)      | Move broker drivers to a separate repository                                      | Proposed              |
+| [0024](0024-separate-drivers-repository.md)      | Move broker drivers to a separate repository                                      | Superseded by 0025    |
+| [0025](0025-monorepo-build-roots.md)             | Keep drivers in this repository and build each area on its own                    | Accepted              |
 
 ADRs 0002 to 0020 were written after the fact from the issues, pull requests and git history named
 in each record. Where no reason was written down at the time, the ADR says so.

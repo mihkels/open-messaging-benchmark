@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,19 +28,26 @@ import static org.mockito.Mockito.when;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
 import io.github.mihkels.omb.driver.ConsumerCallback;
+import io.nats.streaming.AckHandler;
 import io.nats.streaming.Message;
 import io.nats.streaming.MessageHandler;
 import io.nats.streaming.StreamingConnection;
 import io.nats.streaming.Subscription;
 import io.nats.streaming.SubscriptionOptions;
 import java.io.IOException;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 
+@Timeout(10)
 class NatsStreamingBenchmarkDriverTest {
     @Test
     void consumerCallbackConvertsNanosecondTimestampToMilliseconds() throws Exception {
@@ -186,6 +194,108 @@ class NatsStreamingBenchmarkDriverTest {
         verify(connection, times(1)).close();
         assertThatThrownBy(() -> driver.createProducer("after-close").join())
                 .hasCauseInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void closeWaitsForAcknowledgementsOfClosedProducers() throws Exception {
+        Map<String, AckHandler> unacknowledged = new ConcurrentHashMap<>();
+        StreamingConnection connection = connectionTracking(unacknowledged);
+        NatsStreamingBenchmarkDriver driver =
+                new NatsStreamingBenchmarkDriver((cluster, client, options) -> connection);
+        BenchmarkProducer first = driver.createProducer("one").join();
+        BenchmarkProducer second = driver.createProducer("two").join();
+        first.sendAsync(Optional.empty(), new byte[] {1});
+        second.sendAsync(Optional.empty(), new byte[] {2});
+        first.close();
+        second.close();
+        CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS)
+                .execute(() ->
+                        unacknowledged
+                                .keySet()
+                                .forEach(guid -> {
+                                    AckHandler handler = unacknowledged.remove(guid);
+                                    handler.onAck(guid, null);
+                                }));
+
+        driver.close();
+
+        verify(connection).close();
+    }
+
+    @Test
+    void closeStillClosesTheConnectionWhenAcknowledgementsNeverArrive() throws Exception {
+        StreamingConnection connection = mock(StreamingConnection.class);
+        when(connection.publish(anyString(), any(byte[].class), any(AckHandler.class)))
+                .thenReturn("message-id");
+        NatsStreamingBenchmarkDriver driver =
+                new NatsStreamingBenchmarkDriver(
+                        (cluster, client, options) -> connection, Duration.ofMillis(50));
+        BenchmarkProducer producer = driver.createProducer("topic").join();
+        producer.sendAsync(Optional.empty(), new byte[] {1});
+        producer.close();
+
+        driver.close();
+
+        verify(connection).close();
+    }
+
+    @Test
+    void interruptedCloseStillClosesTheConnection() throws Exception {
+        Map<String, AckHandler> unacknowledged = new ConcurrentHashMap<>();
+        StreamingConnection connection = connectionTracking(unacknowledged);
+        NatsStreamingBenchmarkDriver driver =
+                new NatsStreamingBenchmarkDriver((cluster, client, options) -> connection);
+        BenchmarkProducer producer = driver.createProducer("topic").join();
+        producer.sendAsync(Optional.empty(), new byte[] {1});
+        producer.close();
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(driver::close)
+                    .isInstanceOf(InterruptedException.class)
+                    .hasSuppressedException(new NullPointerException("ac.ch"));
+        } finally {
+            Thread.interrupted();
+        }
+        verify(connection).close();
+    }
+
+    @Test
+    void closeDoesNotWaitForRejectedPublications() throws Exception {
+        StreamingConnection connection = mock(StreamingConnection.class);
+        when(connection.publish(anyString(), any(byte[].class), any(AckHandler.class)))
+                .thenThrow(new IllegalArgumentException("payload too large"));
+        NatsStreamingBenchmarkDriver driver =
+                new NatsStreamingBenchmarkDriver((cluster, client, options) -> connection);
+        BenchmarkProducer producer = driver.createProducer("topic").join();
+        assertThat(producer.sendAsync(Optional.empty(), new byte[] {1})).isCompletedExceptionally();
+
+        driver.close();
+
+        verify(connection).close();
+    }
+
+    // Like the client, close fails while a message published with a handler is unacknowledged
+    private static StreamingConnection connectionTracking(Map<String, AckHandler> unacknowledged)
+            throws Exception {
+        StreamingConnection connection = mock(StreamingConnection.class);
+        AtomicInteger guids = new AtomicInteger();
+        when(connection.publish(anyString(), any(byte[].class), any(AckHandler.class)))
+                .thenAnswer(invocation -> {
+                    String guid = "guid-" + guids.incrementAndGet();
+                    unacknowledged.put(guid, invocation.getArgument(2));
+                    return guid;
+                });
+        doAnswer(
+                        _ -> {
+                            if (!unacknowledged.isEmpty()) {
+                                throw new NullPointerException("ac.ch");
+                            }
+                            return null;
+                        })
+                .when(connection)
+                .close();
+        return connection;
     }
 
     @Test

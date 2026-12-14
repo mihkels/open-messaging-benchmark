@@ -19,18 +19,37 @@ import io.nats.streaming.AckHandler;
 import io.nats.streaming.StreamingConnection;
 import java.io.IOException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeoutException;
 
 public class NatsStreamingBenchmarkProducer implements BenchmarkProducer {
     private final StreamingConnection natsStreamingPublisher;
     private final String topic;
+    private final Set<CompletableFuture<Void>> unacknowledged;
     private final PublicationLifecycle lifecycle =
             new PublicationLifecycle("NATS Streaming producer");
 
     public NatsStreamingBenchmarkProducer(StreamingConnection natsStreamingPublisher, String topic) {
+        this(natsStreamingPublisher, topic, ConcurrentHashMap.newKeySet());
+    }
+
+    /**
+     * Creates a producer on a shared connection.
+     *
+     * @param natsStreamingPublisher the connection, owned by the driver
+     * @param topic the channel to publish to
+     * @param unacknowledged holds a future for each message until the client acknowledges or expires
+     *     it, which can be after this producer has closed
+     */
+    NatsStreamingBenchmarkProducer(
+            StreamingConnection natsStreamingPublisher,
+            String topic,
+            Set<CompletableFuture<Void>> unacknowledged) {
         this.natsStreamingPublisher = natsStreamingPublisher;
         this.topic = topic;
+        this.unacknowledged = unacknowledged;
     }
 
     @Override
@@ -47,7 +66,9 @@ public class NatsStreamingBenchmarkProducer implements BenchmarkProducer {
     private void publish(byte[] ownedPayload, PublicationLifecycle.Settle settle)
             throws IOException, InterruptedException, TimeoutException {
         CompletableFuture<String> expectedGuid = new CompletableFuture<>();
-        AckHandler acb = ackHandler(settle, expectedGuid);
+        CompletableFuture<Void> acknowledged = new CompletableFuture<>();
+        unacknowledged.add(acknowledged);
+        AckHandler acb = ackHandler(settle, expectedGuid, acknowledged);
         // The client may clear the caller's interrupt status while publishing
         boolean wasInterrupted = Thread.currentThread().isInterrupted();
         try {
@@ -56,6 +77,10 @@ public class NatsStreamingBenchmarkProducer implements BenchmarkProducer {
                 throw new IllegalStateException("Expected non-empty guid to be returned.");
             }
             expectedGuid.complete(guid);
+        } catch (Exception e) {
+            // The client never calls the handler of a message it refused
+            endWait(acknowledged);
+            throw e;
         } finally {
             if (wasInterrupted) {
                 Thread.currentThread().interrupt();
@@ -63,9 +88,19 @@ public class NatsStreamingBenchmarkProducer implements BenchmarkProducer {
         }
     }
 
-    private static AckHandler ackHandler(
-            PublicationLifecycle.Settle settle, CompletableFuture<String> expectedGuid) {
+    // Futures compare by identity, so removing one by reference is well defined
+    @SuppressWarnings("UndefinedEquals")
+    private void endWait(CompletableFuture<Void> acknowledged) {
+        unacknowledged.remove(acknowledged);
+        acknowledged.complete(null);
+    }
+
+    private AckHandler ackHandler(
+            PublicationLifecycle.Settle settle,
+            CompletableFuture<String> expectedGuid,
+            CompletableFuture<Void> acknowledged) {
         return (s, e) -> {
+            endWait(acknowledged);
             if (e != null) {
                 settle.complete(e);
                 return;

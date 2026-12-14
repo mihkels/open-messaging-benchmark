@@ -149,7 +149,8 @@ Then either put it in `e2e-tests/compose/jms-providers/kafka/`, or pass `--kafka
 such as 1.2.2, bundle an unshaded Pulsar 2.8 client. That client cannot reach the transaction coordinator of a
 Pulsar 4 broker, and its classes collide with those of the Pulsar plugin.
 
-Downloaded artifacts are cached in `e2e-tests/target/e2e-cache/`. Each artifact has its own cache directory,
+Downloaded artifacts are cached in `e2e-tests/target/e2e-cache/`, which the Testcontainers suite also uses.
+`run-e2e.sh --fetch-artifacts` fills the cache without running any case. Each artifact has its own cache directory,
 which is mounted as a whole, so older versions are removed when a new one is downloaded.
 
 ## Layout and extending the matrix

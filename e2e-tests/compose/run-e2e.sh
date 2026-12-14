@@ -38,6 +38,7 @@ PYTHON_IMAGE=${OMB_E2E_PYTHON_IMAGE:-python:3.15-slim}
 MAVEN_IMAGE=${OMB_E2E_MAVEN_IMAGE:-maven:3.10.0-eclipse-temurin-27}
 KAFKA_JMS_JAR=${OMB_E2E_KAFKA_JMS_JAR:-}
 LIST_ONLY=0
+FETCH_ONLY=0
 
 usage() {
     cat <<'EOF'
@@ -56,6 +57,7 @@ Options:
   --kafka-jms-jar F   Confluent Kafka JMS client fat jar (default: jms-providers/kafka/*.jar)
   --case-timeout S    Timeout for one case in seconds (default 420)
   --list              Print the stacks and cases and exit
+  --fetch-artifacts   Download the artifacts in artifacts.txt that are not cached yet and exit
   -h, --help          Show this help
 
 Environment: OMB_E2E_CASE_TIMEOUT, OMB_E2E_STARTUP_TIMEOUT, OMB_E2E_KAFKA_JMS_JAR, OMB_E2E_IMAGE,
@@ -82,6 +84,7 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         --list) LIST_ONLY=1; shift ;;
+        --fetch-artifacts) FETCH_ONLY=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -188,6 +191,56 @@ if [ "$LIST_ONLY" = 1 ]; then
     exit 0
 fi
 
+# --- third-party artifacts ------------------------------------------------------------------------
+
+# Replaced by the log of the run once its report directory exists
+RUN_LOG=/dev/null
+
+log() {
+    local line
+    line="$(date -u +%H:%M:%S) $*"
+    echo "$line"
+    echo "$line" >> "$RUN_LOG"
+}
+
+sha256_of() {
+    if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+# fetch_artifact <name>: downloads a pinned artifact once and prints its directory.
+fetch_artifact() {
+    local row url sha dir file
+    row=$(matrix_rows "$SUITE_DIR/artifacts.txt" | awk -F'|' -v n="$1" '$1 == n')
+    [ -n "$row" ] || return 1
+    url=$(field "$row" 2)
+    sha=$(field "$row" 3)
+    dir="$CACHE_DIR/$1"
+    file="$dir/$(basename "$url")"
+    mkdir -p "$dir"
+    if [ ! -f "$file" ] || [ "$(sha256_of "$file")" != "$sha" ]; then
+        log "Downloading $url" >&2
+        # Maven Central rate-limits shared CI addresses with HTTP 429 for longer than a few seconds.
+        # The backoff doubles from one second, so the time limit ends the retries, not their number.
+        curl -fsSL --retry 10 --retry-max-time 300 -o "$file.tmp" "$url" || { rm -f "$file.tmp"; return 1; }
+        if [ "$(sha256_of "$file.tmp")" != "$sha" ]; then
+            log "Checksum mismatch for $url" >&2
+            rm -f "$file.tmp"
+            return 1
+        fi
+        mv "$file.tmp" "$file"
+    fi
+    # The directory is mounted as a whole, so drop artifacts left by older pinned versions.
+    find "$dir" -mindepth 1 -maxdepth 1 ! -name "$(basename "$file")" -exec rm -rf {} +
+    echo "$dir"
+}
+
+if [ "$FETCH_ONLY" = 1 ]; then
+    for name in $(matrix_rows "$SUITE_DIR/artifacts.txt" | cut -d'|' -f1); do
+        fetch_artifact "$name" || { echo "Could not download the pinned artifact $name" >&2; exit 1; }
+    done
+    exit 0
+fi
+
 # --- run directory and metadata -------------------------------------------------------------------
 
 RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)
@@ -196,13 +249,6 @@ mkdir -p "$REPORT_DIR/cases" "$REPORT_DIR/stacks" "$CACHE_DIR"
 ln -sfn "$RUN_ID" "$TARGET_DIR/e2e-reports/latest"
 RUN_LOG="$REPORT_DIR/run.log"
 RUN_PROPS="$REPORT_DIR/run.properties"
-
-log() {
-    local line
-    line="$(date -u +%H:%M:%S) $*"
-    echo "$line"
-    echo "$line" >> "$RUN_LOG"
-}
 
 # prop <file> <key> <value>: appends a single-line key=value entry.
 prop() {
@@ -472,36 +518,7 @@ export OMB_E2E_IMAGE="$IMAGE"
 docker run --rm "$IMAGE" sh -c 'for f in drivers/*/plugin.yaml; do printf "%s|" "$(dirname "$f")"; sed -n "s/^id: *//p" "$f"; done' \
     > "$REPORT_DIR/shipped-plugins.txt" 2>> "$RUN_LOG"
 
-# --- third-party artifacts ------------------------------------------------------------------------
-
-sha256_of() {
-    if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
-}
-
-# fetch_artifact <name>: downloads a pinned artifact once and prints its directory.
-fetch_artifact() {
-    local row url sha dir file
-    row=$(matrix_rows "$SUITE_DIR/artifacts.txt" | awk -F'|' -v n="$1" '$1 == n')
-    [ -n "$row" ] || return 1
-    url=$(field "$row" 2)
-    sha=$(field "$row" 3)
-    dir="$CACHE_DIR/$1"
-    file="$dir/$(basename "$url")"
-    mkdir -p "$dir"
-    if [ ! -f "$file" ] || [ "$(sha256_of "$file")" != "$sha" ]; then
-        log "Downloading $url" >&2
-        curl -fsSL --retry 3 -o "$file.tmp" "$url" >> "$RUN_LOG" 2>&1 || { rm -f "$file.tmp"; return 1; }
-        if [ "$(sha256_of "$file.tmp")" != "$sha" ]; then
-            log "Checksum mismatch for $url"
-            rm -f "$file.tmp"
-            return 1
-        fi
-        mv "$file.tmp" "$file"
-    fi
-    # The directory is mounted as a whole, so drop artifacts left by older pinned versions.
-    find "$dir" -mindepth 1 -maxdepth 1 ! -name "$(basename "$file")" -exec rm -rf {} +
-    echo "$dir"
-}
+# --- stack prerequisites --------------------------------------------------------------------------
 
 compose_jms_ext() {
     local name=$1 provider_dir=$2 delegate=$3

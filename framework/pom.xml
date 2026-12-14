@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.mihkels.omb</groupId>
+        <artifactId>messaging-benchmark</artifactId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <artifactId>framework-parent</artifactId>
+    <packaging>pom</packaging>
+    <name>Messaging Benchmark Framework</name>
+    <description>Build root of the coordinator, the worker supervisor and the tools. Builds against the installed Java SDK.</description>
+    <modules>
+        <module>benchmark-framework</module>
+        <module>tool</module>
+    </modules>
+    <properties>
+        <sonar.projectKey>mihkels_open-messaging-benchmark</sonar.projectKey>
+        <!-- Reports written by the jacoco-maven-plugin report execution in every module -->
+        <sonar.coverage.jacoco.xmlReportPaths>${maven.multiModuleProjectDirectory}/framework/*/target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+        <commons.lang3.version>3.22.0</commons.lang3.version>
+        <jcommander.version>3.0</jcommander.version>
+        <!-- Keep at least the version async-http-client is built against -->
+        <netty.version>4.2.22.Final</netty.version>
+        <zstd.version>1.6.0-1</zstd.version>
+    </properties>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.mihkels.omb</groupId>
+                <artifactId>sdk-java-parent</artifactId>
+                <version>${project.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>${netty.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.github.luben</groupId>
+                <artifactId>zstd-jni</artifactId>
+                <version>${zstd.version}</version>
+            </dependency>
+            <!-- Nothing uses QUIC; its natives for five platforms add ~12 MB to every bundle with netty-all -->
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-all</artifactId>
+                <version>${netty.version}</version>
+                <exclusions>
+                    <exclusion>
+                        <groupId>io.netty</groupId>
+                        <artifactId>netty-codec-native-quic</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-lang3</artifactId>
+                <version>${commons.lang3.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.jcommander</groupId>
+                <artifactId>jcommander</artifactId>
+                <version>${jcommander.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+    <profiles>
+        <profile>
+            <id>performance</id>
+            <modules>
+                <module>performance-harness</module>
+            </modules>
+        </profile>
+    </profiles>
+</project>

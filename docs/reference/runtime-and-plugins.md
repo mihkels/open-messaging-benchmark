@@ -96,7 +96,8 @@ that provide the same driver class, are an error for the affected driver classes
 second copy of an installed plugin to the plugin path.
 
 1. `<home>/drivers/*`, the layout of the distribution and the Docker image.
-2. `<home>/*/target/omb-plugin`, the layout of a built source checkout.
+2. `<home>/*/target/omb-plugin` and `<home>/drivers/<language>/*/target/omb-plugin`, the layout of a
+   built source checkout.
 3. Each entry of `omb.plugin.path` or `OMB_PLUGIN_PATH`, separated by `:` (`;` on Windows). An entry
    may be a bundle directory or a directory of bundles; relative entries are resolved against the
    home directory.

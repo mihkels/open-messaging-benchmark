@@ -18,14 +18,14 @@ This plugin benchmarks Apache ActiveMQ Artemis with the native core client (`art
 2.57.0), without JMS. A benchmark topic is a multicast address; each subscription is a durable multicast
 queue named `<address>-<subscription>`.
 
-To benchmark Artemis through JMS instead, use the [JMS driver](../driver-jms/README.md) with the
+To benchmark Artemis through JMS instead, use the [JMS driver](../jms/README.md) with the
 `artemis-jms-client-all` provider. That path adds JMS shared durable subscriptions, message groups,
 selectors and transactions, and measures the JMS client layer as well.
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/artemis/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/artemis.md#local-docker-compose) and
-[kind cluster](../docs/drivers/artemis.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/artemis.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/artemis.md#local-kind-cluster).
 
 ## Plugin and configuration files
 
@@ -43,7 +43,7 @@ The driver fixes `confirmationWindowSize` at 1 MiB and sets `blockOnDurableSend`
 - Anonymous access (the driver sends no credentials), with permission to create addresses and durable
   queues, send and consume.
 - The plugin bundle on the coordinator (local mode) and every worker: `drivers/driver-artemis` in the
-  distribution, `driver-artemis/target/omb-plugin` in a source checkout after `mvn -DskipTests install`.
+  distribution, `drivers/java/artemis/target/omb-plugin` in a source checkout after `mvn -DskipTests install`.
 
 A test broker matching the regression stack:
 
@@ -58,7 +58,7 @@ Local mode, from the repository root or from `/benchmark` in the container (in t
 `localhost` with an address reachable from it):
 
 ```bash
-bin/benchmark --drivers driver-artemis/artemis.yaml -o artemis-1-topic.json \
+bin/benchmark --drivers drivers/java/artemis/artemis.yaml -o artemis-1-topic.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
 
@@ -72,7 +72,7 @@ e2e-tests/compose/run-e2e.sh --stacks artemis
 ```
 
 This runs `artemis-contract` and `artemis-fanout`. See the
-[Compose regression suite](../e2e-tests/compose/README.md). A passing case is a functional check, not a
+[Compose regression suite](../../../e2e-tests/compose/README.md). A passing case is a functional check, not a
 performance result.
 
 ## Limitations

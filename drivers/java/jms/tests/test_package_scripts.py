@@ -32,8 +32,8 @@ class PackageScriptsTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="omb jms ")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.driver = self.root / "driver-jms"
-        self.driver.mkdir()
+        self.driver = self.root / "drivers" / "java" / "jms"
+        self.driver.mkdir(parents=True)
         for name in ("package-common.sh", "package-kafka.sh", "package-pulsar.sh"):
             shutil.copy(DRIVER_DIR / name, self.driver / name)
         self.target = self.root / "package" / "target"

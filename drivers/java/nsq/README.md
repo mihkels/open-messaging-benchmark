@@ -19,13 +19,13 @@ This plugin benchmarks [NSQ](https://nsq.io/). Producers publish to one `nsqd`, 
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/nsq/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/nsq.md#local-docker-compose) and
-[kind cluster](../docs/drivers/nsq.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/nsq.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/nsq.md#local-kind-cluster).
 
 - Plugin ID: `nsq`
 - `driverClass`: `io.github.mihkels.omb.driver.nsq.NsqBenchmarkDriver`
 - Shipped config: [`nsq.yaml`](nsq.yaml) (`localhost`)
-- Tested with: `nsqio/nsq:v1.3.0` ([stack file](../e2e-tests/compose/stacks/nsq.yaml))
+- Tested with: `nsqio/nsq:v1.3.0` ([stack file](../../../e2e-tests/compose/stacks/nsq.yaml))
 
 ## Prerequisites
 
@@ -51,10 +51,10 @@ Edit `nsqdHost`, `lookupHost` and, if needed, `nsqdHttpPort` in `nsq.yaml`, then
 `mvn -DskipTests install`) or from `/benchmark` in the container image:
 
 ```bash
-bin/benchmark --drivers driver-nsq/nsq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nsq/nsq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
-Smoke check against NSQ started by Docker Compose (see [`e2e-tests/compose/README.md`](../e2e-tests/compose/README.md)):
+Smoke check against NSQ started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):
 
 ```bash
 e2e-tests/compose/run-e2e.sh --stacks nsq

@@ -40,11 +40,11 @@ import tools.jackson.databind.node.ObjectNode;
  * workload and driver files against the committed copies, so this is where their rules live.
  */
 class YamlSchemaTest {
-    private static final Path REFERENCE = Path.of("..", "docs", "reference");
+    private static final Path REFERENCE = Path.of("..", "..", "docs", "reference");
     private static final String BASE_ID =
             "https://mihkels.github.io/open-messaging-benchmark/reference/";
     private static final String UPDATE_COMMAND =
-            "mvn -pl benchmark-framework test -Dtest=YamlSchemaTest -DupdateSchema=true";
+            "mvn -pl :benchmark-framework test -Dtest=YamlSchemaTest -DupdateSchema=true";
 
     private static final Set<String> REQUIRED_WORKLOAD_FIELDS =
             Set.of(

@@ -39,7 +39,7 @@
 			<directory>${basedir}/..</directory>
 
 			<includes>
-				<include>**/driver-*/*.yaml</include>
+				<include>drivers/*/*/*.yaml</include>
 			</includes>
 		</fileSet>
 	</fileSets>

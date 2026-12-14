@@ -15,7 +15,7 @@
 prepare_distribution() {
     local script_dir target_dir
     script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-    target_dir=$(cd "$script_dir/../package/target" && pwd)
+    target_dir=$(cd "$script_dir/../../../package/target" && pwd)
     shopt -s nullglob
     local archives=("$target_dir"/openmessaging-benchmark-*-bin.tar.gz)
     shopt -u nullglob

@@ -53,7 +53,7 @@ class DriverProtocolVectorsTest {
                     "topic-names.json");
 
     private static Path resolveRepoFile(String relativePath) {
-        Path fromModule = Path.of("..").resolve(relativePath);
+        Path fromModule = Path.of("..", "..", "..").resolve(relativePath);
         return Files.exists(fromModule) ? fromModule : Path.of(relativePath);
     }
 
@@ -62,7 +62,15 @@ class DriverProtocolVectorsTest {
         return Files.exists(fromModule)
                 ? fromModule
                 : Path.of(
-                        "worker-protocol", "src", "test", "resources", "golden", "driver-protocol", "vectors");
+                        "sdk",
+                        "java",
+                        "worker-protocol",
+                        "src",
+                        "test",
+                        "resources",
+                        "golden",
+                        "driver-protocol",
+                        "vectors");
     }
 
     private static Set<String> definedClauses() throws IOException {

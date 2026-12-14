@@ -19,13 +19,13 @@ fanout exchange and each subscription is a durable classic, quorum or stream que
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/rabbitmq/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/rabbitmq.md#local-docker-compose) and
-[kind cluster](../docs/drivers/rabbitmq.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/rabbitmq.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/rabbitmq.md#local-kind-cluster).
 
 - Plugin ID: `rabbitmq`
 - `driverClass`: `io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver`
 - Shipped config: [`rabbitmq.yaml`](rabbitmq.yaml) (quorum queues, `amqp://localhost`)
-- Tested with: `rabbitmq:4.1-management` ([stack file](../e2e-tests/compose/stacks/rabbitmq.yaml))
+- Tested with: `rabbitmq:4.1-management` ([stack file](../../../e2e-tests/compose/stacks/rabbitmq.yaml))
 
 ## Prerequisites
 
@@ -46,10 +46,10 @@ Edit `amqpUris` and `queueType` (`CLASSIC`, `QUORUM` or `STREAM`, upper case) in
 repository root (after `mvn -DskipTests install`) or from `/benchmark` in the container image:
 
 ```bash
-bin/benchmark --drivers driver-rabbitmq/rabbitmq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/rabbitmq/rabbitmq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
-Smoke check against a broker started by Docker Compose (see [`e2e-tests/compose/README.md`](../e2e-tests/compose/README.md)):
+Smoke check against a broker started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):
 
 ```bash
 e2e-tests/compose/run-e2e.sh --stacks rabbitmq

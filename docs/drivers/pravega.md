@@ -23,7 +23,7 @@ is a reader group. Producers can write events directly or in transactions.
 | Plugin ID         | `pravega`                                                                                                                                           |
 | Module            | `driver-pravega`                                                                                                                                    |
 | `driverClass`     | `io.github.mihkels.omb.driver.pravega.PravegaBenchmarkDriver`                                                                                       |
-| Shipped configs   | `driver-pravega/pravega.yaml`, `driver-pravega/pravega-exactly-once.yaml`                                                                           |
+| Shipped configs   | `drivers/java/pravega/pravega.yaml`, `drivers/java/pravega/pravega-exactly-once.yaml`                                                               |
 | Client library    | `pravega-client` 0.13.0                                                                                                                             |
 | Tested broker     | `pravega/pravega:0.13.0` in standalone mode (Compose stack `pravega`, amd64 image only)                                                             |
 | Regression cases  | `pravega-contract`, `pravega-transactions`                                                                                                          |
@@ -116,7 +116,7 @@ Run a local-mode benchmark from the repository root after `mvn -DskipTests insta
 
 ```bash
 bin/benchmark \
-  --drivers driver-pravega/pravega.yaml \
+  --drivers drivers/java/pravega/pravega.yaml \
   -o pravega-1-topic-1-partition-1kb.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
@@ -256,11 +256,11 @@ See also [Troubleshooting](../guides/troubleshooting.md) and [Results](../guides
 
 Source and configuration files:
 
-- Driver source: [`driver-pravega/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-pravega/src/main/java/io/github/mihkels/omb/driver/pravega)
-- Shipped configs: [`pravega.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/driver-pravega/pravega.yaml), [`pravega-exactly-once.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/driver-pravega/pravega-exactly-once.yaml)
+- Driver source: [`drivers/java/pravega/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/pravega/src/main/java/io/github/mihkels/omb/driver/pravega)
+- Shipped configs: [`pravega.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/pravega/pravega.yaml), [`pravega-exactly-once.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/pravega/pravega-exactly-once.yaml)
 - Compose driver configs: [`drivers/pravega.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/pravega.yaml), [`drivers/pravega-transactions.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/pravega-transactions.yaml)
 - Compose stack: [`stacks/pravega.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/pravega.yaml)
-- Legacy Kubernetes and build files, unmaintained: [`driver-pravega`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-pravega) (`doc/run_in_k8s.md`, Kubernetes helper scripts)
+- Legacy Kubernetes and build files, unmaintained: [`driver-pravega`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/pravega) (`doc/run_in_k8s.md`, Kubernetes helper scripts)
 
 To write workloads and connect to your own cluster, see [Workloads](../guides/workloads.md) and
 [Using your broker](../getting-started/using-your-broker.md).

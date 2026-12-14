@@ -51,11 +51,11 @@ The launch and helper scripts (`bin/*`, `setup.sh`, `deployment/kubernetes/local
 
 |                Path                 |                                Contents                                |
 |-------------------------------------|------------------------------------------------------------------------|
-| `architecture-rules/`               | Internal reusable ArchUnit rules (not published)                       |
-| `benchmark-framework/`              | Coordinator, worker and plugin runtime                                 |
-| `worker-protocol/`                  | Driver process protocol DTOs, Jackson codecs, and wire config types    |
-| `sdk/java/`                         | Java driver SPI and child worker runtime                               |
-| `driver-*/`                         | One driver plugin per messaging system, with example driver YAML files |
+| `sdk/java/architecture-rules/`      | Internal reusable ArchUnit rules (not published)                       |
+| `framework/benchmark-framework/`    | Coordinator, worker and plugin runtime                                 |
+| `sdk/java/worker-protocol/`         | Driver process protocol DTOs, Jackson codecs, and wire config types    |
+| `sdk/java/sdk-java/`                | Java driver SPI and child worker runtime                               |
+| `drivers/java/*/`                   | One driver plugin per messaging system, with example driver YAML files |
 | `workloads/`, `payload/`            | Example workloads and message payloads                                 |
 | `bin/`                              | Launch scripts used by the distribution and for in-repo runs           |
 | `package/`                          | Binary distribution (`tar.gz`) with all plugin bundles                 |
@@ -63,8 +63,8 @@ The launch and helper scripts (`bin/*`, `setup.sh`, `deployment/kubernetes/local
 | `deployment/`                       | Kubernetes manifests and Helm chart                                    |
 | `e2e-tests/`                        | Testcontainers contracts and the Docker Compose regression suite       |
 | `examples/external-driver-plugin/`  | A driver plugin built outside this repository                          |
-| `tool/`                             | Workload generator and other utilities                                 |
-| `performance-harness/`              | Framework resource-efficiency harness; built only with `-Pperformance` |
+| `framework/tool/`                   | Workload generator and other utilities                                 |
+| `framework/performance-harness/`    | Framework resource-efficiency harness; built only with `-Pperformance` |
 | `local-test/`                       | Docker Compose setup used by the Quickstart                            |
 | `docs/`, `mkdocs.yml`, `overrides/` | Documentation site                                                     |
 
@@ -75,7 +75,7 @@ mvn clean install
 ```
 
 This builds and unit-tests every module, assembles each driver's plugin bundle in
-`driver-*/target/omb-plugin`, and creates the distribution in `package/target`. Build the whole
+`drivers/java/*/target/omb-plugin`, and creates the distribution in `package/target`. Build the whole
 reactor: the distribution collects plugin bundles from the driver modules, so building only the
 `package` module can leave drivers out.
 
@@ -100,12 +100,12 @@ Common variations:
 | `mvn clean verify -Dlicense.skip`        | Skip the license header check                    |
 | `mvn clean verify -Dspotbugs.skip`       | Skip SpotBugs                                    |
 | `mvn clean package -Derrorprone.skip`    | Compile without Error Prone and NullAway         |
-| `mvn -pl driver-kafka -am install`       | Build one module and the modules it depends on   |
-| `mvn -Pmutation verify -pl sdk/java`     | Also run PIT mutation testing on `sdk-java`      |
-| `mvn -pl sdk/java compile`               | Compile one module with Error Prone and NullAway |
+| `mvn -pl :driver-kafka -am install`      | Build one module and the modules it depends on   |
+| `mvn -Pmutation verify -pl :sdk-java`    | Also run PIT mutation testing on `sdk-java`      |
+| `mvn -pl :sdk-java compile`              | Compile one module with Error Prone and NullAway |
 
 After a source-tree build, the `bin/` scripts run straight from the checkout. They find the bundles in
-`driver-*/target/omb-plugin` (see [Runtime and plugins](../reference/runtime-and-plugins.md)).
+`drivers/java/*/target/omb-plugin` (see [Runtime and plugins](../reference/runtime-and-plugins.md)).
 
 ## Static analysis and null safety
 
@@ -236,12 +236,12 @@ return value, and reruns the tests. A mutant that makes a test fail is *killed*;
 points at code whose behaviour no assertion checks.
 
 PIT runs only in the opt-in `mutation` profile. It is not part of the default build or of CI, and no
-score is enforced. The profile is defined in `sdk/java` and `benchmark-framework`, and only
+score is enforced. The profile is defined in `sdk-java` and `benchmark-framework`, and only
 deterministic code is mutated:
 
 |        Module         |                                    Mutated                                     |
 |-----------------------|--------------------------------------------------------------------------------|
-| `sdk/java`            | The whole driver SPI and child worker runtime                                  |
+| `sdk-java`            | The whole driver SPI and child worker runtime                                  |
 | `benchmark-framework` | Workload and threshold parsing, plugin descriptors, rate control, stats, utils |
 
 Coordinator orchestration, worker processes, HTTP and process IPC, broker contracts and the wall-clock
@@ -250,13 +250,13 @@ noise into false survivors. The target classes and tests are listed in each modu
 profile; the shared settings (versions, threads, report formats) are in the root `pom.xml`
 `pluginManagement`.
 
-|                         Command                          |                 Effect                  |
-|----------------------------------------------------------|-----------------------------------------|
-| `mvn -Pmutation verify -pl sdk/java`                     | Mutation-test `sdk-java`                |
-| `mvn -Pmutation verify -pl sdk/java,benchmark-framework` | Mutation-test both modules              |
-| `mvn -Pmutation verify -pl sdk/java -Dpitest.threads=8`  | Use more PIT worker threads (default 4) |
+|                          Command                           |                 Effect                  |
+|------------------------------------------------------------|-----------------------------------------|
+| `mvn -Pmutation verify -pl :sdk-java`                      | Mutation-test `sdk-java`                |
+| `mvn -Pmutation verify -pl :sdk-java,:benchmark-framework` | Mutation-test both modules              |
+| `mvn -Pmutation verify -pl :sdk-java -Dpitest.threads=8`   | Use more PIT worker threads (default 4) |
 
-Pass `-pl sdk/java,benchmark-framework` to run both modules in one command. Expect two to three minutes per module with 4 threads. `-DskipTests` also skips PIT. Append
+Pass `-pl :sdk-java,:benchmark-framework` to run both modules in one command. Expect two to three minutes per module with 4 threads. `-DskipTests` also skips PIT. Append
 `-Dlicense.skip` in a linked worktree, as for any build.
 
 The report is written to `<module>/target/pit-reports/`:
@@ -269,7 +269,7 @@ The report is written to `<module>/target/pit-reports/`:
 The headline numbers are the *mutation score* (killed out of all mutants) and the *test strength*
 (killed out of mutants in covered code). A low test strength means the tests run the code but do not
 check its result. Besides `KILLED` and `SURVIVED`, expect `NO_COVERAGE` (no test runs the line) and
-`TIMED_OUT`. A timeout comes from a mutated loop that never ends or, often in `sdk/java`, a mutated
+`TIMED_OUT`. A timeout comes from a mutated loop that never ends or, often in `sdk-java`, a mutated
 future that never completes, so the test's bounded wait fails. PIT counts timeouts as detected. An
 occasional `RUN_ERROR` is a minion that failed to start.
 
@@ -349,14 +349,14 @@ The tarball contains a single `openmessaging-benchmark-<version>/` directory wit
 ```text
 bin/                    launch scripts (benchmark, benchmark-worker, ...)
 lib/                    benchmark core runtime jars, named <groupId>-<artifactId>-<version>.jar
-drivers/<module>/       one plugin bundle per driver module (plugin.yaml, driver jar, lib/)
+drivers/driver-<name>/  one plugin bundle per driver module (plugin.yaml, driver jar, lib/)
 workloads/              workload files
 payload/                payload files
-driver-*/*.yaml         driver configuration files
+drivers/java/*/*.yaml   driver configuration files
 README.md, LICENSE
 ```
 
-Each `drivers/<module>/` directory is a copy of that module's `target/omb-plugin`. A source tarball is
+Each `drivers/driver-<name>/` directory is a copy of that module's `target/omb-plugin`. A source tarball is
 also assembled next to the binary tarball.
 
 ## Building selected drivers
@@ -370,7 +370,7 @@ mvn -Domb.selectDrivers -Pdriver-kafka,driver-pulsar -DskipTests package
 ```
 
 The reactor then contains the framework, `sdk-java`, the selected drivers, `package` and `tool`,
-and the distribution's `drivers/` holds only those plugins. `driver-kop` also builds `driver-kafka`
+and the distribution holds only those plugins. `driver-kop` also builds `driver-kafka`
 and `driver-pulsar`, which it compiles against. The `e2e-tests` module needs every plugin and is only
 part of the full build. Without `-Domb.selectDrivers` the `all-drivers` profile stays active.
 

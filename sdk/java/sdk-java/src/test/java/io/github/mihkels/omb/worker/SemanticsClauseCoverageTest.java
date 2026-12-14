@@ -32,8 +32,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Verifies that every normative {@code SEM-*} and {@code PROTO-*} clause defined in {@code
  * docs/reference/driver-protocol-semantics.md} and {@code docs/reference/driver-protocol.md} is
- * either cited by a test in {@code sdk/java/src/test/java} or explicitly accounted for in {@link
- * #EXEMPTIONS} for child-process/bundle conformance coverage.
+ * either cited by a test in {@code sdk/java/sdk-java/src/test/java} or explicitly accounted for in
+ * {@link #EXEMPTIONS} for child-process/bundle conformance coverage.
  */
 class SemanticsClauseCoverageTest {
     private static final Pattern CLAUSE_PATTERN =
@@ -46,7 +46,7 @@ class SemanticsClauseCoverageTest {
                     "((?:^[ \\t]*//.*\\R)+)[ \\t]*@(?:Test|ParameterizedTest)\\b", Pattern.MULTILINE);
 
     /**
-     * Clauses not unit-tested inside {@code sdk/java} because they govern spawned child-process
+     * Clauses not unit-tested inside {@code sdk-java} because they govern spawned child-process
      * launch/bundle boundaries or end-to-end loopback wire capture verified by the {@code
      * conformance} module.
      */
@@ -75,7 +75,9 @@ class SemanticsClauseCoverageTest {
 
     private static Path resolveJavaTestsDir() {
         Path fromModule = Path.of("src", "test", "java");
-        return Files.exists(fromModule) ? fromModule : Path.of("sdk", "java", "src", "test", "java");
+        return Files.exists(fromModule)
+                ? fromModule
+                : Path.of("sdk", "java", "sdk-java", "src", "test", "java");
     }
 
     private static Set<String> loadDefinedClauses() throws IOException {
@@ -131,7 +133,7 @@ class SemanticsClauseCoverageTest {
             }
         }
         assertThat(uncovered)
-                .as("Clauses neither cited in sdk/java tests nor documented in EXEMPTIONS")
+                .as("Clauses neither cited in sdk-java tests nor documented in EXEMPTIONS")
                 .isEmpty();
 
         Set<String> unknownCitations = new TreeSet<>(cited.keySet());
@@ -149,7 +151,7 @@ class SemanticsClauseCoverageTest {
         Set<String> redundantExemptions = new TreeSet<>(EXEMPTIONS.keySet());
         redundantExemptions.retainAll(cited.keySet());
         assertThat(redundantExemptions)
-                .as("Exempted clause IDs that are already cited in sdk/java tests")
+                .as("Exempted clause IDs that are already cited in sdk-java tests")
                 .isEmpty();
     }
 }

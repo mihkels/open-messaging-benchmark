@@ -61,7 +61,7 @@ classpath:
 ```
 
 The fields, as defined by
-[`PluginDescriptor`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/PluginDescriptor.java):
+[`PluginDescriptor`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/PluginDescriptor.java):
 
 |           Field            | Required |                                                     Rules                                                     |
 |----------------------------|----------|---------------------------------------------------------------------------------------------------------------|
@@ -122,12 +122,13 @@ builds `target/omb-plugin`:
 
 To add an in-tree driver module:
 
-1. Create the module (`driver-<name>`) and add it to the `<modules>` list of the root POM.
-2. Depend on `sdk-java` (`sdk/java`) with `provided` scope, so it is not copied into `lib/`. The worker supplies it.
+1. Create the module in `drivers/java/<name>` with the artifactId `driver-<name>` and add it to the
+   `<modules>` list of the root POM.
+2. Depend on `sdk-java` (`sdk/java/sdk-java`) with `provided` scope, so it is not copied into `lib/`. The worker supplies it.
 3. Add `src/main/plugin/plugin.yaml` like the one above.
 4. Add the module to `package/pom.xml` as a `provided` dependency with a `*:*` exclusion, so the
    reactor builds its bundle before the distribution is assembled.
-5. Build the reactor. The bundle appears in `driver-<name>/target/omb-plugin`, and the distribution
+5. Build the reactor. The bundle appears in `drivers/java/<name>/target/omb-plugin`, and the distribution
    copies it to `drivers/driver-<name>/`.
 
 Dependencies that the benchmark core already provides, such as Micrometer, can also be `provided`. If
@@ -207,7 +208,7 @@ every version-1 bundle. To upgrade an external plugin:
    worker.
 
 All bundles run on top of the benchmark core in the driver JVM.
-[`RuntimeClasspath`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/RuntimeClasspath.java)
+[`RuntimeClasspath`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/RuntimeClasspath.java)
 builds the classpath with the core first and checks every bundle jar that contains Maven metadata
 (`META-INF/maven/**/pom.properties`). Jars without that metadata are added as they are.
 

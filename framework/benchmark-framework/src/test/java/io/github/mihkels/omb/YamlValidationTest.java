@@ -29,7 +29,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /** Loads workload and driver files through the schema checks the CLI applies. */
 class YamlValidationTest {
-    private static final Path ROOT = Path.of("..");
+    private static final Path ROOT = Path.of("..", "..");
 
     @TempDir Path directory;
 
@@ -39,12 +39,9 @@ class YamlValidationTest {
 
     static Stream<Path> bundledDrivers() throws IOException {
         List<String> directories;
-        try (Stream<Path> modules = Files.list(ROOT)) {
+        try (Stream<Path> modules = Files.walk(ROOT.resolve("drivers"), 2)) {
             directories =
-                    modules
-                            .filter(path -> path.getFileName().toString().startsWith("driver-"))
-                            .map(path -> path.getFileName().toString())
-                            .toList();
+                    modules.filter(Files::isDirectory).map(path -> ROOT.relativize(path).toString()).toList();
         }
         return Stream.concat(
                 yamlFiles(directories.toArray(String[]::new)),

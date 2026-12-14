@@ -176,7 +176,7 @@ running it, and copy it under a new name before changing it.
 Pass several files to run them one after another with the same drivers:
 
 ```bash
-bin/benchmark --drivers driver-kafka/kafka-latency.yaml --workers-file workers.yaml \
+bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml --workers-file workers.yaml \
   workloads/1-topic-16-partitions-1kb.yaml workloads/1-topic-100-partitions-1kb.yaml
 ```
 

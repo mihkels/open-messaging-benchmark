@@ -28,8 +28,8 @@ the benchmark exactly-once end to end.
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/pravega/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/pravega.md#local-docker-compose) and
-[kind cluster](../docs/drivers/pravega.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/pravega.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/pravega.md#local-kind-cluster).
 
 ## Prerequisites
 
@@ -51,7 +51,7 @@ From the repository root (after `mvn -DskipTests install`) or from `/benchmark` 
 image:
 
 ```bash
-bin/benchmark --drivers driver-pravega/pravega.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/pravega/pravega.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 ## Smoke check
@@ -61,7 +61,7 @@ e2e-tests/compose/run-e2e.sh --stacks pravega --case-timeout 600
 ```
 
 This runs `pravega-contract` and `pravega-transactions`. See the
-[Compose regression suite](../e2e-tests/compose/README.md). A passing case is a functional check, not
+[Compose regression suite](../../../e2e-tests/compose/README.md). A passing case is a functional check, not
 a performance result.
 
 ## Limitations

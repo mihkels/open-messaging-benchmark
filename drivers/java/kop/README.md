@@ -20,8 +20,8 @@ and consumers each use either the Kafka client (`kafka-clients` 4.4.0) or the Pu
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/kop/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/kop.md#local-docker-compose) and
-[kind cluster](../docs/drivers/kop.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/kop.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/kop.md#local-kind-cluster).
 
 ## Plugin and configuration files
 
@@ -43,7 +43,7 @@ All three use `localhost:9092` and `pulsar://localhost:6650`, and all three have
 - A Pulsar broker with the KoP protocol handler NAR in its `protocolHandlerDirectory` and
   `messagingProtocols=kafka`. The KoP version must match the Pulsar version. The regression suite uses
   `apachepulsar/pulsar:2.10.4` with `pulsar-protocol-handler-kafka-2.10.4.6.nar` (artifact `kop-nar` in
-  [`e2e-tests/compose/artifacts.txt`](../e2e-tests/compose/artifacts.txt)).
+  [`e2e-tests/compose/artifacts.txt`](../../../e2e-tests/compose/artifacts.txt)).
 - `kafkaTransactionCoordinatorEnabled=true` and `brokerDeduplicationEnabled=true` on the broker, because
   Kafka 3.x and later producers are idempotent by default.
 - `brokerEntryMetadataInterceptors=org.apache.pulsar.common.intercept.AppendIndexMetadataInterceptor`,
@@ -51,11 +51,11 @@ All three use `localhost:9092` and `pulsar://localhost:6650`, and all three have
 - The default KoP `kafkaTenant`/`kafkaNamespace` (`public/default`), so Kafka and Pulsar clients address
   the same topics.
 - The plugin bundle on the coordinator (local mode) and every worker: `drivers/driver-kop` in the
-  distribution, `driver-kop/target/omb-plugin` in a source checkout after `mvn -DskipTests install`. It
+  distribution, `drivers/java/kop/target/omb-plugin` in a source checkout after `mvn -DskipTests install`. It
   includes the Kafka and Pulsar driver code; no other plugin is needed.
 
 The tested broker image is linux/amd64 only. See
-[`e2e-tests/compose/stacks/kop.yaml`](../e2e-tests/compose/stacks/kop.yaml) for a complete broker
+[`e2e-tests/compose/stacks/kop.yaml`](../../../e2e-tests/compose/stacks/kop.yaml) for a complete broker
 definition, and the full page for a `docker run` equivalent.
 
 ## Usage
@@ -63,7 +63,7 @@ definition, and the full page for a `docker run` equivalent.
 Local mode, from the repository root or from `/benchmark` in the container:
 
 ```bash
-bin/benchmark --drivers driver-kop/kafka_to_kafka.yaml -o kop-kafka-to-kafka.json \
+bin/benchmark --drivers drivers/java/kop/kafka_to_kafka.yaml -o kop-kafka-to-kafka.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
 
@@ -79,7 +79,7 @@ e2e-tests/compose/run-e2e.sh --cases kop-kafka-to-pulsar --case-timeout 600
 ```
 
 The runner downloads and verifies the KoP NAR. On Apple Silicon the broker runs under emulation; use
-`--case-timeout 600`. See the [Compose regression suite](../e2e-tests/compose/README.md). A passing case
+`--case-timeout 600`. See the [Compose regression suite](../../../e2e-tests/compose/README.md). A passing case
 is a functional check, not a performance result.
 
 ## Limitations

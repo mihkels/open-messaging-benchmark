@@ -35,7 +35,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <ul>
  *   <li>{@code <home>/drivers/*} — the binary distribution layout;
- *   <li>{@code <home>/*}{@code /target/omb-plugin} — bundles built in a source checkout;
+ *   <li>{@code <home>/*}{@code /target/omb-plugin} and {@code <home>/drivers/<language>/*}{@code
+ *       /target/omb-plugin} — bundles built in a source checkout;
  *   <li>every entry of the {@value #PLUGIN_PATH_PROPERTY} system property or {@value
  *       #PLUGIN_PATH_ENV} environment variable, each either a bundle directory or a directory of
  *       bundles.
@@ -92,15 +93,17 @@ public final class PluginRegistry {
     public static PluginRegistry discover() {
         List<Path> locations = new ArrayList<>();
         Path home = home();
-        locations.add(home.resolve("drivers"));
-        try (DirectoryStream<Path> modules = Files.newDirectoryStream(home, Files::isDirectory)) {
-            List<Path> sorted = new ArrayList<>();
-            modules.forEach(m -> sorted.add(m.resolve("target").resolve("omb-plugin")));
-            sorted.sort(null);
-            locations.addAll(sorted);
-        } catch (IOException e) {
-            throw new PluginException("Cannot list benchmark home " + home, e);
+        Path drivers = home.resolve("drivers");
+        locations.add(drivers);
+        List<Path> modules = new ArrayList<>(directories(home));
+        for (Path language : Files.isDirectory(drivers) ? directories(drivers) : List.<Path>of()) {
+            // The distribution keeps installed bundles in drivers/; only the others are language
+            // directories
+            if (!Files.isRegularFile(language.resolve(PluginBundle.DESCRIPTOR_FILE))) {
+                modules.addAll(directories(language));
+            }
         }
+        modules.forEach(m -> locations.add(m.resolve("target").resolve("omb-plugin")));
         String extra = System.getProperty(PLUGIN_PATH_PROPERTY, System.getenv(PLUGIN_PATH_ENV));
         if (extra != null) {
             for (String entry : extra.split(File.pathSeparator)) {
@@ -110,6 +113,17 @@ public final class PluginRegistry {
             }
         }
         return discover(locations);
+    }
+
+    private static List<Path> directories(Path parent) {
+        List<Path> sorted = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(parent, Files::isDirectory)) {
+            stream.forEach(sorted::add);
+        } catch (IOException e) {
+            throw new PluginException("Cannot list " + parent, e);
+        }
+        sorted.sort(null);
+        return sorted;
     }
 
     /**

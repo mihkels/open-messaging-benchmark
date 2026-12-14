@@ -19,17 +19,17 @@ topic is a channel and each subscription is a queue group.
 
 > **Deprecated upstream.** NATS Streaming is deprecated by the NATS maintainers (support ended in June 2023) and is
 > a different product from [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream). For JetStream use
-> [`driver-nats`](../driver-nats).
+> [`driver-nats`](../nats).
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/nats-streaming/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/nats-streaming.md#local-docker-compose) and
-[kind cluster](../docs/drivers/nats-streaming.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/nats-streaming.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/nats-streaming.md#local-kind-cluster).
 
 - Plugin ID: `nats-streaming`
 - `driverClass`: `io.github.mihkels.omb.driver.natsstreaming.NatsStreamingBenchmarkDriver`
 - Shipped config: [`nats-streaming.yaml`](nats-streaming.yaml) (`nats://localhost:4222`, cluster ID `mycluster`)
-- Tested with: `nats-streaming:0.25.6` ([stack file](../e2e-tests/compose/stacks/nats-streaming.yaml))
+- Tested with: `nats-streaming:0.25.6` ([stack file](../../../e2e-tests/compose/stacks/nats-streaming.yaml))
 
 ## Prerequisites
 
@@ -50,10 +50,10 @@ Edit `natsHostUrl` and `clusterId` in `nats-streaming.yaml` (optional: `maxPubAc
 `/benchmark` in the container image:
 
 ```bash
-bin/benchmark --drivers driver-nats-streaming/nats-streaming.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nats-streaming/nats-streaming.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
-Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../e2e-tests/compose/README.md)):
+Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):
 
 ```bash
 e2e-tests/compose/run-e2e.sh --stacks nats-streaming

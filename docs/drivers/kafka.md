@@ -23,7 +23,7 @@ with `KafkaProducer` and consumes with one `KafkaConsumer` per benchmark consume
 | Plugin ID         | `kafka`                                                                                                   |
 | Module            | `driver-kafka`                                                                                            |
 | `driverClass`     | `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`                                                 |
-| Example configs   | 14 files `driver-kafka/kafka-*.yaml`, see [Shipped configurations](#shipped-configurations)               |
+| Example configs   | 14 files `drivers/java/kafka/kafka-*.yaml`, see [Shipped configurations](#shipped-configurations)         |
 | Client library    | `org.apache.kafka:kafka-clients` 4.4.0                                                                    |
 | Tested broker     | `apache/kafka:4.4.0`, single KRaft node (Compose stack `kafka`)                                           |
 | Regression cases  | `kafka-contract`, `kafka-partitioned-lz4`, `kafka-idempotent-fanout`, `kafka-size-distribution`           |
@@ -69,7 +69,7 @@ The driver needs:
   `kafka-*.yaml` files use `replicationFactor: 3` and `min.insync.replicas=2`, which needs at least
   three brokers.
 
-The plugin bundle (`drivers/driver-kafka` in the distribution, `driver-kafka/target/omb-plugin` in a
+The plugin bundle (`drivers/driver-kafka` in the distribution, `drivers/java/kafka/target/omb-plugin` in a
 source checkout) must be installed on the coordinator for local runs and on every worker. See
 [Runtime and plugins](../reference/runtime-and-plugins.md).
 
@@ -102,7 +102,7 @@ for functional checks; for measurements, see [Fair comparisons](../methodology/f
 ## Minimal configuration and benchmark command
 
 A single-broker test needs replication factor 1. Save this as `my-kafka.yaml`; it is
-`driver-kafka/kafka-latency.yaml` with the replication settings reduced:
+`drivers/java/kafka/kafka-latency.yaml` with the replication settings reduced:
 
 ```yaml
 name: Kafka
@@ -146,7 +146,7 @@ bin/benchmark --drivers my-kafka.yaml -o kafka-1-topic.json workloads/1-topic-1-
 ```
 
 On a cluster with at least three brokers you can pass a shipped file unchanged, for example
-`--drivers driver-kafka/kafka-latency.yaml`. `workloads/1-topic-1-partition-1kb.yaml` runs for
+`--drivers drivers/java/kafka/kafka-latency.yaml`. `workloads/1-topic-1-partition-1kb.yaml` runs for
 15 minutes at 50,000 messages/s; copy it and lower `producerRate` and `testDurationMinutes` for a quick
 check (see [Workloads](../guides/workloads.md)). For remote workers, see
 [Distributed runs](../getting-started/distributed-runs.md); for pointing the benchmark at an existing
@@ -194,7 +194,7 @@ All other properties are passed unchanged to the Kafka client. See the official
 
 ## Shipped configurations
 
-All files in `driver-kafka/` share `replicationFactor: 3`, topic `min.insync.replicas=2`,
+All files in `drivers/java/kafka/` share `replicationFactor: 3`, topic `min.insync.replicas=2`,
 `bootstrap.servers=localhost:9092`, producer `acks=all`, and consumer `auto.offset.reset=earliest`,
 `enable.auto.commit=false` and `max.partition.fetch.bytes=10485760`. They differ as follows:
 
@@ -337,8 +337,8 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 
 Source and configuration files:
 
-- Driver source: [`driver-kafka/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-kafka/src/main/java/io/github/mihkels/omb/driver/kafka)
-- Shipped configurations: [`driver-kafka/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-kafka)
+- Driver source: [`drivers/java/kafka/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kafka/src/main/java/io/github/mihkels/omb/driver/kafka)
+- Shipped configurations: [`drivers/java/kafka/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kafka)
 - Regression driver configs:
   [`kafka.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kafka.yaml),
   [`kafka-lz4.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kafka-lz4.yaml),

@@ -78,7 +78,7 @@ class DriverProtocolSpecTest {
     }
 
     private static Path resolveSpecPath() {
-        Path fromModule = Path.of("..", "docs", "reference", "driver-protocol.yaml");
+        Path fromModule = Path.of("..", "..", "..", "docs", "reference", "driver-protocol.yaml");
         return Files.exists(fromModule)
                 ? fromModule
                 : Path.of("docs", "reference", "driver-protocol.yaml");

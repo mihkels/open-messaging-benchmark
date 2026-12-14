@@ -24,7 +24,7 @@ ledger API, so results include the DistributedLog writer and reader layers.
 | Plugin ID         | `bookkeeper`                                                                                                                           |
 | Module            | `driver-bookkeeper`                                                                                                                    |
 | `driverClass`     | `io.github.mihkels.omb.driver.bookkeeper.DlogBenchmarkDriver`                                                                          |
-| Shipped config    | `driver-bookkeeper/bookkeeper.yaml`                                                                                                    |
+| Shipped config    | `drivers/java/bookkeeper/bookkeeper.yaml`                                                                                              |
 | Client library    | `distributedlog-core-shaded` 4.18.2 (BookKeeper version from the root `pom.xml`)                                                       |
 | Tested cluster    | ZooKeeper and one bookie from `apachepulsar/pulsar:4.0.6`, plus a bound DL namespace (Compose stack `bookkeeper`)                      |
 | Regression cases  | `bookkeeper-contract`                                                                                                                  |
@@ -79,7 +79,7 @@ java -cp '/benchmark/drivers/driver-bookkeeper/lib/*' \
 This is the command the Compose stack runs (in its `dlog-init` service), using the shaded DL classes
 from the installed plugin bundle. `-l` is the ledger metadata root path in ZooKeeper, `-s` the
 ZooKeeper address, and `-c` the namespace URI that goes into `dlogUri`. From a source checkout, the
-bundle is at `driver-bookkeeper/target/omb-plugin/lib/*` after a build.
+bundle is at `drivers/java/bookkeeper/target/omb-plugin/lib/*` after a build.
 
 ### Starting a test cluster
 
@@ -101,7 +101,7 @@ workers can resolve.
 
 ## Minimal configuration and benchmark command
 
-The shipped `driver-bookkeeper/bookkeeper.yaml` expects ZooKeeper on `localhost:2181` and at least
+The shipped `drivers/java/bookkeeper/bookkeeper.yaml` expects ZooKeeper on `localhost:2181` and at least
 three bookies (`bkcEnsembleSize=3`, rack-aware placement). For a single-bookie test cluster, use the
 values of the Compose driver configuration:
 
@@ -275,8 +275,8 @@ See also [Troubleshooting](../guides/troubleshooting.md) and [Results](../guides
 
 Source and configuration files:
 
-- Driver source: [`driver-bookkeeper/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/driver-bookkeeper/src/main/java/io/github/mihkels/omb/driver/bookkeeper)
-- Shipped config: [`bookkeeper.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/driver-bookkeeper/bookkeeper.yaml)
+- Driver source: [`drivers/java/bookkeeper/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/bookkeeper/src/main/java/io/github/mihkels/omb/driver/bookkeeper)
+- Shipped config: [`bookkeeper.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/bookkeeper/bookkeeper.yaml)
 - Compose driver config: [`drivers/bookkeeper.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/bookkeeper.yaml)
 - Compose stack: [`stacks/bookkeeper.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/bookkeeper.yaml)
 

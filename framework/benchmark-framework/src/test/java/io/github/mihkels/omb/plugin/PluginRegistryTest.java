@@ -558,6 +558,42 @@ class PluginRegistryTest {
     }
 
     @Test
+    void discoversBundlesBuiltInTheDriversDirectoryOfASourceCheckout() throws IOException {
+        Path built =
+                descriptor(
+                        dir.resolve("drivers/java/kafka/target/omb-plugin"), "kafka", List.of(KAFKA), "");
+        PluginFixtures.writeJar(built.resolve("kafka.jar"), Map.of("marker", new byte[0]));
+        Files.createDirectories(dir.resolve("drivers/java/unbuilt/src"));
+        String oldHome = System.getProperty(PluginRegistry.HOME_PROPERTY);
+        try {
+            System.setProperty(PluginRegistry.HOME_PROPERTY, dir.toString());
+
+            PluginRegistry registry = PluginRegistry.discover();
+
+            assertThat(registry.errors()).isEmpty();
+            assertThat(registry.bundles())
+                    .extracting(PluginBundle::directory)
+                    .containsExactly(built.toRealPath());
+        } finally {
+            restoreProperty(PluginRegistry.HOME_PROPERTY, oldHome);
+        }
+    }
+
+    @Test
+    void missingHomeDirectoryIsReported() {
+        String oldHome = System.getProperty(PluginRegistry.HOME_PROPERTY);
+        try {
+            System.setProperty(PluginRegistry.HOME_PROPERTY, dir.resolve("absent").toString());
+
+            assertThatThrownBy(PluginRegistry::discover)
+                    .isInstanceOf(PluginException.class)
+                    .hasMessageContaining("Cannot list");
+        } finally {
+            restoreProperty(PluginRegistry.HOME_PROPERTY, oldHome);
+        }
+    }
+
+    @Test
     void homeFallsBackToTheWorkingDirectoryWhenBlank() {
         String oldHome = System.getProperty(PluginRegistry.HOME_PROPERTY);
         try {

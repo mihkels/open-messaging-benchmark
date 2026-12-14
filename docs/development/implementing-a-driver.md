@@ -16,7 +16,7 @@ limitations under the License.
 
 A driver adapts one messaging system to the benchmark. It implements the service provider interface
 (SPI) in the
-[`sdk-java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/sdk/java/src/main/java/io/github/mihkels/omb/driver)
+[`sdk-java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/sdk/java/sdk-java/src/main/java/io/github/mihkels/omb/driver)
 module. The benchmark generates load, measures it and reports the results. The driver only creates
 topics, producers and consumers, and moves bytes.
 

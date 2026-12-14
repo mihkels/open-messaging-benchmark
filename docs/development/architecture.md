@@ -20,10 +20,10 @@ benchmarks, start with the [Quickstart](../getting-started/quickstart.md) and
 [Distributed runs](../getting-started/distributed-runs.md).
 
 The classes mentioned here are in
-[`benchmark-framework/src/main/java/io/github/mihkels/omb`](https://github.com/mihkels/open-messaging-benchmark/tree/main/benchmark-framework/src/main/java/io/github/mihkels/omb),
+[`framework/benchmark-framework/src/main/java/io/github/mihkels/omb`](https://github.com/mihkels/open-messaging-benchmark/tree/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb),
 mostly in the `worker` and `plugin` packages, while the shared wire DTOs and Jackson codecs
 (`worker.commands`, `worker.jackson`, and their wire config types) live in
-[`worker-protocol`](https://github.com/mihkels/open-messaging-benchmark/tree/main/worker-protocol).
+[`worker-protocol`](https://github.com/mihkels/open-messaging-benchmark/tree/main/sdk/java/worker-protocol).
 
 ## Components at a glance
 
@@ -100,7 +100,7 @@ For each workload and each driver file, the coordinator:
 ## The `Worker` interface
 
 Every layer implements
-[`Worker`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/Worker.java).
+[`Worker`](https://github.com/mihkels/open-messaging-benchmark/blob/main/sdk/java/worker-protocol/src/main/java/io/github/mihkels/omb/worker/Worker.java).
 The same calls therefore pass through the ensemble, over HTTP, through the supervisor and into the
 driver process.
 
@@ -124,7 +124,7 @@ scripts keep working.
 
 ### `WorkerHandler` routes
 
-[`WorkerHandler`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/WorkerHandler.java)
+[`WorkerHandler`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/WorkerHandler.java)
 maps HTTP routes to `Worker` methods. The supervisor and the driver process serve the same routes.
 
 | Method |          Path           |                                        `Worker` call                                        |
@@ -159,7 +159,7 @@ Relative paths inside driver configurations resolve against the driver process w
 
 ## Distributed mode (`DistributedWorkersEnsemble`)
 
-[`DistributedWorkersEnsemble`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/DistributedWorkersEnsemble.java)
+[`DistributedWorkersEnsemble`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/DistributedWorkersEnsemble.java)
 needs at least two workers. It takes the workers in the order given on the command line and splits
 them into producer workers (the start of the list) and consumer workers (the rest):
 
@@ -198,7 +198,7 @@ Two consequences matter for driver authors:
 
 ## Isolated driver JVM (`ProcessWorker` and `DriverProcessMain`)
 
-[`ProcessWorker`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/ProcessWorker.java)
+[`ProcessWorker`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/ProcessWorker.java)
 runs the selected driver in a child process. It resolves the bundle(s) and delegates the child to the
 package-private `DriverProcess`. On every `initializeDriver` call:
 
@@ -232,7 +232,7 @@ empty list, because driver configs arrive over the worker API and both would let
 files. All settings are listed in
 [Runtime and plugins](../reference/runtime-and-plugins.md).
 
-[`DriverProcessMain`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/DriverProcessMain.java)
+[`DriverProcessMain`](https://github.com/mihkels/open-messaging-benchmark/blob/main/sdk/java/sdk-java/src/main/java/io/github/mihkels/omb/worker/DriverProcessMain.java)
 creates a `LocalWorker` with its own `PrometheusMeterRegistry` and serves the `WorkerHandler` routes
 on an ephemeral `127.0.0.1` port. It writes that port atomically to the `--port-file` and never
 listens on a non-loopback address.
@@ -252,7 +252,7 @@ Process lifetime:
 
 ## Plugin discovery and the shared runtime
 
-[`PluginRegistry`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/PluginRegistry.java)
+[`PluginRegistry`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/PluginRegistry.java)
 discovers bundles each time a driver is initialized. It searches these locations in order:
 
 1. `<home>/drivers/*`, the binary distribution layout;
@@ -274,10 +274,10 @@ Discovery rejects a bundle whose `driverApiVersion` differs from `DriverApiVersi
 `2`, after the SPI's `initialize` switched to Micrometer `MeterRegistry`), so a stale bundle fails
 before its driver JVM starts.
 
-[`RuntimeClasspath`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/RuntimeClasspath.java)
+[`RuntimeClasspath`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/RuntimeClasspath.java)
 puts the benchmark core first, followed by the bundle jars. The core is the artifact list recorded at
 build time in `META-INF/omb/worker-runtime-artifacts.txt` (read by `HostRuntime`).
-[`benchmark-framework/pom.xml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/benchmark-framework/pom.xml)
+[`framework/benchmark-framework/pom.xml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/pom.xml)
 excludes coordinator-only HTTP client libraries and some other groups from that list. Bundle jars are
 identified by their `META-INF/maven/**/pom.properties`:
 

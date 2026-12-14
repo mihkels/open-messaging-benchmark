@@ -22,12 +22,12 @@ server and brokers. It can also send delay messages.
 - Plugin ID: `rocketmq5`
 - `driverClass`: `io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver`
 - Config: [`rocketmq.yaml`](rocketmq.yaml). The file has the same name as the classic plugin's
-  config, so always use the full path `driver-rocketmq5/rocketmq.yaml`.
+  config, so always use the full path `drivers/java/rocketmq5/rocketmq.yaml`.
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/rocketmq5/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/rocketmq5.md#local-docker-compose) and
-[kind cluster](../docs/drivers/rocketmq5.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/rocketmq5.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/rocketmq5.md#local-kind-cluster).
 
 ## Differences from `driver-rocketmq`
 
@@ -51,7 +51,7 @@ From the repository root (after `mvn -DskipTests install`) or from `/benchmark` 
 image:
 
 ```bash
-bin/benchmark --drivers driver-rocketmq5/rocketmq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/rocketmq5/rocketmq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 ## Smoke check
@@ -61,7 +61,7 @@ e2e-tests/compose/run-e2e.sh --cases rocketmq5-contract
 ```
 
 The `rocketmq5` stack adds a proxy (`sh mqproxy -n namesrv:9876`, `apache/rocketmq:5.3.2`) to the
-RocketMQ name server and broker. See the [Compose regression suite](../e2e-tests/compose/README.md).
+RocketMQ name server and broker. See the [Compose regression suite](../../../e2e-tests/compose/README.md).
 A passing case is a functional check, not a performance result.
 
 Admin startup failures abort initialization, and driver shutdown closes the admin client.

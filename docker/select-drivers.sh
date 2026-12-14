@@ -59,7 +59,7 @@ case "${1:-}" in
         keep=$(selected "$2")
         while read -r name; do
             if ! grep -qx -- "$name" <<< "$keep"; then
-                rm -rf -- "$3/drivers/driver-$name" "$3/driver-$name"
+                rm -rf -- "$3/drivers/driver-$name" "$3/drivers/java/$name"
             fi
         done <<< "$known"
         ;;

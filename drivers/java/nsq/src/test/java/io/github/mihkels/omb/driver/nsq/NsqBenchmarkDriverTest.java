@@ -119,7 +119,7 @@ class NsqBenchmarkDriverTest {
         doThrow(consumerFailure).when(consumer).startAsync();
         doThrow(consumerCleanupFailure).when(consumer).close();
         Path inModule = Path.of("nsq.yaml");
-        Path config = Files.exists(inModule) ? inModule : Path.of("driver-nsq", "nsq.yaml");
+        Path config = Files.exists(inModule) ? inModule : Path.of("drivers", "java", "nsq", "nsq.yaml");
         try (NsqBenchmarkDriver driver =
                 new NsqBenchmarkDriver() {
                     @Override
@@ -165,7 +165,7 @@ class NsqBenchmarkDriverTest {
                     }
                 };
         Path inModule = Path.of("nsq.yaml");
-        Path config = Files.exists(inModule) ? inModule : Path.of("driver-nsq", "nsq.yaml");
+        Path config = Files.exists(inModule) ? inModule : Path.of("drivers", "java", "nsq", "nsq.yaml");
         try (NsqBenchmarkDriver driver =
                 new NsqBenchmarkDriver() {
                     @Override
@@ -214,7 +214,7 @@ class NsqBenchmarkDriverTest {
                     }
                 };
         Path inModule = Path.of("nsq.yaml");
-        Path config = Files.exists(inModule) ? inModule : Path.of("driver-nsq", "nsq.yaml");
+        Path config = Files.exists(inModule) ? inModule : Path.of("drivers", "java", "nsq", "nsq.yaml");
         try (NsqBenchmarkDriver driver =
                 new NsqBenchmarkDriver() {
                     @Override
@@ -261,7 +261,7 @@ class NsqBenchmarkDriverTest {
                 });
         doThrow(cleanupFailure).when(consumer).close();
         Path inModule = Path.of("nsq.yaml");
-        Path config = Files.exists(inModule) ? inModule : Path.of("driver-nsq", "nsq.yaml");
+        Path config = Files.exists(inModule) ? inModule : Path.of("drivers", "java", "nsq", "nsq.yaml");
         try (NsqBenchmarkDriver driver =
                 new NsqBenchmarkDriver() {
                     @Override
@@ -309,7 +309,7 @@ class NsqBenchmarkDriverTest {
                     }
                 };
         Path inModule = Path.of("nsq.yaml");
-        Path config = Files.exists(inModule) ? inModule : Path.of("driver-nsq", "nsq.yaml");
+        Path config = Files.exists(inModule) ? inModule : Path.of("drivers", "java", "nsq", "nsq.yaml");
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try (NsqBenchmarkDriver driver =
                 new NsqBenchmarkDriver() {
@@ -361,7 +361,7 @@ class NsqBenchmarkDriverTest {
         NsqBenchmarkConsumer consumer = mock(NsqBenchmarkConsumer.class);
         when(consumer.startAsync()).thenReturn(CompletableFuture.completedFuture(consumer));
         Path inModule = Path.of("nsq.yaml");
-        Path config = Files.exists(inModule) ? inModule : Path.of("driver-nsq", "nsq.yaml");
+        Path config = Files.exists(inModule) ? inModule : Path.of("drivers", "java", "nsq", "nsq.yaml");
         try (NsqBenchmarkDriver driver =
                 new NsqBenchmarkDriver() {
                     @Override
@@ -557,7 +557,7 @@ class NsqBenchmarkDriverTest {
 
     private static Path moduleConfig() {
         Path inModule = Path.of("nsq.yaml");
-        return Files.exists(inModule) ? inModule : Path.of("driver-nsq", "nsq.yaml");
+        return Files.exists(inModule) ? inModule : Path.of("drivers", "java", "nsq", "nsq.yaml");
     }
 
     private Path httpConfig(HttpServer server) throws Exception {

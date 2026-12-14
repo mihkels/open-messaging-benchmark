@@ -20,13 +20,13 @@ client. Each benchmark topic is one stream (`XADD`), and each subscription is a 
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/redis/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/redis.md#local-docker-compose) and
-[kind cluster](../docs/drivers/redis.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/redis.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/redis.md#local-kind-cluster).
 
 - Plugin ID: `redis`
 - `driverClass`: `io.github.mihkels.omb.driver.redis.RedisBenchmarkDriver`
 - Shipped config: [`redis.yaml`](redis.yaml) (`127.0.0.1:6379`)
-- Tested with: `redis:7.4-alpine` ([stack file](../e2e-tests/compose/stacks/redis.yaml))
+- Tested with: `redis:7.4-alpine` ([stack file](../../../e2e-tests/compose/stacks/redis.yaml))
 
 ## Prerequisites
 
@@ -48,10 +48,10 @@ Edit `redisHost` and `redisPort` in `redis.yaml`, then run from the repository r
 `mvn -DskipTests install`) or from `/benchmark` in the container image:
 
 ```bash
-bin/benchmark --drivers driver-redis/redis.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/redis/redis.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
-Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../e2e-tests/compose/README.md)):
+Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):
 
 ```bash
 e2e-tests/compose/run-e2e.sh --stacks redis

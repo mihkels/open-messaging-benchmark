@@ -32,7 +32,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** Checks that result documents match the hand-written docs/reference/results-schema.json. */
 class ResultsSchemaTest {
-    private static final Path SCHEMA = Path.of("..", "docs", "reference", "results-schema.json");
+    private static final Path SCHEMA =
+            Path.of("..", "..", "docs", "reference", "results-schema.json");
     private static final ObjectMapper mapper = new ObjectMapper();
     private static Schema schema;
 

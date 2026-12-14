@@ -71,7 +71,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Verifies the Java SDK and {@code worker-protocol} implementations against the shared
  * language-neutral JSON test vectors in {@code
- * worker-protocol/src/test/resources/golden/driver-protocol/vectors/}.
+ * sdk/java/worker-protocol/src/test/resources/golden/driver-protocol/vectors/}.
  */
 class ProtocolTestVectorsTest {
     private static final ObjectMapper JSON = ObjectMappers.DEFAULT.mapper();
@@ -80,6 +80,8 @@ class ProtocolTestVectorsTest {
     private static JsonNode loadVector(String name) throws IOException {
         Path relative =
                 Path.of(
+                        "sdk",
+                        "java",
                         "worker-protocol",
                         "src",
                         "test",

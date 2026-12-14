@@ -4,9 +4,9 @@ name: Maven Central
 # from release tags, so external driver authors can depend on sdk-java without building the
 # benchmark (#494, #629).
 #
-# Central's free tier caps release count per month, so a tag publishes only when sdk/java/,
-# worker-protocol/, or metrics-otlp/ changed since the previous v* tag. Run the workflow by hand
-# with force=true to publish an unchanged tag, for example the first Central release.
+# Central's free tier caps release count per month, so a tag publishes only when sdk/java/ changed
+# since the previous v* tag. Run the workflow by hand with force=true to publish an unchanged tag,
+# for example the first Central release.
 #
 # Nothing runs until the repository variable MAVEN_CENTRAL_ENABLED is "true". Uploads stop at
 # VALIDATED in the Central Portal, where a person presses Publish, unless MAVEN_CENTRAL_AUTO_PUBLISH
@@ -59,13 +59,13 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          # shortcut: only sdk/java and its published internal dependencies count; dependency bumps in the root pom.xml do not trigger a publish
+          # shortcut: only sdk/java counts; dependency bumps in the root pom.xml do not trigger a publish
           prev=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$TAG^" 2>/dev/null || true)
           if [[ "$FORCE" == "true" ]]; then
             reason="forced"
           elif [[ -z "$prev" ]]; then
             reason="no previous tag"
-          elif ! git diff --quiet "$prev" "$TAG" -- sdk/java/ worker-protocol/ metrics-otlp/; then
+          elif ! git diff --quiet "$prev" "$TAG" -- sdk/java/; then
             reason="sdk-java changed since $prev"
           else
             echo "sdk-java unchanged since $prev; skipping Maven Central" >> "$GITHUB_STEP_SUMMARY"
@@ -118,5 +118,5 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
           AUTO_PUBLISH: ${{ vars.MAVEN_CENTRAL_AUTO_PUBLISH == 'true' }}
         run: >-
-          mvn --no-transfer-progress --batch-mode -Pcentral -pl .,metrics-otlp,worker-protocol,sdk/java deploy
+          mvn --no-transfer-progress --batch-mode -Pcentral -pl .,:metrics-otlp,:worker-protocol,:sdk-java deploy
           -Dcentral.autoPublish="$AUTO_PUBLISH"

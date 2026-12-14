@@ -21,6 +21,7 @@
         <groupId>io.github.mihkels.omb</groupId>
         <artifactId>messaging-benchmark</artifactId>
         <version>${revision}</version>
+        <relativePath>../../../pom.xml</relativePath>
     </parent>
 
     <artifactId>driver-nats</artifactId>

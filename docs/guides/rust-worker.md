@@ -119,7 +119,7 @@ alias of the same property, such as `linger.ms` for `queue.buffering.max.ms`. A 
 continues a line.
 
 The worker answers `initialize-driver` with HTTP 400 naming a property that librdkafka does not know,
-such as the Java-only `default.api.timeout.ms` of `driver-kafka/kafka-throughput.yaml` (remove it from a
+such as the Java-only `default.api.timeout.ms` of `drivers/java/kafka/kafka-throughput.yaml` (remove it from a
 copy of the file for worker-rs), or whose value librdkafka refuses. The error never contains the
 value. A combination librdkafka only rejects when it creates a client, such as `enable.idempotence=true`
 with `retries=0`, is refused the same way. `transactional.id` is refused too, because the driver does not run transactions;
@@ -167,7 +167,7 @@ for Rust workers. [#607](https://github.com/mihkels/open-messaging-benchmark/iss
 It runs only when `omb.workerRs` names the binary, in the `Rust worker` CI workflow:
 
 ```bash
-mvn -Pperformance -pl performance-harness -am install -Dtest=CrossWorkerContractTest \
+mvn -Pperformance -pl :performance-harness -am install -Dtest=CrossWorkerContractTest \
   -Dsurefire.failIfNoSpecifiedTests=false -Domb.workerRs="$PWD/worker-rs/target/release/worker-rs"
 ```
 

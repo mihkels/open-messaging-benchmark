@@ -33,11 +33,8 @@ jobs:
         with:
           filters: |
             framework:
-              - 'benchmark-framework/**'
-              - 'worker-protocol/**'
+              - 'framework/**'
               - 'sdk/java/**'
-              - 'metrics-otlp/**'
-              - 'performance-harness/**'
               - 'bin/framework-performance'
               - 'pom.xml'
               - '.github/workflows/pr-build-and-test.yml'
@@ -186,14 +183,14 @@ jobs:
       # The build job already tested and analysed the upstream modules, so only install their jars
       - name: Install upstream modules
         run: >-
-          mvn --no-transfer-progress --batch-mode -pl sdk/java,benchmark-framework -am install
+          mvn --no-transfer-progress --batch-mode -pl :sdk-java,:benchmark-framework -am install
           -Dmaven.test.skip=true -Djacoco.skip -Derrorprone.skip -Dcheckstyle.skip -Dspotbugs.skip
           -Dspotless.check.skip -Dlicense.skip
       # The build job never builds this module, so it keeps its tests, coverage check and Error Prone
       - name: Build and verify opt-in harness
-        run: mvn --no-transfer-progress --batch-mode -Pperformance -pl performance-harness install
+        run: mvn --no-transfer-progress --batch-mode -Pperformance -pl :performance-harness install
       - name: Check comparison and sampling logic
-        run: python3 -m unittest discover -s performance-harness/tests -v
+        run: python3 -m unittest discover -s framework/performance-harness/tests -v
       - name: Smoke JMH wiring without a performance threshold
         run: |
           bin/framework-performance micro --output "$RUNNER_TEMP/framework-smoke/jmh" -- \

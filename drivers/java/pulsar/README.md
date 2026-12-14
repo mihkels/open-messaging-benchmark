@@ -25,8 +25,8 @@ deduplication policies, and partitioned topics.
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/pulsar/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/pulsar.md#local-docker-compose) and
-[kind cluster](../docs/drivers/pulsar.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/pulsar.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/pulsar.md#local-kind-cluster).
 
 ## Prerequisites
 
@@ -66,7 +66,7 @@ e2e-tests/compose/run-e2e.sh --cases pulsar-contract
 e2e-tests/compose/run-e2e.sh --stacks pulsar
 ```
 
-See the [Compose regression suite](../e2e-tests/compose/README.md). A passing case is a functional
+See the [Compose regression suite](../../../e2e-tests/compose/README.md). A passing case is a functional
 check, not a performance result.
 
 ## Limitations

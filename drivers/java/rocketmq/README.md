@@ -18,7 +18,7 @@ This plugin benchmarks Apache RocketMQ with the classic remoting client (`rocket
 Clients find brokers through the name server and connect to the brokers directly. Topics are
 created with the admin API; producers send asynchronously (optionally with automatic batching and
 back-pressure) and consumers are push consumers in a consumer group named after the subscription.
-For the gRPC client that goes through the RocketMQ 5 proxy, use [`driver-rocketmq5`](../driver-rocketmq5).
+For the gRPC client that goes through the RocketMQ 5 proxy, use [`driver-rocketmq5`](../rocketmq5).
 
 - Plugin ID: `rocketmq`
 - `driverClass`: `io.github.mihkels.omb.driver.rocketmq.RocketMQBenchmarkDriver`
@@ -26,8 +26,8 @@ For the gRPC client that goes through the RocketMQ 5 proxy, use [`driver-rocketm
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/rocketmq/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/rocketmq.md#local-docker-compose) and
-[kind cluster](../docs/drivers/rocketmq.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/rocketmq.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/rocketmq.md#local-kind-cluster).
 
 ## Prerequisites
 
@@ -44,7 +44,7 @@ From the repository root (after `mvn -DskipTests install`) or from `/benchmark` 
 image:
 
 ```bash
-bin/benchmark --drivers driver-rocketmq/rocketmq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/rocketmq/rocketmq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 ## Smoke check
@@ -54,7 +54,7 @@ e2e-tests/compose/run-e2e.sh --stacks rocketmq
 ```
 
 This runs `rocketmq-contract` and `rocketmq-partitioned` against `apache/rocketmq:5.3.2`. See the
-[Compose regression suite](../e2e-tests/compose/README.md). A passing case is a functional check, not
+[Compose regression suite](../../../e2e-tests/compose/README.md). A passing case is a functional check, not
 a performance result.
 
 Admin startup failures abort initialization. Producer and consumer startup failures complete their

@@ -21,6 +21,7 @@
         <groupId>io.github.mihkels.omb</groupId>
         <artifactId>messaging-benchmark</artifactId>
         <version>${revision}</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>performance-harness</artifactId>
     <properties>
@@ -55,7 +56,7 @@
                 <artifactId>spotbugs-maven-plugin</artifactId>
                 <configuration>
                     <excludeFilterFiles>
-                        <excludeFilterFile>${project.basedir}/../etc/findbugsExclude.xml</excludeFilterFile>
+                        <excludeFilterFile>${maven.multiModuleProjectDirectory}/etc/findbugsExclude.xml</excludeFilterFile>
                         <excludeFilterFile>${project.basedir}/spotbugs-exclude.xml</excludeFilterFile>
                     </excludeFilterFiles>
                 </configuration>

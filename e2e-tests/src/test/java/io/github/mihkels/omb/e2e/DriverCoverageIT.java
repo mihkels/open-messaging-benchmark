@@ -49,8 +49,8 @@ class DriverCoverageIT extends BaseE2eIT {
 
     @Test
     void discoversShippedPluginIdsAndRejectsDuplicateIds() throws Exception {
-        Path first = root.resolve("driver-one/src/main/plugin/plugin.yaml");
-        Path second = root.resolve("driver-two/src/main/plugin/plugin.yaml");
+        Path first = root.resolve("drivers/java/one/src/main/plugin/plugin.yaml");
+        Path second = root.resolve("drivers/java/two/src/main/plugin/plugin.yaml");
         Files.createDirectories(first.getParent());
         Files.createDirectories(second.getParent());
         Files.writeString(first, "id: one\n");

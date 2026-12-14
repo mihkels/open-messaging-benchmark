@@ -26,8 +26,8 @@ ledger API.
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/bookkeeper/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/bookkeeper.md#local-docker-compose) and
-[kind cluster](../docs/drivers/bookkeeper.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/bookkeeper.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/bookkeeper.md#local-kind-cluster).
 
 ## Prerequisites
 
@@ -42,13 +42,13 @@ java -cp '/benchmark/drivers/driver-bookkeeper/lib/*' \
   bind -l /ledgers -s zookeeper:2181 -c distributedlog://zookeeper:2181/streams
 ```
 
-The Compose stack [`e2e-tests/compose/stacks/bookkeeper.yaml`](../e2e-tests/compose/stacks/bookkeeper.yaml)
+The Compose stack [`e2e-tests/compose/stacks/bookkeeper.yaml`](../../../e2e-tests/compose/stacks/bookkeeper.yaml)
 starts ZooKeeper, initializes the cluster, runs one bookie and binds this namespace.
 
 ## Usage
 
 Point `dlogUri` at your ZooKeeper and namespace, set the quorums for your bookies (see
-[`e2e-tests/compose/drivers/bookkeeper.yaml`](../e2e-tests/compose/drivers/bookkeeper.yaml) for a
+[`e2e-tests/compose/drivers/bookkeeper.yaml`](../../../e2e-tests/compose/drivers/bookkeeper.yaml) for a
 single-bookie example), then run from the repository root (after `mvn -DskipTests install`) or from
 `/benchmark` in the benchmark image:
 
@@ -62,7 +62,7 @@ bin/benchmark --drivers bookkeeper-local.yaml workloads/1-topic-1-partition-1kb.
 e2e-tests/compose/run-e2e.sh --cases bookkeeper-contract
 ```
 
-See the [Compose regression suite](../e2e-tests/compose/README.md). A passing case is a functional
+See the [Compose regression suite](../../../e2e-tests/compose/README.md). A passing case is a functional
 check, not a performance result.
 
 ## Limitations

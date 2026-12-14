@@ -33,7 +33,7 @@ class JvmOptionsTest {
     void launcherPassesEveryDefaultToTheDriverJvm() throws Exception {
         // The launcher always sets OMB_DRIVER_JVM_OPTS, so DEFAULTS apply only without it
         String launcher =
-                Files.readString(Path.of("../bin/omb-launch.sh"), StandardCharsets.UTF_8)
+                Files.readString(Path.of("../../bin/omb-launch.sh"), StandardCharsets.UTF_8)
                         .replace("--add-opens ", "--add-opens=");
         assertThat(launcher).contains(JvmOptions.DEFAULTS);
     }

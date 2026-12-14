@@ -20,8 +20,8 @@ delegated to the Kafka or Pulsar driver.
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/jms/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/jms.md#local-docker-compose) and
-[kind cluster](../docs/drivers/jms.md#local-kind-cluster), covering Artemis, Pulsar and Kafka providers.
+Local quickstarts: [Docker Compose](../../../docs/drivers/jms.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/jms.md#local-kind-cluster), covering Artemis, Pulsar and Kafka providers.
 
 ## Plugin and configuration files
 
@@ -46,7 +46,7 @@ All use `localhost` and the same `name: JMS`; set a distinct `name` per provider
 
 - `drivers/driver-jms/ext/` in the distribution, on the coordinator (local mode) and every worker;
 - `/benchmark/drivers/driver-jms/ext/` in the container;
-- `driver-jms/target/omb-plugin/ext/` in a source checkout (removed by `mvn clean`).
+- `drivers/java/jms/target/omb-plugin/ext/` in a source checkout (removed by `mvn clean`).
 
 | Provider |                           Jar                            |                      Connection factory class                      |
 |----------|----------------------------------------------------------|--------------------------------------------------------------------|
@@ -62,8 +62,8 @@ The scripts below add a provider to the distribution tarball. Run `mvn clean ins
 they need exactly one `package/target/openmessaging-benchmark-*-bin.tar.gz`:
 
 ```bash
-bash driver-jms/package-pulsar.sh                      # downloads and sha256-checks pulsar-jms-all 6.0.11
-bash driver-jms/package-kafka.sh /path/to/kafka-jms-client-fat.jar
+bash drivers/java/jms/package-pulsar.sh                      # downloads and sha256-checks pulsar-jms-all 6.0.11
+bash drivers/java/jms/package-kafka.sh /path/to/kafka-jms-client-fat.jar
 ```
 
 ### Building the Confluent Kafka JMS fat jar
@@ -76,7 +76,7 @@ The Confluent client cannot be redistributed, so build it yourself:
 3. Change the repository URL `http://packages.confluent.io/maven/` to `https://packages.confluent.io/maven/`.
 4. Run `mvn clean package`. The jar is in `target/`, for example `target/kafka-jms-client-fat-6.2.1.jar`.
 5. In this repository, run `mvn clean install -DskipTests`, then
-   `bash driver-jms/package-kafka.sh /path/to/kafka-jms-client-fat-6.2.1.jar` (absolute or relative path).
+   `bash drivers/java/jms/package-kafka.sh /path/to/kafka-jms-client-fat-6.2.1.jar` (absolute or relative path).
 
 ## Admin delegate
 
@@ -94,7 +94,7 @@ Local mode, from the repository root or from `/benchmark` in the container, afte
 provider jar:
 
 ```bash
-bin/benchmark --drivers driver-jms/artemis-jms.yaml -o jms-artemis.json workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/jms/artemis-jms.yaml -o jms-artemis.json workloads/1-topic-1-partition-1kb.yaml
 ```
 
 For remote workers, add `--workers` (see
@@ -110,7 +110,7 @@ e2e-tests/compose/run-e2e.sh --stacks jms-kafka --kafka-jms-jar /path/to/kafka-j
 
 The Artemis and Pulsar provider jars are downloaded and sha256-checked automatically. For Kafka, put the
 fat jar in `e2e-tests/compose/jms-providers/kafka/` or pass `--kafka-jms-jar`; otherwise the lane is
-`blocked`. See the [Compose regression suite](../e2e-tests/compose/README.md#jms-providers). A passing
+`blocked`. See the [Compose regression suite](../../../e2e-tests/compose/README.md#jms-providers). A passing
 case is a functional check, not a performance result.
 
 ## Limitations

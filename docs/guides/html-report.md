@@ -25,7 +25,7 @@ To write the report at the end of a benchmark, add `--report-html` to `bin/bench
 then covers every workload and driver combination of that invocation:
 
 ```bash
-bin/benchmark -d driver-kafka/kafka-latency.yaml --report-html report.html workloads/simple.yaml
+bin/benchmark -d drivers/java/kafka/kafka-latency.yaml --report-html report.html workloads/simple.yaml
 ```
 
 ![HTML report with run details and the publish latency percentile spectrum](../assets/html-report.png)

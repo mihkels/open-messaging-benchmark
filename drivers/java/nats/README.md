@@ -17,17 +17,17 @@ limitations under the License.
 This plugin benchmarks [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream). Each benchmark topic is a
 JetStream stream with file or memory storage, and each subscription is a durable push consumer with a deliver group.
 
-It is not the NATS Streaming (STAN) driver; for that deprecated product see [`driver-nats-streaming`](../driver-nats-streaming).
+It is not the NATS Streaming (STAN) driver; for that deprecated product see [`driver-nats-streaming`](../nats-streaming).
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/nats/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/nats.md#local-docker-compose) and
-[kind cluster](../docs/drivers/nats.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/nats.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/nats.md#local-kind-cluster).
 
 - Plugin ID: `nats`
 - `driverClass`: `io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver`
 - Shipped config: [`nats.yaml`](nats.yaml) (`localhost:4222`, `replicationFactor: 3`)
-- Tested with: `nats:2.11-alpine -js` ([stack file](../e2e-tests/compose/stacks/nats.yaml))
+- Tested with: `nats:2.11-alpine -js` ([stack file](../../../e2e-tests/compose/stacks/nats.yaml))
 
 ## Prerequisites
 
@@ -49,10 +49,10 @@ in `nats.yaml`, then run from the repository root (after `mvn -DskipTests instal
 container image:
 
 ```bash
-bin/benchmark --drivers driver-nats/nats.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nats/nats.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
-Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../e2e-tests/compose/README.md)):
+Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):
 
 ```bash
 e2e-tests/compose/run-e2e.sh --stacks nats

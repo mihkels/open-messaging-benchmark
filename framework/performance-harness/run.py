@@ -30,8 +30,8 @@ import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parent.parent
-MODULE = ROOT / "performance-harness"
+MODULE = Path(__file__).resolve().parent
+ROOT = MODULE.parent.parent
 SCHEMA = 1
 COMPATIBILITY_FLAGS = [
     "--enable-native-access=ALL-UNNAMED",
@@ -57,7 +57,7 @@ def classpath():
     plugin = MODULE / "target/omb-plugin"
     if not path.is_file() or not plugin.is_dir():
         raise ValueError(
-            "Build first: mvn -Pperformance -pl performance-harness -am "
+            "Build first: mvn -Pperformance -pl :performance-harness -am "
             "--no-transfer-progress --batch-mode install -DskipTests"
         )
     return os.pathsep.join([str(MODULE / "target/classes"), path.read_text().strip()])

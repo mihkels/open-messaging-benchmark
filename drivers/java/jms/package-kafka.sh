@@ -17,7 +17,7 @@
 set -euo pipefail
 
 if [ "$#" -ne 1 ] || [ ! -f "$1" ] || [ ! -r "$1" ]; then
-    echo "Usage: bash driver-jms/package-kafka.sh /path/to/kafka-jms-client.jar" >&2
+    echo "Usage: bash drivers/java/jms/package-kafka.sh /path/to/kafka-jms-client.jar" >&2
     exit 2
 fi
 case "$1" in

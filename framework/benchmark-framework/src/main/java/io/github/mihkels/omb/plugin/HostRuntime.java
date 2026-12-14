@@ -210,11 +210,11 @@ public final class HostRuntime {
             return Optional.of(sibling);
         }
         for (Path root : candidateRepoRoots(frameworkPath)) {
-            Path classes = root.resolve("sdk/java/target/classes");
+            Path classes = root.resolve("sdk/java/sdk-java/target/classes");
             if (Files.isDirectory(classes)) {
                 return Optional.of(classes.toAbsolutePath().normalize());
             }
-            Path jar = root.resolve("sdk/java/target/sdk-java-" + version + ".jar");
+            Path jar = root.resolve("sdk/java/sdk-java/target/sdk-java-" + version + ".jar");
             if (Files.isRegularFile(jar)) {
                 return Optional.of(jar.toAbsolutePath().normalize());
             }

@@ -20,8 +20,8 @@ This plugin benchmarks Apache Kafka, or a Kafka-protocol broker, with the Java c
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/kafka/>
 
-Local quickstarts: [Docker Compose](../docs/drivers/kafka.md#local-docker-compose) and
-[kind cluster](../docs/drivers/kafka.md#local-kind-cluster).
+Local quickstarts: [Docker Compose](../../../docs/drivers/kafka.md#local-docker-compose) and
+[kind cluster](../../../docs/drivers/kafka.md#local-kind-cluster).
 
 ## Plugin and configuration files
 
@@ -44,7 +44,7 @@ offsets asynchronously, so it is not end-to-end exactly-once.
 - A reachable Kafka cluster whose advertised listeners are reachable from the driver.
 - Permission to create topics, produce and consume with consumer groups.
 - The plugin bundle on the coordinator (local mode) and every worker: `drivers/driver-kafka` in the
-  distribution, `driver-kafka/target/omb-plugin` in a source checkout after `mvn -DskipTests install`.
+  distribution, `drivers/java/kafka/target/omb-plugin` in a source checkout after `mvn -DskipTests install`.
 
 A single-node test broker matching the regression stack:
 
@@ -67,14 +67,14 @@ docker run -d --name kafka -p 9092:9092 \
 ## Usage
 
 Local mode, from the repository root or from `/benchmark` in the container (`my-kafka.yaml` is a copy
-of `driver-kafka/kafka-latency.yaml` with replication factor 1):
+of `drivers/java/kafka/kafka-latency.yaml` with replication factor 1):
 
 ```bash
 bin/benchmark --drivers my-kafka.yaml -o kafka-1-topic.json workloads/1-topic-1-partition-1kb.yaml
 ```
 
 On a cluster with three or more brokers, pass a shipped file directly, for example
-`--drivers driver-kafka/kafka-latency.yaml`. For remote workers, add `--workers` (see
+`--drivers drivers/java/kafka/kafka-latency.yaml`. For remote workers, add `--workers` (see
 [Distributed runs](https://mihkels.github.io/open-messaging-benchmark/getting-started/distributed-runs/)).
 
 ## Smoke check
@@ -84,7 +84,7 @@ e2e-tests/compose/run-e2e.sh --cases kafka-contract
 e2e-tests/compose/run-e2e.sh --stacks kafka
 ```
 
-See the [Compose regression suite](../e2e-tests/compose/README.md). A passing case is a functional
+See the [Compose regression suite](../../../e2e-tests/compose/README.md). A passing case is a functional
 check, not a performance result.
 
 ## Limitations

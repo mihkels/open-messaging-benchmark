@@ -199,37 +199,30 @@ Two consequences matter for driver authors:
 ## Isolated driver JVM (`ProcessWorker` and `DriverProcessMain`)
 
 [`ProcessWorker`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/ProcessWorker.java)
-runs the selected driver in a child process. It resolves the bundle(s) and delegates the child to the
+runs the selected driver in a child process. It resolves the bundle and delegates the child to the
 package-private `DriverProcess`. On every `initializeDriver` call:
 
 1. the previous driver process is stopped, if one is running;
-2. `ProcessWorker` reads `driver` (a `descriptorVersion: 2` bundle ID) or `driverClass` (a version 1
-   driver) from the driver YAML and resolves the plugin bundle(s) through `PluginRegistry`. With
-   `--driver-location` in local mode it loads the version 2 bundle in that directory instead;
-3. for a version 1 driver, `ProcessWorker` builds the classpath with `RuntimeClasspath` and logs any
-   warnings;
-4. `DriverProcess` starts the child, removing `CLASSPATH` and the worker token from its environment and
-   inheriting stdout and stderr. A version 2 bundle runs its `command` in the bundle directory. A
-   version 1 driver runs `java` from the supervisor's `java.home`, with an argument file in a
-   temporary `omb-driver-*` directory;
-5. `DriverProcess` waits up to `omb.driver.startupTimeoutSeconds` (default 120 s) for the child to
+2. `ProcessWorker` reads `driver`, the bundle ID, from the driver YAML and resolves the bundle through
+   `PluginRegistry`. With `--driver-location` in local mode it loads the bundle in that directory
+   instead;
+3. `DriverProcess` runs the bundle's `command` in the bundle directory, removing `CLASSPATH` and the
+   worker token from its environment and inheriting stdout and stderr;
+4. `DriverProcess` waits up to `omb.driver.startupTimeoutSeconds` (default 120 s) for the child to
    write its port file;
-6. `ProcessWorker` sends the driver YAML via `POST /initialize-driver`.
+5. `ProcessWorker` sends the driver YAML via `POST /initialize-driver`.
 
-The rest of this section describes version 1 drivers; what a version 2 command receives is listed in
+The arguments and environment variables a command receives are listed in
 [Runtime and plugins](../reference/runtime-and-plugins.md#pluginyaml).
 
 The child JVM options come from the `omb.driver.jvmOpts` system property or the
 `OMB_DRIVER_JVM_OPTS` environment variable. The launch scripts always set `OMB_DRIVER_JVM_OPTS` from
-`HEAP_OPTS` and `JVM_OPTS`. `JvmOptions.DEFAULTS` (G1, `--add-opens`, Netty flags, no heap size)
-apply only when the supervisor is started without the scripts; they are defined in `JvmOptions`. The
-supervisor forwards its `log4j.configurationFile`, `log4j2.configurationFile` and `zone.id` system
-properties. It also sets `omb.log.name=benchmark-driver`, so the driver process logs
-to `benchmark-driver.log` instead of `benchmark-worker.log`. `DriverProcessMain` sets
-`org.apache.kafka.automatic.config.providers=none` unless the driver JVM options already set it,
-and sets the commons-configuration2 default lookups (`${file:...}`, `${env:...}` and so on) to an
-empty list, because driver configs arrive over the worker API and both would let them read local
-files. All settings are listed in
+`HEAP_OPTS` and `JVM_OPTS`. The shared bundle launcher `bin/run.sh` applies its own defaults (G1,
+`--add-opens`, Netty flags, no heap size) only when the variable is empty. It also sets
+`omb.log.name`, so the driver process logs to `benchmark-driver.log` instead of
+`benchmark-worker.log`. The `kafka`, `kop` and `bookkeeper` bundles pass flags in their `command` that
+stop the client libraries from reading local files named in a driver config, because driver configs
+arrive over the worker API. All settings are listed in
 [Runtime and plugins](../reference/runtime-and-plugins.md).
 
 [`DriverProcessMain`](https://github.com/mihkels/open-messaging-benchmark/blob/main/sdk/java/sdk-java/src/main/java/io/github/mihkels/omb/worker/DriverProcessMain.java)
@@ -250,13 +243,14 @@ Process lifetime:
   command are destroyed with it, so a launch script that does not `exec` leaves no driver behind.
 - If a forwarded call fails and the child has exited, the error message includes the exit code.
 
-## Plugin discovery and the shared runtime
+## Plugin discovery
 
 [`PluginRegistry`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/PluginRegistry.java)
 discovers bundles each time a driver is initialized. It searches these locations in order:
 
 1. `<home>/drivers/*`, the binary distribution layout;
-2. `<home>/*/target/omb-plugin`, bundles built in a source checkout;
+2. `<home>/*/target/omb-plugin` and `<home>/drivers/<language>/*/target/omb-plugin`, bundles built in
+   a source checkout;
 3. each entry of the `omb.plugin.path` system property or the `OMB_PLUGIN_PATH` environment variable,
    separated by the platform path separator. An entry can be a bundle directory or a directory of
    bundles.
@@ -265,33 +259,12 @@ discovers bundles each time a driver is initialized. It searches these locations
 the working directory. The launch scripts pass `-Domb.home="${OMB_HOME:-<installation directory>}"`.
 
 An invalid bundle produces a warning and does not affect other drivers. If two bundles have the same
-id, or two bundles provide the same driver class, selecting an affected driver class fails with an
-error that names both bundles. A bundle that declares `classReferenceProperties` also pulls in the
-bundles of the classes named by those driver YAML properties, and they are all loaded into the same
-driver process.
+id, selecting it fails with an error that names both bundles.
 
-Discovery rejects a bundle whose `driverApiVersion` differs from `DriverApiVersion.CURRENT` (now
-`2`, after the SPI's `initialize` switched to Micrometer `MeterRegistry`), so a stale bundle fails
-before its driver JVM starts.
-
-[`RuntimeClasspath`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/src/main/java/io/github/mihkels/omb/plugin/RuntimeClasspath.java)
-puts the benchmark core first, followed by the bundle jars. The core is the artifact list recorded at
-build time in `META-INF/omb/worker-runtime-artifacts.txt` (read by `HostRuntime`).
-[`framework/benchmark-framework/pom.xml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/framework/benchmark-framework/pom.xml)
-excludes coordinator-only HTTP client libraries and some other groups from that list. Bundle jars are
-identified by their `META-INF/maven/**/pom.properties`:
-
-- If a bundle ships a core artifact at the same version, the bundle copy is dropped.
-- A different version of `sdk-java`, Micrometer (`micrometer-core`, `-commons`, `-observation`,
-  `-registry-prometheus`) or `prometheus-metrics-core` / `-model` is an error.
-- A different version of any other core artifact is ignored with a warning, and the core version is
-  used.
-- Bundles loaded into one process must use the same version of each artifact and classifier. The
-  exception is annotation-only artifacts: for those, the highest version is used and a warning is
-  logged.
-
-[Packaging a plugin](packaging-a-plugin.md#compatibility-rules) covers these rules in detail and lists
-the annotation-only artifacts.
+Bundles share nothing with the supervisor or with each other: each one ships its complete runtime,
+including `sdk-java` for Java drivers, and runs in its own process. Compatibility is checked through
+the descriptor's `protocolVersion`, not through library versions. See
+[Packaging a plugin](packaging-a-plugin.md#pluginyaml) for the descriptor rules.
 
 ## Metrics ownership
 

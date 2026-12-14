@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.jms;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConfiguredClasses;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
@@ -26,12 +27,15 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.lang.reflect.Constructor;
 import java.nio.file.Path;
+import java.security.CodeSource;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.jms.Connection;
 import javax.jms.ConnectionFactory;
@@ -165,6 +169,46 @@ public class JMSBenchmarkDriver implements BenchmarkDriver {
             return delegate.getTopicNamePrefix();
         }
         return config.topicNamePrefix;
+    }
+
+    // <name>-<version>.jar, where the version is optional and starts with a digit
+    private static final Pattern PROVIDER_JAR = Pattern.compile("([^/]+?)(?:-(\\d[^/]*))?\\.jar$");
+
+    @Override
+    public Optional<String> clientLibrary() {
+        ConnectionFactory factory = connectionFactory;
+        if (factory != null) {
+            Optional<String> provider = detectProviderLibrary(factory.getClass());
+            if (provider.isPresent()) {
+                return provider;
+            }
+        }
+        return ClientLibraries.fromClass(
+                "jakarta.jms-api", ConnectionFactory.class, "jakarta.jms", "jakarta.jms-api");
+    }
+
+    // Provider jars are fat jars, so Maven metadata inside one may belong to any library it bundles.
+    // Without complete manifest attributes only the file name tells which provider it is.
+    private static Optional<String> detectProviderLibrary(Class<?> factoryClass) {
+        Package pkg = factoryClass.getPackage();
+        String title = normalizeToken(pkg.getImplementationTitle());
+        String version = normalizeToken(pkg.getImplementationVersion());
+        if (title != null && version != null) {
+            return ClientLibraries.format(title, version);
+        }
+        return Optional.ofNullable(factoryClass.getProtectionDomain().getCodeSource())
+                .map(CodeSource::getLocation)
+                .map(location -> PROVIDER_JAR.matcher(location.getPath()))
+                .filter(Matcher::find)
+                .flatMap(jar -> ClientLibraries.format(jar.group(1), jar.group(2)));
+    }
+
+    private static @Nullable String normalizeToken(@Nullable String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.strip();
+        return trimmed.isEmpty() || "unknown".equalsIgnoreCase(trimmed) ? null : trimmed;
     }
 
     @Override

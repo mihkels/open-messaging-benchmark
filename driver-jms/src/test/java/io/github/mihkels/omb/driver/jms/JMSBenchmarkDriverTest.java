@@ -28,17 +28,28 @@ import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.jms.config.JMSConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import javax.jms.Connection;
 import javax.jms.ConnectionFactory;
 import javax.jms.JMSContext;
@@ -47,6 +58,7 @@ import javax.jms.MessageConsumer;
 import javax.jms.Session;
 import javax.jms.Topic;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 public class JMSBenchmarkDriverTest {
     @Test
@@ -70,6 +82,124 @@ public class JMSBenchmarkDriverTest {
     @Test
     void supportsHeaders() {
         assertTrue(new JMSBenchmarkDriver().supportsHeaders());
+    }
+
+    @Test
+    void reportsJmsApiBeforeInitAndFallsBackWhenFactoryLacksMetadata() throws Exception {
+        JMSBenchmarkDriver driver = new JMSBenchmarkDriver();
+        Optional<String> preInit = driver.clientLibrary();
+        assertTrue(preInit.isPresent());
+        assertTrue(preInit.get().matches("^jakarta\\.jms-api \\S*\\d\\S*$"));
+
+        set(driver, "connectionFactory", new NoArgFactory());
+        assertEquals(preInit, driver.clientLibrary());
+    }
+
+    @Test
+    void reportsTheProviderNamedByTheManifest(@TempDir Path temp) throws Exception {
+        assertEquals(
+                Optional.of("demo-jms-provider 2.4.0"),
+                providerLibrary(temp.resolve("renamed-1.0.jar"), "demo-jms-provider", "2.4.0"));
+    }
+
+    @Test
+    void reportsTheProviderNamedByItsJarWhenTheManifestIsIncomplete(@TempDir Path temp)
+            throws Exception {
+        assertEquals(
+                Optional.of("pulsar-jms-all 6.0.11"),
+                providerLibrary(temp.resolve("pulsar-jms-all-6.0.11.jar"), null, null));
+        assertEquals(
+                Optional.of("kafka-jms-client-fat 6.2.1"),
+                providerLibrary(temp.resolve("kafka-jms-client-fat-6.2.1.jar"), "Kafka JMS", "unknown"));
+        assertEquals(
+                Optional.of("provider"), providerLibrary(temp.resolve("provider.jar"), "  ", "2.0"));
+    }
+
+    @Test
+    void reportsTheJmsApiForAFactoryWithoutACodeSource() throws Exception {
+        byte[] factoryBytes = readClassBytes(NoArgFactory.class);
+        ClassLoader noCodeSource =
+                new ClassLoader(JMSBenchmarkDriverTest.class.getClassLoader()) {
+                    @Override
+                    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                        return NoArgFactory.class.getName().equals(name)
+                                ? defineClass(name, factoryBytes, 0, factoryBytes.length)
+                                : super.loadClass(name, resolve);
+                    }
+                };
+        assertTrue(
+                clientLibrary(noCodeSource).orElseThrow().matches("^jakarta\\.jms-api \\S*\\d\\S*$"));
+    }
+
+    // The client library reported for a factory in a fat jar that also carries another library's
+    // Maven metadata
+    private static Optional<String> providerLibrary(Path jar, String title, String version)
+            throws Exception {
+        Manifest manifest = new Manifest();
+        Attributes attributes = manifest.getMainAttributes();
+        attributes.put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        if (title != null) {
+            attributes.put(Attributes.Name.IMPLEMENTATION_TITLE, title);
+            attributes.put(Attributes.Name.IMPLEMENTATION_VERSION, version);
+        }
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest)) {
+            writeJarEntry(
+                    out,
+                    "META-INF/maven/com.google.guava/guava/pom.properties",
+                    "artifactId=guava\nversion=33.0\n".getBytes(StandardCharsets.UTF_8));
+            writeJarEntry(
+                    out,
+                    NoArgFactory.class.getName().replace('.', '/') + ".class",
+                    readClassBytes(NoArgFactory.class));
+        }
+        try (URLClassLoader loader = providerClassLoader(jar)) {
+            return clientLibrary(loader);
+        }
+    }
+
+    private static Optional<String> clientLibrary(ClassLoader factoryLoader) throws Exception {
+        JMSBenchmarkDriver driver = new JMSBenchmarkDriver();
+        set(
+                driver,
+                "connectionFactory",
+                factoryLoader.loadClass(NoArgFactory.class.getName()).getConstructor().newInstance());
+        return driver.clientLibrary();
+    }
+
+    private static URLClassLoader providerClassLoader(Path jar) throws Exception {
+        return new URLClassLoader(
+                new URL[] {jar.toUri().toURL()}, JMSBenchmarkDriverTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (NoArgFactory.class.getName().equals(name)) {
+                    Class<?> loaded = findLoadedClass(name);
+                    if (loaded == null) {
+                        loaded = findClass(name);
+                    }
+                    if (resolve) {
+                        resolveClass(loaded);
+                    }
+                    return loaded;
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+    }
+
+    private static byte[] readClassBytes(Class<?> type) throws IOException {
+        String resource = type.getName().replace('.', '/') + ".class";
+        try (InputStream in = type.getClassLoader().getResourceAsStream(resource)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            in.transferTo(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static void writeJarEntry(JarOutputStream out, String name, byte[] bytes)
+            throws IOException {
+        out.putNextEntry(new JarEntry(name));
+        out.write(bytes);
+        out.closeEntry();
     }
 
     @Test

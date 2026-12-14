@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.kafka;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.Failures;
@@ -26,6 +27,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.clients.admin.AdminClient;
@@ -37,6 +39,7 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.apache.kafka.common.utils.internals.AppInfoParser;
 import org.jspecify.annotations.Nullable;
 
 public class KafkaBenchmarkDriver implements BenchmarkDriver {
@@ -100,6 +103,26 @@ public class KafkaBenchmarkDriver implements BenchmarkDriver {
     @Override
     public String getTopicNamePrefix() {
         return "test-topic";
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        return resolveClientLibrary();
+    }
+
+    /**
+     * Resolves the {@code kafka-clients} library identifier and version.
+     *
+     * @return the formatted {@code kafka-clients} identifier
+     */
+    public static Optional<String> resolveClientLibrary() {
+        Optional<String> fromAppInfo =
+                ClientLibraries.format("kafka-clients", AppInfoParser.getVersion());
+        if (fromAppInfo.filter(value -> value.indexOf(' ') >= 0).isPresent()) {
+            return fromAppInfo;
+        }
+        return ClientLibraries.fromClass(
+                "kafka-clients", KafkaProducer.class, "org.apache.kafka", "kafka-clients");
     }
 
     @Override

@@ -519,6 +519,15 @@ class NsqBenchmarkDriverTest {
         }
     }
 
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new NsqBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^nsq-client \\S*\\d\\S*$");
+    }
+
     @FunctionalInterface
     private interface CreationCheck {
         void accept(NsqBenchmarkConsumer consumer, CompletableFuture<BenchmarkConsumer> creation)

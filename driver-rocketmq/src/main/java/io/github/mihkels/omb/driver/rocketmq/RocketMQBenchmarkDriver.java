@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.rocketmq;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.Failures;
@@ -25,6 +26,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,6 +39,7 @@ import org.apache.rocketmq.client.consumer.rebalance.AllocateMessageQueueAverage
 import org.apache.rocketmq.client.exception.MQBrokerException;
 import org.apache.rocketmq.client.exception.MQClientException;
 import org.apache.rocketmq.client.producer.DefaultMQProducer;
+import org.apache.rocketmq.common.MQVersion;
 import org.apache.rocketmq.common.TopicAttributes;
 import org.apache.rocketmq.common.TopicConfig;
 import org.apache.rocketmq.common.message.MessageExt;
@@ -107,6 +110,21 @@ public class RocketMQBenchmarkDriver implements BenchmarkDriver {
     @Override
     public String getTopicNamePrefix() {
         return "RocketMQ-Benchmark";
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        return clientLibrary(
+                ClientLibraries.fromClass(
+                        "rocketmq-client", DefaultMQProducer.class, "org.apache.rocketmq", "rocketmq-client"));
+    }
+
+    static Optional<String> clientLibrary(Optional<String> fromMetadata) {
+        if (fromMetadata.filter(value -> value.indexOf(' ') >= 0).isPresent()) {
+            return fromMetadata;
+        }
+        return ClientLibraries.format(
+                "rocketmq-client", MQVersion.getVersionDesc(MQVersion.CURRENT_VERSION));
     }
 
     Map<String, Set<String>> cachedBrokerAddr = new ConcurrentHashMap<>();

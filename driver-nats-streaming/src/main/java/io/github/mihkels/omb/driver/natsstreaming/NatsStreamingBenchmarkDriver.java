@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.natsstreaming;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.Failures;
@@ -27,6 +28,7 @@ import io.nats.streaming.StreamingConnection;
 import io.nats.streaming.SubscriptionOptions;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -71,6 +73,12 @@ public class NatsStreamingBenchmarkDriver implements BenchmarkDriver {
     @Override
     public String getTopicNamePrefix() {
         return "Nats-streaming-benchmark";
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        return ClientLibraries.fromClass(
+                "java-nats-streaming", NatsStreaming.class, "io.nats", "java-nats-streaming");
     }
 
     @Override

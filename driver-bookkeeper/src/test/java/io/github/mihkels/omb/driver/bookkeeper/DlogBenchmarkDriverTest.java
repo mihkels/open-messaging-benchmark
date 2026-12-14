@@ -632,6 +632,15 @@ class DlogBenchmarkDriverTest {
         }
     }
 
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new DlogBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^distributedlog-core-shaded \\S*\\d\\S*$");
+    }
+
     private static CompletableFuture<Void> quiescence(CompletableFuture<?> creation) {
         return ((ResourceCreationCompletion) creation).quiescence();
     }

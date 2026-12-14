@@ -32,8 +32,7 @@ than the Java drivers. Every result records the worker implementations in `metad
 `java 0.6.0`), and the client libraries that the workers report in `metadata.workerClient`, such as
 `librdkafka 2.16.0`; see the [results schema](../reference/results-schema.md). Workers report the
 stack on `/info`. The coordinator falls back to `/health` for workers without `/info`, which report
-no SDK: this includes the current Rust worker, so its results omit `workerSdk`. Java drivers do not
-report `workerClient` yet.
+no SDK: this includes the current Rust worker, so its results omit `workerSdk`.
 
 Compare results only within one runtime and one client. The Kafka driver of worker-rs uses
 librdkafka, a different client from the Java Kafka client of `driver-kafka`, with its own batching,

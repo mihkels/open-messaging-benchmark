@@ -36,18 +36,23 @@ import com.hivemq.client.mqtt.mqtt5.message.subscribe.suback.Mqtt5SubAckReasonCo
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.ResourceNames;
 import io.github.mihkels.omb.driver.mqtt5.client.MqttConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -56,6 +61,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -84,6 +91,37 @@ public class MqttBenchmarkDriver implements BenchmarkDriver {
     @Override
     public String getTopicNamePrefix() {
         return config.client.topicPrefix + "/test";
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        Optional<String> fromMetadata =
+                ClientLibraries.fromClass(
+                        "hivemq-mqtt-client", Mqtt5Client.class, "com.hivemq", "hivemq-mqtt-client");
+        if (fromMetadata.filter(value -> value.indexOf(' ') >= 0).isPresent()) {
+            return fromMetadata;
+        }
+        return ClientLibraries.format("hivemq-mqtt-client", readBundleVersion(Mqtt5Client.class));
+    }
+
+    private static @Nullable String readBundleVersion(Class<?> markerClass) {
+        CodeSource source = markerClass.getProtectionDomain().getCodeSource();
+        if (source == null || source.getLocation() == null) {
+            return null;
+        }
+        try {
+            Path location = Path.of(source.getLocation().toURI());
+            if (!Files.isRegularFile(location)) {
+                return null;
+            }
+            try (JarFile jar = new JarFile(location.toFile())) {
+                Manifest manifest = jar.getManifest();
+                return manifest == null ? null : manifest.getMainAttributes().getValue("Bundle-Version");
+            }
+        } catch (IOException | URISyntaxException | RuntimeException e) {
+            log.debug("Failed to read Bundle-Version for {}", markerClass.getName(), e);
+            return null;
+        }
     }
 
     @Override

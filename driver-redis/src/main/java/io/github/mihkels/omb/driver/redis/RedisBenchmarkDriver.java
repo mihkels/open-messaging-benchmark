@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.redis;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.ResourceNames;
@@ -23,6 +24,7 @@ import io.github.mihkels.omb.driver.redis.client.RedisClientConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.jspecify.annotations.Nullable;
@@ -58,6 +60,11 @@ public class RedisBenchmarkDriver implements BenchmarkDriver {
     @Override
     public String getTopicNamePrefix() {
         return "redis-openmessaging-benchmark";
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        return ClientLibraries.fromClass("jedis", Jedis.class, "redis.clients", "jedis");
     }
 
     @Override

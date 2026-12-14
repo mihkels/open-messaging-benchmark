@@ -21,6 +21,7 @@ import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.Failures;
 import io.github.mihkels.omb.driver.ResourceCreator;
 import io.github.mihkels.omb.driver.kafka.KafkaBenchmarkConsumer;
+import io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver;
 import io.github.mihkels.omb.driver.kafka.KafkaBenchmarkProducer;
 import io.github.mihkels.omb.driver.kop.config.ClientType;
 import io.github.mihkels.omb.driver.kop.config.Config;
@@ -34,8 +35,12 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -58,7 +63,7 @@ import tools.jackson.databind.DeserializationFeature;
 
 public class KopBenchmarkDriver implements BenchmarkDriver {
 
-    private Config config;
+    private @Nullable Config config;
     // Cleared on close; the Pulsar resources exist only for the Pulsar client types
     private @Nullable AdminClient admin;
     private Properties producerProperties;
@@ -122,6 +127,26 @@ public class KopBenchmarkDriver implements BenchmarkDriver {
     }
 
     @Override
+    public Optional<String> clientLibrary() {
+        Config current = config;
+        if (current == null) {
+            return Optional.empty();
+        }
+        // Producer client first, so that Kafka-to-Pulsar and Pulsar-to-Kafka stay separate series
+        return Optional.of(
+                Stream.of(current.producerType(), current.consumerType())
+                        .distinct()
+                        .map(KopBenchmarkDriver::clientLibrary)
+                        .collect(Collectors.joining(" / ")));
+    }
+
+    private static String clientLibrary(ClientType type) {
+        return type == ClientType.KAFKA
+                ? KafkaBenchmarkDriver.resolveClientLibrary().orElse("kafka-clients")
+                : PulsarBenchmarkDriver.resolveClientLibrary().orElse("pulsar-client");
+    }
+
+    @Override
     public CompletableFuture<Void> createTopic(String topic, int partitions) {
         // replicationFactor is meaningless in KoP
         final NewTopic newTopic = new NewTopic(topic, partitions, (short) 1L);
@@ -141,7 +166,8 @@ public class KopBenchmarkDriver implements BenchmarkDriver {
 
     @Override
     public CompletableFuture<BenchmarkProducer> createProducer(String topic) {
-        if (config.producerType().equals(ClientType.KAFKA)) {
+        Config current = Objects.requireNonNull(config, "KoP driver is not initialized");
+        if (current.producerType().equals(ClientType.KAFKA)) {
             KafkaProducer<String, byte[]> producer = null;
             try {
                 producer = new KafkaProducer<>(producerProperties);
@@ -167,7 +193,8 @@ public class KopBenchmarkDriver implements BenchmarkDriver {
     @Override
     public CompletableFuture<BenchmarkConsumer> createConsumer(
             String topic, String subscriptionName, ConsumerCallback consumerCallback) {
-        if (config.consumerType().equals(ClientType.KAFKA)) {
+        Config current = Objects.requireNonNull(config, "KoP driver is not initialized");
+        if (current.consumerType().equals(ClientType.KAFKA)) {
             final Properties properties = new Properties();
             properties.putAll(consumerProperties);
             properties.put(ConsumerConfig.GROUP_ID_CONFIG, subscriptionName);
@@ -176,7 +203,7 @@ public class KopBenchmarkDriver implements BenchmarkDriver {
             try {
                 kafkaConsumer = new KafkaConsumer<>(properties);
                 return KafkaBenchmarkConsumer.create(
-                        kafkaConsumer, topic, properties, consumerCallback, config.pollTimeoutMs());
+                        kafkaConsumer, topic, properties, consumerCallback, current.pollTimeoutMs());
             } catch (RuntimeException error) {
                 Failures.closeAfterFailure(error, kafkaConsumer);
                 return CompletableFuture.failedFuture(error);

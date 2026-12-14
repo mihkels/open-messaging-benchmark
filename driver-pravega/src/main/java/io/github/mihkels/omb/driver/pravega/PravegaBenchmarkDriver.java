@@ -16,6 +16,7 @@ package io.github.mihkels.omb.driver.pravega;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
+import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.github.mihkels.omb.driver.Failures;
@@ -29,9 +30,12 @@ import io.pravega.client.stream.ScalingPolicy;
 import io.pravega.client.stream.StreamConfiguration;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -114,6 +118,38 @@ public class PravegaBenchmarkDriver implements BenchmarkDriver {
     @Override
     public String getTopicNamePrefix() {
         return "openmessaging-benchmark";
+    }
+
+    @Override
+    public Optional<String> clientLibrary() {
+        Optional<String> fromMetadata =
+                ClientLibraries.fromClass(
+                        "pravega-client", EventStreamClientFactory.class, "io.pravega", "pravega-client");
+        if (fromMetadata.filter(value -> value.indexOf(' ') >= 0).isPresent()) {
+            return fromMetadata;
+        }
+        return ClientLibraries.format(
+                "pravega-client", readJarVersion(EventStreamClientFactory.class, "pravega-client-"));
+    }
+
+    private static @Nullable String readJarVersion(Class<?> markerClass, String jarPrefix) {
+        CodeSource source = markerClass.getProtectionDomain().getCodeSource();
+        if (source == null || source.getLocation() == null) {
+            return null;
+        }
+        try {
+            Path fileName = Path.of(source.getLocation().toURI()).getFileName();
+            if (fileName == null) {
+                return null;
+            }
+            String name = fileName.toString();
+            if (name.startsWith(jarPrefix) && name.endsWith(".jar")) {
+                return name.substring(jarPrefix.length(), name.length() - ".jar".length());
+            }
+        } catch (URISyntaxException | RuntimeException e) {
+            log.debug("Failed to resolve jar version for {}", markerClass.getName(), e);
+        }
+        return null;
     }
 
     @Override

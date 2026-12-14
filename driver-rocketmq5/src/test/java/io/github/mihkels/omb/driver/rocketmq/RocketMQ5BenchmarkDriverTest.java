@@ -180,6 +180,15 @@ class RocketMQ5BenchmarkDriverTest {
         driver.close();
     }
 
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new RocketMQ5BenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^rocketmq-client-java \\S*\\d\\S*$");
+    }
+
     private static Path configPath() {
         Path inModule = Path.of("rocketmq.yaml");
         return Files.exists(inModule) ? inModule : Path.of("driver-rocketmq5", "rocketmq.yaml");

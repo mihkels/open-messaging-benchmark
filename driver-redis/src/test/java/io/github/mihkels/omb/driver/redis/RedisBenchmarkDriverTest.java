@@ -287,4 +287,13 @@ class RedisBenchmarkDriverTest {
         assertThatThrownBy(() -> driver.createProducer("topic").join())
                 .hasCauseInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void reportsClientLibraryWithVersion() {
+        assertThat(new RedisBenchmarkDriver().clientLibrary())
+                .isPresent()
+                .get()
+                .asString()
+                .matches("^jedis \\S*\\d\\S*$");
+    }
 }

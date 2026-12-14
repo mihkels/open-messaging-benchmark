@@ -111,6 +111,9 @@ CI also generates `llms.txt` from the built site. To check it locally:
 
 ### Rust and Go SDK checks
 
+If `cargo audit` is unavailable, install it with
+`cargo install --locked --version 0.23.0 cargo-audit`.
+
 Run the Rust checks inside `sdk/rust` (and `worker-rs`, which uses `worker-rs/rust-toolchain.toml`
 until migrated):
 

@@ -33,6 +33,25 @@
         <omb.e2e.jms.kafka.jar/>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.mihkels.omb</groupId>
+                <artifactId>drivers-java-parent</artifactId>
+                <version>${project.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.github.mihkels.omb</groupId>
+                <artifactId>framework-parent</artifactId>
+                <version>${project.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- OMB Framework and Drivers -->
         <dependency>
@@ -217,16 +236,6 @@
                     <name>e2e</name>
                 </property>
             </activation>
-            <dependencies>
-                <!-- Build every isolated plugin bundle and the runner distribution before Failsafe. -->
-                <dependency>
-                    <groupId>${project.groupId}</groupId>
-                    <artifactId>package</artifactId>
-                    <version>${project.version}</version>
-                    <type>pom</type>
-                    <scope>test</scope>
-                </dependency>
-            </dependencies>
             <build>
                 <plugins>
                     <plugin>

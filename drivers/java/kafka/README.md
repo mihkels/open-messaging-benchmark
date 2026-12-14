@@ -44,7 +44,7 @@ offsets asynchronously, so it is not end-to-end exactly-once.
 - A reachable Kafka cluster whose advertised listeners are reachable from the driver.
 - Permission to create topics, produce and consume with consumer groups.
 - The plugin bundle on the coordinator (local mode) and every worker: `drivers/driver-kafka` in the
-  distribution, `drivers/java/kafka/target/omb-plugin` in a source checkout after `mvn -DskipTests install`.
+  distribution, `drivers/java/kafka/target/omb-plugin` in a source checkout after `package/build-dist.sh`.
 
 A single-node test broker matching the regression stack:
 

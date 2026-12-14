@@ -49,30 +49,43 @@ below.
 - Docker, only to build images and run the end-to-end suites.
 
 See [Building the project](https://mihkels.github.io/open-messaging-benchmark/development/building-the-project/)
-for the build profiles and the repository layout.
+for the Maven roots and the repository layout.
 
 ## Main commands
 
-Build and check everything the way CI does:
+The Java code has three independent Maven builds: `sdk/java`, `framework` and `drivers/java`. Build
+and check all of them the way CI does on `main`:
 
 ```bash
-mvn clean verify
+mise run build
 ```
+
+To work on one of them, install the SDK once, then build only what you change:
+
+```bash
+package/build-dist.sh --sdk-only
+mvn -f framework verify
+mvn -f drivers/java -pl kafka -am verify
+```
+
+Install the SDK again after you change `sdk/java` or switch branches. Maven does not notice that it
+is stale.
 
 Format sources and Markdown, and add license headers:
 
 ```bash
-mvn spotless:apply
-mvn license:format
+mise run format
 ```
 
-In a linked Git worktree the license check fails; append `-Dlicense.skip` and see
+In a linked Git worktree the license check fails; set
+`MAVEN_ARGS=-Dlicense.skip` and see
 [License check in linked Git worktrees](https://mihkels.github.io/open-messaging-benchmark/development/building-the-project/#license-check-in-linked-git-worktrees).
 
 Run the Testcontainers contracts and the Docker Compose regression suite (both need Docker):
 
 ```bash
-mvn -pl e2e-tests -am -De2e verify
+package/build-dist.sh
+mvn -f e2e-tests -De2e verify
 ```
 
 ```bash
@@ -151,7 +164,7 @@ go run "golang.org/x/vuln/cmd/govulncheck@v1.11.0" ./...
   so the title must be a [Conventional Commit](https://www.conventionalcommits.org/): `feat`, `fix`,
   `perf`, `refactor`, `docs`, `deps`, `build`, `ci`, `chore` or `test`. Write commit subjects the
   same way and reference the issue, for example `fix: Close consumers on shutdown, ref: #123`.
-- **Checks.** `mvn verify` must pass: the Maven Enforcer rules, Spotless formatting, license headers,
+- **Checks.** `mvn verify` must pass in every Maven root the change affects: the Maven Enforcer rules, Spotless formatting, license headers,
   Checkstyle, Error Prone with NullAway, SpotBugs, the ArchUnit architecture tests and the JaCoCo
   coverage thresholds. Changes under `sdk/rust` or `sdk/go` run separate path-filtered Rust
   (`rustfmt`, `clippy`, `cargo test`, `cargo-deny`, `cargo-audit`) and Go (`gofmt`, `go vet`,

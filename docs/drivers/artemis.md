@@ -86,7 +86,7 @@ driver, and that:
 
 No client jar needs to be added; the plugin bundles the core client. Install the plugin bundle on the
 coordinator (local mode) and every worker: `drivers/driver-artemis` in the distribution,
-`drivers/java/artemis/target/omb-plugin` in a source checkout after `mvn -DskipTests install`.
+`drivers/java/artemis/target/omb-plugin` in a source checkout after `package/build-dist.sh`.
 
 ### Start a test broker
 

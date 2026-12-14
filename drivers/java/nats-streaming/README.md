@@ -46,7 +46,7 @@ docker run -d --name nats-streaming -p 4222:4222 -p 8222:8222 nats-streaming:0.2
 ## Usage
 
 Edit `natsHostUrl` and `clusterId` in `nats-streaming.yaml` (optional: `maxPubAcksInFlight`, default 16384, and
-`maxInFlight`, default 1024), then run from the repository root (after `mvn -DskipTests install`) or from
+`maxInFlight`, default 1024), then run from the repository root (after `package/build-dist.sh`) or from
 `/benchmark` in the container image:
 
 ```bash

@@ -31,11 +31,10 @@ FROM maven:3-eclipse-temurin-27@sha256:6cf6dbf7adbc1b36134edad7a1f0f0b3c1b2426f0
 WORKDIR /src
 COPY . .
 ARG DRIVERS=all
-RUN --mount=type=cache,target=/root/.m2 \
+# locked: every build installs this project's artifacts under the same version into the cache
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     set -eu; \
-    maven_args=$(docker/select-drivers.sh maven-args "$DRIVERS"); \
-    mvn -B --no-transfer-progress -DskipTests -Dlicense.skip -Dspotless.check.skip \
-        -Dcheckstyle.skip -Dspotbugs.skip -Djacoco.skip $maven_args package; \
+    MAVEN_ARGS="-B --no-transfer-progress" package/build-dist.sh "$DRIVERS"; \
     cp package/target/openmessaging-benchmark-*-bin.tar.gz /dist.tar.gz
 
 FROM ${DIST_SOURCE} AS dist

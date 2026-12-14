@@ -424,19 +424,19 @@ find_tarball() {
 }
 
 build_distribution() {
-    local mvn_args="-B -q install -DskipTests -Dspotbugs.skip -Dcheckstyle.skip -Dlicense.skip -Dspotless.check.skip -Djacoco.skip"
     case "$1" in
         host)
             log "Building the distribution with the host Maven"
-            (cd "$REPO_DIR" && mvn $mvn_args) >> "$REPORT_DIR/build.log" 2>&1
+            MAVEN_ARGS="-B -q" "$REPO_DIR/package/build-dist.sh" >> "$REPORT_DIR/build.log" 2>&1
             ;;
         docker)
             local m2=${OMB_E2E_M2:-$HOME/.m2}
             mkdir -p "$m2"
             log "Building the distribution with Maven in Docker ($MAVEN_IMAGE)"
             docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 \
+                -e MAVEN_ARGS="-B -q -Dmaven.repo.local=/tmp/.m2/repository" \
                 -v "$REPO_DIR":/src -v "$m2":/tmp/.m2 -w /src "$MAVEN_IMAGE" \
-                mvn -Dmaven.repo.local=/tmp/.m2/repository $mvn_args >> "$REPORT_DIR/build.log" 2>&1
+                package/build-dist.sh >> "$REPORT_DIR/build.log" 2>&1
             ;;
     esac
 }

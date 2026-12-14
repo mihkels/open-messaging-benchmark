@@ -91,7 +91,7 @@ jedisPoolMaxIdle: 8
 
 Change `redisHost` (and `redisPort`) to your server. All four keys shown are required: the driver has no defaults.
 
-Run a local-mode benchmark from the repository root (after a full `mvn -DskipTests install`) or from `/benchmark`
+Run a local-mode benchmark from the repository root (after `package/build-dist.sh`) or from `/benchmark`
 in the container image:
 
 ```bash

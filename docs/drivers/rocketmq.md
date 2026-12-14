@@ -120,7 +120,7 @@ What to change:
 The shipped `rocketmq.yaml` also enables BatchCQ topics, producer auto-batching and back-pressure
 (see the reference below).
 
-Run a local-mode benchmark from the repository root after `mvn -DskipTests install`, or from
+Run a local-mode benchmark from the repository root after `package/build-dist.sh`, or from
 `/benchmark` inside the benchmark image:
 
 ```bash

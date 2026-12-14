@@ -98,14 +98,14 @@ hand.
 ## Maven Central
 
 External driver authors compile against `io.github.mihkels.omb:sdk-java` with `provided` scope.
-The `Maven Central` workflow (`.github/workflows/maven-central.yml`) publishes it, with the parent
-POM `io.github.mihkels.omb:messaging-benchmark` and its internal dependencies (`worker-protocol`, `metrics-otlp`). No other module goes to
+The `Maven Central` workflow (`.github/workflows/maven-central.yml`) publishes it, with its parent
+POMs (`sdk-java-parent` and `messaging-benchmark`) and its internal dependencies (`worker-protocol`, `metrics-otlp`). No other module goes to
 Central: drivers, the tool and the distribution ship in the tarball and the Docker image.
 
 Central's free tier limits file count, size and release count per month; only the release count
 is within reach (about 7 a month). A release adds about 20 files and less than 1 MB. To save
-releases, a tag publishes only when `sdk/java/` changed since the previous `v*` tag. Dependency
-upgrades in the root `pom.xml` alone do not trigger a publish. Run the workflow by hand with
+releases, a tag publishes only when `sdk/java/` changed since the previous `v*` tag. Changes
+to the shared parent `pom.xml` alone do not trigger a publish. Run the workflow by hand with
 `force` to publish a tag anyway.
 
 The workflow does nothing until the repository variable `MAVEN_CENTRAL_ENABLED` is `true`. An upload
@@ -117,7 +117,7 @@ The `central` Maven profile adds the sources and javadoc jars and the signatures
 
 ```bash
 export MAVEN_GPG_KEY="$(gpg --armor --export-secret-keys <FINGERPRINT>)" MAVEN_GPG_PASSPHRASE=...
-mvn -Pcentral -pl .,:metrics-otlp,:worker-protocol,:sdk-java -Dcentral.skipPublishing=true deploy
+mvn -f sdk/java -Pcentral -Dcentral.skipPublishing=true deploy
 ```
 
 The plugin still reads the `central` server from `settings.xml`, so it needs one, even with dummy

@@ -43,7 +43,7 @@ The driver fixes `confirmationWindowSize` at 1 MiB and sets `blockOnDurableSend`
 - Anonymous access (the driver sends no credentials), with permission to create addresses and durable
   queues, send and consume.
 - The plugin bundle on the coordinator (local mode) and every worker: `drivers/driver-artemis` in the
-  distribution, `drivers/java/artemis/target/omb-plugin` in a source checkout after `mvn -DskipTests install`.
+  distribution, `drivers/java/artemis/target/omb-plugin` in a source checkout after `package/build-dist.sh`.
 
 A test broker matching the regression stack:
 

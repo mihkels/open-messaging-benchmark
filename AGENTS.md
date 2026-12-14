@@ -49,21 +49,25 @@ content here, link to it.
 
 ## Build and check
 
-Use the tool versions from `mise.toml` (JDK 27, Maven 3.10, Rust 1.97, Go 1.27.5). `mvn clean verify`
+Use the tool versions from `mise.toml` (JDK 27, Maven 3.10, Rust 1.97, Go 1.27.5). `mise run build`
 must pass for Java changes; it runs Enforcer, Spotless, license headers, Checkstyle, Error Prone with
 NullAway (JSpecify mode), SpotBugs, the ArchUnit tests and the JaCoCo thresholds. Fix findings;
 suppress only verified false positives at the smallest scope, with a comment explaining why.
 
-- Build only some drivers: `mvn -Domb.selectDrivers -Pdriver-kafka package`.
-- In a linked Git worktree the license check fails because JGit cannot read worktrees. Append `-Dlicense.skip` locally, and still add license headers to new files covered by the root `pom.xml` license check.
-- After editing Markdown run the root formatter, which module builds skip:
-  `mvn -q -N -Dlicense.skip spotless:apply`, then `mvn -Dlicense.skip spotless:check`.
+- There is no single Maven build (ADR 0025). `sdk/java`, `framework` and `drivers/java` are independent roots
+  that inherit checks from the top `pom.xml`. Run `package/build-dist.sh --sdk-only` first and again after
+  every SDK change or branch switch, because Maven silently uses a stale installed SDK. Then build one root, for
+  example `mvn -f drivers/java -pl kafka -am verify`.
+- CI builds only what a pull request changes. A test that reads files outside its own root needs a rule in
+  `.github/scripts/changed-areas.sh`.
+- In a linked Git worktree the license check fails because JGit cannot read worktrees. Append `-Dlicense.skip` (or set `MAVEN_ARGS=-Dlicense.skip`) locally, and still add license headers to new files covered by the root `pom.xml` license check.
+- After editing Markdown run the root formatter, which the other roots skip: `mvn -q spotless:apply`.
 - Rust and Go SDKs use separate path-filtered CI workflows (`.github/workflows/sdk-rust.yml` and
   `.github/workflows/sdk-go.yml`), so Java builds never need Rust or Go. Run the Rust gates in
   `sdk/rust` and Go gates in `sdk/go` as documented in [`CONTRIBUTING.md`](CONTRIBUTING.md#rust-and-go-sdk-checks).
 - Docs changes: build the site with `zensical build --clean --strict` from a virtual environment
   outside the checkout (see `CONTRIBUTING.md`).
-- e2e needs Docker: `mvn -pl e2e-tests -am -De2e verify` and `e2e-tests/compose/run-e2e.sh --cases <case>`.
+- e2e needs Docker: `package/build-dist.sh`, then `mvn -f e2e-tests -De2e verify` and `e2e-tests/compose/run-e2e.sh --cases <case>`.
 
 ## Code rules
 

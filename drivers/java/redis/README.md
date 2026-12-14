@@ -45,7 +45,7 @@ docker run -d --name redis -p 6379:6379 redis:7.4-alpine
 ## Usage
 
 Edit `redisHost` and `redisPort` in `redis.yaml`, then run from the repository root (after
-`mvn -DskipTests install`) or from `/benchmark` in the container image:
+`package/build-dist.sh`) or from `/benchmark` in the container image:
 
 ```bash
 bin/benchmark --drivers drivers/java/redis/redis.yaml workloads/1-topic-1-partition-1kb.yaml

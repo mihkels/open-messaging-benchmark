@@ -58,7 +58,7 @@ Use `pulsar-jms-all` 6.0.11: 7.x and later implement `jakarta.jms`, which this d
 older releases such as 1.2.2 bundle an unshaded Pulsar 2.8 client that cannot reach a Pulsar 4
 transaction coordinator and collides with the Pulsar plugin.
 
-The scripts below add a provider to the distribution tarball. Run `mvn clean install -DskipTests` first;
+The scripts below add a provider to the distribution tarball. Run `package/build-dist.sh` first;
 they need exactly one `package/target/openmessaging-benchmark-*-bin.tar.gz`:
 
 ```bash
@@ -75,7 +75,7 @@ The Confluent client cannot be redistributed, so build it yourself:
 2. `mkdir kafka-jms-client` and create the `pom.xml` from the appendix in it.
 3. Change the repository URL `http://packages.confluent.io/maven/` to `https://packages.confluent.io/maven/`.
 4. Run `mvn clean package`. The jar is in `target/`, for example `target/kafka-jms-client-fat-6.2.1.jar`.
-5. In this repository, run `mvn clean install -DskipTests`, then
+5. In this repository, run `package/build-dist.sh`, then
    `bash drivers/java/jms/package-kafka.sh /path/to/kafka-jms-client-fat-6.2.1.jar` (absolute or relative path).
 
 ## Admin delegate

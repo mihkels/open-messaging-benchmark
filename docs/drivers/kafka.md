@@ -138,7 +138,7 @@ Set `bootstrap.servers` to your brokers. The right host name depends on where th
 The client connects to the brokers' advertised listeners after bootstrapping, so those addresses must
 be reachable from the driver as well.
 
-Run in local mode from the repository root (after `mvn -DskipTests install`) or from `/benchmark`
+Run in local mode from the repository root (after `package/build-dist.sh`) or from `/benchmark`
 inside the container; the relative paths are the same in both:
 
 ```bash

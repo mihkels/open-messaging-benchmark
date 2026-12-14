@@ -272,7 +272,7 @@ final class NetworkBenchmark implements AutoCloseable {
                 throw new IllegalStateException(
                         "The benchmark distribution is missing at "
                                 + distribution
-                                + "; run Maven with -pl e2e-tests -am -De2e.");
+                                + "; run package/build-dist.sh first.");
             }
             image =
                     new ImageFromDockerfile()

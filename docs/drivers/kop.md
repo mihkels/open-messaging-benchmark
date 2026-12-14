@@ -159,7 +159,7 @@ Host names to change:
 
 `kafkaAdvertisedListeners` on the broker must also be reachable from the driver.
 
-Run in local mode from the repository root (after `mvn -DskipTests install`) or from `/benchmark` in
+Run in local mode from the repository root (after `package/build-dist.sh`) or from `/benchmark` in
 the container:
 
 ```bash

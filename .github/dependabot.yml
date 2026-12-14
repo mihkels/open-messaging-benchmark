@@ -12,10 +12,23 @@ updates:
       prefix: ci
 
   - package-ecosystem: maven
-    directory: /
+    directories:
+      - /
+      - /sdk/java
+      - /framework
+      - /drivers/java
+      - /package
+      - /e2e-tests
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    groups:
+      # One pull request per dependency across the Maven roots, so versions two roots declare
+      # (Netty, zstd, Commons Lang) move together
+      across-roots:
+        group-by: dependency-name
+        patterns:
+          - '*'
     ignore:
       # Pulsar 5's shaded client clashes with pulsar-jms-all in the shared JMS driver process (#325)
       - dependency-name: org.apache.pulsar:pulsar-client-all

@@ -81,8 +81,8 @@ group later.
 Build the project with JDK 27, create the tool's classpath and run it from the repository root:
 
 ```bash
-mvn -DskipTests install
-mvn -q -pl :tool dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+package/build-dist.sh
+mvn -q -f framework -pl tool dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
 mkdir -p my-workloads
 java -cp "framework/tool/target/classes:$(cat framework/tool/target/classpath.txt)" \
   io.github.mihkels.omb.tool.workload.WorkloadGenerationTool \

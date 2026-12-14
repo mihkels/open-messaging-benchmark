@@ -102,7 +102,7 @@ clusterId: mycluster
 
 Change `natsHostUrl` to your server and `clusterId` to its cluster ID.
 
-Run a local-mode benchmark from the repository root (after a full `mvn -DskipTests install`) or from `/benchmark`
+Run a local-mode benchmark from the repository root (after `package/build-dist.sh`) or from `/benchmark`
 in the container image:
 
 ```bash

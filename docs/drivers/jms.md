@@ -96,11 +96,11 @@ The plugin's `plugin.yaml` declares `optionalClasspath: ext/*.jar`: every jar in
 directory is added to the plugin's class loader when the plugin is loaded. The plugin does not ship any
 provider. Put the provider jar, with all its dependencies (an "all" or fat jar), in:
 
-|    Installation     |                                             Directory                                             |
-|---------------------|---------------------------------------------------------------------------------------------------|
-| Distribution        | `drivers/driver-jms/ext/` on the coordinator (local mode) and on every worker                     |
-| Benchmark container | `/benchmark/drivers/driver-jms/ext/` (mount or copy the jar there)                                |
-| Source checkout     | `drivers/java/jms/target/omb-plugin/ext/` after `mvn -DskipTests install`; `mvn clean` removes it |
+|    Installation     |                                            Directory                                            |
+|---------------------|-------------------------------------------------------------------------------------------------|
+| Distribution        | `drivers/driver-jms/ext/` on the coordinator (local mode) and on every worker                   |
+| Benchmark container | `/benchmark/drivers/driver-jms/ext/` (mount or copy the jar there)                              |
+| Source checkout     | `drivers/java/jms/target/omb-plugin/ext/` after `package/build-dist.sh`; `mvn clean` removes it |
 
 Jars added after the process started are not picked up; restart the workers.
 
@@ -110,7 +110,7 @@ names no implementation, from the file name. Keep the version in the file name
 client.
 
 Two scripts add a provider to the distribution tarball in `package/target/` (run
-`mvn clean install -DskipTests` first; the scripts need exactly one
+`package/build-dist.sh` first; the scripts need exactly one
 `openmessaging-benchmark-*-bin.tar.gz` there):
 
 ```bash
@@ -287,7 +287,7 @@ Build the fat jar:
 Add it to the distribution tarball, giving an absolute or relative path to the jar:
 
 ```bash
-mvn clean install -DskipTests
+package/build-dist.sh
 bash drivers/java/jms/package-kafka.sh /path/to/kafka-jms-client-fat-6.2.1.jar
 ```
 

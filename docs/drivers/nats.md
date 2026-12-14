@@ -106,7 +106,7 @@ replicationFactor: 1
 storageType: file
 ```
 
-Run a local-mode benchmark from the repository root (after a full `mvn -DskipTests install`) or from `/benchmark`
+Run a local-mode benchmark from the repository root (after `package/build-dist.sh`) or from `/benchmark`
 in the container image, using your edited copy of the driver file:
 
 ```bash

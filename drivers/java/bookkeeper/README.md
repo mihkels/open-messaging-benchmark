@@ -49,7 +49,7 @@ starts ZooKeeper, initializes the cluster, runs one bookie and binds this namesp
 
 Point `dlogUri` at your ZooKeeper and namespace, set the quorums for your bookies (see
 [`e2e-tests/compose/drivers/bookkeeper.yaml`](../../../e2e-tests/compose/drivers/bookkeeper.yaml) for a
-single-bookie example), then run from the repository root (after `mvn -DskipTests install`) or from
+single-bookie example), then run from the repository root (after `package/build-dist.sh`) or from
 `/benchmark` in the benchmark image:
 
 ```bash

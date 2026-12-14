@@ -13,9 +13,9 @@
 # limitations under the License.
 #
 
-# Driver selection for docker/Dockerfile.
+# Driver selection for docker/Dockerfile and package/build-dist.sh.
 #
-#   select-drivers.sh maven-args <drivers>   prints the Maven arguments that build only <drivers>
+#   select-drivers.sh maven-args <drivers>   prints the arguments that limit drivers/java to <drivers>
 #   select-drivers.sh prune <drivers> <dir>  removes the plugins and configurations of every other
 #                                            driver from the unpacked distribution in <dir>
 #
@@ -51,8 +51,8 @@ case "${1:-}" in
         if [[ "$2" == "all" ]]; then
             exit 0
         fi
-        profiles=$(selected "$2" | sed 's/^/driver-/' | paste -s -d, -)
-        printf -- '-Domb.selectDrivers -P%s\n' "$profiles"
+        modules=$(selected "$2" | paste -s -d, -)
+        printf -- '-pl %s -am\n' "$modules"
         ;;
     prune)
         [[ $# -eq 3 ]] || { echo "usage: $0 prune <drivers> <dir>" >&2; exit 2; }

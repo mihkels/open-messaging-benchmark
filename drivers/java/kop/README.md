@@ -51,7 +51,7 @@ All three use `localhost:9092` and `pulsar://localhost:6650`, and all three have
 - The default KoP `kafkaTenant`/`kafkaNamespace` (`public/default`), so Kafka and Pulsar clients address
   the same topics.
 - The plugin bundle on the coordinator (local mode) and every worker: `drivers/driver-kop` in the
-  distribution, `drivers/java/kop/target/omb-plugin` in a source checkout after `mvn -DskipTests install`. It
+  distribution, `drivers/java/kop/target/omb-plugin` in a source checkout after `package/build-dist.sh`. It
   includes the Kafka and Pulsar driver code; no other plugin is needed.
 
 The tested broker image is linux/amd64 only. See

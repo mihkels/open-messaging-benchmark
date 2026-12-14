@@ -46,10 +46,10 @@ Save the template as `template.yaml`. From the repository root, build with JDK 2
 tool's runtime classpath:
 
 ```bash
-mvn -DskipTests install
-mvn -q -pl tool dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+package/build-dist.sh
+mvn -q -f framework -pl tool dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
 mkdir my-workloads
-java -cp "tool/target/classes:$(cat tool/target/classpath.txt)" \
+java -cp "framework/tool/target/classes:$(cat framework/tool/target/classpath.txt)" \
   io.github.mihkels.omb.tool.workload.WorkloadGenerationTool \
   --template-file template.yaml --output-folder my-workloads
 ```

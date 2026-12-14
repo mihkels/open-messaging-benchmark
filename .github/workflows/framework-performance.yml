@@ -54,10 +54,14 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-
+          key: maven-${{ runner.os }}-framework-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-framework-
       - name: Build opt-in tooling
-        run: mvn --no-transfer-progress --batch-mode -Pperformance -pl :performance-harness -am install -DskipTests
+        env:
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
+        run: |
+          package/build-dist.sh --sdk-only
+          mvn -f framework -Pperformance -pl performance-harness -am install -DskipTests
       - name: Run resource experiment
         env:
           TOPOLOGY: ${{ inputs.topology }}

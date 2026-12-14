@@ -18,31 +18,38 @@ concurrency:
   # A finished main build saves the Maven cache that every other run restores
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  MAVEN_ARGS: --no-transfer-progress --batch-mode
+
 jobs:
-  # Pull requests run the framework performance smoke only when framework code changes
+  # Pull requests build what they change, pushes to main build everything. The rules are in
+  # docs/development/building-the-project.md#continuous-integration
   changes:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
     outputs:
-      framework: ${{ steps.filter.outputs.framework }}
+      roots: ${{ steps.areas.outputs.roots }}
+      drivers: ${{ steps.areas.outputs.drivers }}
+      distribution: ${{ steps.areas.outputs.distribution }}
+      performance: ${{ steps.areas.outputs.performance }}
     steps:
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          filters: |
-            framework:
-              - 'framework/**'
-              - 'sdk/java/**'
-              - 'bin/framework-performance'
-              - 'pom.xml'
-              - '.github/workflows/pr-build-and-test.yml'
+          # The merge commit and its parents; the first parent is the target branch
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select what to build
+        id: areas
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          else
+            echo pom.xml > "$RUNNER_TEMP/changed"
+          fi
+          .github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
 
-  build:
-
+  # Markdown format and license headers of the whole repository, which no other job covers
+  checks:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,20 +64,63 @@ jobs:
           # Only pushes to main write caches; pull requests restore them read-only
           cache_save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           cache_key_prefix: mise-v1-jvm
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-sdk-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-sdk-
+      - name: Verify the shared parent
+        run: mvn verify
 
-      # Every Maven job restores this cache; only this job, which resolves the most dependencies,
-      # saves it from main
+  build:
+    name: build (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.roots != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.roots) }}
+    env:
+      ROOT: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install project tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java http:maven python
+          # The checks job writes this cache
+          cache_save: false
+          cache_key_prefix: mise-v1-jvm
+      # Each root has its own cache, which pushes to main write
       - name: Restore Maven repository
         id: maven-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-
+          key: maven-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-${{ matrix.name }}-
+      - name: Install the Java SDK
+        if: matrix.name != 'sdk'
+        run: package/build-dist.sh --sdk-only
+
+      - name: Select drivers
+        if: matrix.name == 'drivers'
+        env:
+          DRIVERS: ${{ needs.changes.outputs.drivers }}
+        run: |
+          modules=$(docker/select-drivers.sh maven-args "$DRIVERS")
+          echo "MODULES=$modules" >> "$GITHUB_ENV"
 
       # Fails when a module's coverage drops below its jacoco.min.* floor
       - name: Build and Verify
-        run: mvn --no-transfer-progress --batch-mode verify
+        run: |
+          # shellcheck disable=SC2086 # MODULES holds several arguments
+          mvn -f "$ROOT" $MODULES verify
 
       # Fork pull requests get no secrets, so SonarCloud is skipped there (and until SONAR_TOKEN is set)
       - name: Check SonarCloud token
@@ -81,15 +131,20 @@ jobs:
           if [ -n "$SONAR_TOKEN" ]; then present=true; else present=false; fi
           echo "present=$present" >> "$GITHUB_OUTPUT"
 
-      # Analyses the build above, reusing its classes and JaCoCo XML reports
+      # Analyses the build above, reusing its classes and JaCoCo XML reports. Each root has its own
+      # SonarCloud project (sonar.projectKey in its pom.xml)
       - name: SonarCloud analysis
         if: steps.sonar-token.outputs.present == 'true'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: >-
-          mvn --no-transfer-progress --batch-mode
-          org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+        run: |
+          # shellcheck disable=SC2086 # MODULES holds several arguments
+          mvn -f "$ROOT" $MODULES org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
 
+      # Their version does not change between commits, so a pull request that restored them could
+      # compile against an SDK that is not its own
+      - name: Keep this project's artifacts out of the cache
+        run: rm -rf ~/.m2/repository/io/github/mihkels
       - name: Save Maven repository
         if: >-
           github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -102,7 +157,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         name: upload coverage reports
         with:
-          name: jacoco-csv
+          name: jacoco-csv-${{ matrix.name }}
           path: '**/target/site/jacoco/jacoco.csv'
           if-no-files-found: error
           retention-days: 7
@@ -118,8 +173,38 @@ jobs:
         name: upload test-results
         if: failure()
         with:
-          name: test-results
+          name: test-results-${{ matrix.name }}
           path: test-results.zip
+
+  # The modules on top of all roots: the distribution tarball and the end-to-end tests, which are
+  # compiled and checked but not run
+  distribution:
+    needs: changes
+    if: needs.changes.outputs.distribution == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install project tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java http:maven python
+          # The checks job writes this cache
+          cache_save: false
+          cache_key_prefix: mise-v1-jvm
+      # The drivers have most of the dependencies
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-drivers-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-drivers-
+      - name: Build the distribution
+        run: package/build-dist.sh
+      - name: Verify the end-to-end test module
+        run: mvn -f e2e-tests verify
 
   coverage-badge:
     # Publishes the overall coverage badges shown in README.md to the orphan `badges` branch
@@ -131,7 +216,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: jacoco-csv
+          pattern: jacoco-csv-*
           path: coverage
       - name: Generate badges
         uses: cicirello/jacoco-badge-generator@72266185b7ee48a6fd74eaf0238395cc8b14fef8 # v2.12.1
@@ -156,11 +241,8 @@ jobs:
           git push --force -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges
 
   framework-performance-smoke:
-    # Always runs on pushes to main; `changes` is skipped there, so the condition must tolerate that
     needs: changes
-    if: >-
-      !cancelled()
-      && (github.event_name == 'push' || needs.changes.outputs.framework == 'true')
+    if: needs.changes.outputs.performance == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -171,24 +253,24 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install_args: java http:maven python
-          # The build job writes this cache
+          # The checks job writes this cache
           cache_save: false
           cache_key_prefix: mise-v1-jvm
       - name: Restore Maven repository
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-
+          key: maven-${{ runner.os }}-framework-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-framework-
       # The build job already tested and analysed the upstream modules, so only install their jars
       - name: Install upstream modules
-        run: >-
-          mvn --no-transfer-progress --batch-mode -pl :sdk-java,:benchmark-framework -am install
-          -Dmaven.test.skip=true -Djacoco.skip -Derrorprone.skip -Dcheckstyle.skip -Dspotbugs.skip
-          -Dspotless.check.skip -Dlicense.skip
+        run: |
+          package/build-dist.sh --sdk-only
+          mvn -f framework -pl benchmark-framework -am install -Dmaven.test.skip=true -Djacoco.skip \
+            -Derrorprone.skip -Dcheckstyle.skip -Dspotbugs.skip -Dspotless.check.skip -Dlicense.skip
       # The build job never builds this module, so it keeps its tests, coverage check and Error Prone
       - name: Build and verify opt-in harness
-        run: mvn --no-transfer-progress --batch-mode -Pperformance -pl :performance-harness install
+        run: mvn -f framework -Pperformance -pl performance-harness install
       - name: Check comparison and sampling logic
         run: python3 -m unittest discover -s framework/performance-harness/tests -v
       - name: Smoke JMH wiring without a performance threshold

@@ -97,7 +97,7 @@ and the [CLI reference](https://mihkels.github.io/open-messaging-benchmark/refer
 Only the latest [release](https://github.com/mihkels/open-messaging-benchmark/releases/latest)
 ships a tarball. For an older version, pull the image
 `docker.io/mihkels/open-messaging-benchmark:<version>` (0.4.0 and later) or build from its tag with
-JDK 27: `git checkout v<version> && mvn -B package -DskipTests`, which writes the tarball to
+JDK 27: `git checkout v<version> && mvn -B package -DskipTests` (up to 0.6.0) or `package/build-dist.sh` (later), which writes the tarball to
 `package/target/`. See [Older versions](https://mihkels.github.io/open-messaging-benchmark/development/building-the-project/#older-versions).
 
 ## Documentation
@@ -123,13 +123,14 @@ Builds need JDK 27 and Maven 3.9 or later. [mise](https://mise.jdx.dev/) install
 
 ```bash
 mise install
-mvn clean install            # build, unit tests, plugin bundles and the distribution
-mvn clean install -DskipTests
-mvn spotless:apply           # format sources and Markdown
+package/build-dist.sh         # plugin bundles and the distribution, without tests and checks
+package/build-dist.sh kafka   # only some drivers
+mise run build                # everything, with tests and checks
+mise run format               # format sources and Markdown, add license headers
 ```
 
 [Building the project](https://mihkels.github.io/open-messaging-benchmark/development/building-the-project/)
-covers the build profiles, Docker images (published to `docker.io/mihkels/open-messaging-benchmark`), the Testcontainers and Docker Compose regression suites,
+covers the Maven roots, Docker images (published to `docker.io/mihkels/open-messaging-benchmark`), the Testcontainers and Docker Compose regression suites,
 and known issues such as running the license check in a Git worktree. To contribute a change, see
 [`CONTRIBUTING.md`](CONTRIBUTING.md). For help, see [`SUPPORT.md`](SUPPORT.md). Everyone taking part
 follows the [code of conduct](CODE_OF_CONDUCT.md).

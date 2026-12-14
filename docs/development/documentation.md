@@ -136,8 +136,8 @@ limitations under the License.
 
 `mvn license:format` adds it to new files.
 
-**Formatting.** Spotless formats every Markdown file in the repository with flexmark (`mvn spotless:apply`),
-and `mvn verify` fails on unformatted files. Keep pages to plain CommonMark with tables and fenced code
+**Formatting.** Spotless formats every Markdown file in the repository with flexmark (`mvn spotless:apply` in the repository root),
+and `mvn verify` there fails on unformatted files. Keep pages to plain CommonMark with tables and fenced code
 blocks:
 
 - Start with the license header for files covered by the root `pom.xml` license check, then one

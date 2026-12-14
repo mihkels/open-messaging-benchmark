@@ -48,7 +48,7 @@ done | jq -R 'tonumber' | jq -s .)
 # One "id<TAB>size<TAB>ref<TAB>key<TAB>reason" line per cache to delete
 plan=$(jq -r --argjson closed "$closed_prs" '
     def group:
-        .key | capture("^(?<g>maven-Linux-|codeql-dependencies-1-Linux-java-|mise-v1-jvm-)").g
+        .key | capture("^(?<g>maven-Linux-(?:[a-z]+-)?|codeql-dependencies-1-Linux-java-|mise-v1-jvm-)").g
             // (capture("^codeql-overlay-base-database-1-[0-9a-f]+-(?<lang>java|python)-")
                 | "codeql-overlay-base-database-1-*-\(.lang)-");
     [

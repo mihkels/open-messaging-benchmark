@@ -55,6 +55,7 @@ jobs:
       contents: read
     outputs:
       variants: ${{ steps.variants.outputs.variants }}
+      drivers: ${{ steps.drivers.outputs.drivers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,20 +82,38 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-
+          key: maven-${{ runner.os }}-drivers-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-drivers-
+
+      # Pull requests package the drivers they change, or Kafka alone, because an image needs a driver.
+      # Changes to the image build itself package every driver.
+      - name: Select drivers
+        id: drivers
+        run: |
+          drivers=all
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+            if ! grep -qE '^(docker/|docker-bake\.hcl$|\.dockerignore$|\.github/workflows/docker\.yml$)' "$RUNNER_TEMP/changed"; then
+              areas=$(.github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed")
+              drivers=$(sed -n 's/^drivers=//p' <<< "$areas")
+              drivers=${drivers:-kafka}
+            fi
+          fi
+          echo "drivers=$drivers" | tee -a "$GITHUB_OUTPUT"
 
       # Release tags run the full verification; pull requests are verified by the
       # "Build and test" workflow, so here only the distribution is packaged.
       - name: Package
         env:
           REF_TYPE: ${{ github.ref_type }}
+          DRIVERS: ${{ steps.drivers.outputs.drivers }}
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
         run: |
           if [[ "$REF_TYPE" == "tag" ]]; then
-            mvn --no-transfer-progress --batch-mode verify
+            package/build-dist.sh --verify
+            mvn -f e2e-tests verify
           else
-            mvn --no-transfer-progress --batch-mode -Dmaven.test.skip=true -Dlicense.skip -Dspotless.check.skip \
-              -Dcheckstyle.skip -Dspotbugs.skip -Djacoco.skip -Derrorprone.skip package
+            package/build-dist.sh "$DRIVERS"
           fi
           mkdir dist
           cp package/target/openmessaging-benchmark-*-bin.tar.gz dist/dist.tar.gz
@@ -133,15 +152,23 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # One image with every driver of the distribution and one with a single driver
       - name: Build images
+        env:
+          DRIVERS: ${{ needs.dist.outputs.drivers }}
         run: |
-          IMAGE=omb-check:all docker buildx bake check
-          DRIVERS=kafka IMAGE=omb-check:kafka docker buildx bake check
+          single=${DRIVERS%%,*}
+          if [[ "$single" == all ]]; then single=kafka; fi
+          echo "SINGLE=$single" >> "$GITHUB_ENV"
+          IMAGE=omb-check:dist docker buildx bake check
+          DRIVERS=$single IMAGE=omb-check:single docker buildx bake check
 
       - name: Smoke test
+        env:
+          DRIVERS: ${{ needs.dist.outputs.drivers }}
         run: |
           set -euo pipefail
-          for image in omb-check:all omb-check:kafka; do
+          for image in omb-check:dist omb-check:single; do
             test "$(docker run --rm "$image" id -u)" = 10001
             docker run --rm --read-only --tmpfs /tmp --tmpfs /results "$image" benchmark --help > /dev/null
             docker run --rm --read-only --tmpfs /tmp --tmpfs /results "$image" benchmark-worker --help > /dev/null
@@ -151,9 +178,14 @@ jobs:
             fi
           done
           # drivers/driver-* are the installed plugins, drivers/java/* their configurations
-          test "$(docker run --rm omb-check:kafka sh -c 'echo drivers/driver-* drivers/java/*')" = 'drivers/driver-kafka drivers/java/kafka'
-          test "$(docker run --rm omb-check:all ls drivers/java | wc -l)" -eq "$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)"
-          test "$(docker run --rm omb-check:all ls drivers | grep -c '^driver-')" -eq "$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)"
+          test "$(docker run --rm omb-check:single sh -c 'echo drivers/driver-* drivers/java/*')" = "drivers/driver-$SINGLE drivers/java/$SINGLE"
+          if [[ "$DRIVERS" == all ]]; then
+            expected=$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)
+          else
+            expected=$(tr ',' '\n' <<< "$DRIVERS" | wc -l)
+          fi
+          test "$(docker run --rm omb-check:dist ls drivers/java | wc -l)" -eq "$expected"
+          test "$(docker run --rm omb-check:dist ls drivers | grep -c '^driver-')" -eq "$expected"
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
@@ -171,9 +203,9 @@ jobs:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: |
           mise exec "trivy@$TRIVY_VERSION" -- trivy image --scanners vuln --ignore-unfixed \
-            --format sarif --output trivy.sarif omb-check:all
+            --format sarif --output trivy.sarif omb-check:dist
           mise exec "trivy@$TRIVY_VERSION" -- trivy image --scanners vuln --ignore-unfixed \
-            --severity CRITICAL,HIGH --skip-dirs /benchmark/drivers --exit-code 1 omb-check:all
+            --severity CRITICAL,HIGH --skip-dirs /benchmark/drivers --exit-code 1 omb-check:dist
 
       # Code scanning tracks alerts per ref and shows main's; recorded under the tag, a release scan
       # would leave alerts its image fixed open on main until the weekly scan-published run
@@ -350,7 +382,7 @@ jobs:
   github-release:
     name: Attach distribution to release
     if: github.ref_type == 'tag'
-    # The tarball is verified by `mvn verify` on tags; the image scan covers base image packages that
+    # The tarball is verified by `package/build-dist.sh --verify` on tags; the image scan covers base image packages that
     # are not part of it, so a scan finding blocks the images but not the distribution
     needs: dist
     runs-on: ubuntu-latest

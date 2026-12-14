@@ -105,7 +105,7 @@ lookupHost: localhost
 Set `nsqdHost` to the `nsqd` host and `lookupHost` to the `nsqlookupd` host. Change `nsqdHttpPort` only if `nsqd`
 listens for HTTP on a non-default port (`--http-address`).
 
-Run a local-mode benchmark from the repository root (after a full `mvn -DskipTests install`) or from `/benchmark`
+Run a local-mode benchmark from the repository root (after `package/build-dist.sh`) or from `/benchmark`
 in the container image:
 
 ```bash

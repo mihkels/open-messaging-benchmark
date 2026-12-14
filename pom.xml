@@ -41,15 +41,6 @@
             <url>https://github.com/mihkels</url>
         </developer>
     </developers>
-    <modules>
-        <module>sdk/java/architecture-rules</module>
-        <module>sdk/java/metrics-otlp</module>
-        <module>sdk/java/worker-protocol</module>
-        <module>sdk/java/sdk-java</module>
-        <module>framework/benchmark-framework</module>
-        <module>package</module>
-        <module>framework/tool</module>
-    </modules>
     <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
         <connection>scm:git:https://github.com/mihkels/open-messaging-benchmark.git</connection>
         <developerConnection>scm:git:git@github.com:mihkels/open-messaging-benchmark.git</developerConnection>
@@ -65,21 +56,12 @@
         <maven.compiler.source>27</maven.compiler.source>
         <maven.compiler.target>27</maven.compiler.target>
         <maven.compiler.release>27</maven.compiler.release>
-        <guava.version>33.8.0-jre</guava.version>
         <archunit.version>1.5.1</archunit.version>
         <assertj.version>3.27.7</assertj.version>
-        <bookkeeper.version>4.18.2</bookkeeper.version>
         <checkstyle.version>14.5.0</checkstyle.version>
-        <jcommander.version>3.0</jcommander.version>
         <junit.jupiter.version>6.1.3</junit.jupiter.version>
         <mockito.junit.jupiter.version>5.25.0</mockito.junit.jupiter.version>
         <bytebuddy.version>1.18.17</bytebuddy.version>
-        <commons.lang3.version>3.22.0</commons.lang3.version>
-        <jackson.version>3.3.0</jackson.version>
-        <jackson.annotations.version>2.23</jackson.annotations.version>
-        <!-- Keep at least the version async-http-client is built against -->
-        <netty.version>4.2.22.Final</netty.version>
-        <log4j.version>2.26.1</log4j.version>
         <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
         <jacoco.plugin.version>0.8.16</jacoco.plugin.version>
         <license.plugin.version>5.1.2</license.plugin.version>
@@ -125,20 +107,6 @@
         <pitest.junit5.plugin.version>1.2.3</pitest.junit5.plugin.version>
         <!-- PIT worker threads for the opt-in mutation profile; override with -Dpitest.threads=N -->
         <pitest.threads>4</pitest.threads>
-        <micrometer.version>1.18.0</micrometer.version>
-        <prometheus.metrics.version>1.10.0</prometheus.metrics.version>
-        <zstd.version>1.6.0-1</zstd.version>
-        <!--
-            Driver client libraries (Kafka, Pulsar, RocketMQ, Pravega) pull these in at versions with known CVEs;
-            each is managed at an API-compatible patched release (#504)
-        -->
-        <grpc.version>1.86.0</grpc.version>
-        <hdrhistogram.version>2.2.2</hdrhistogram.version>
-        <jackson2.core.version>2.23.0</jackson2.core.version>
-        <json.schema.validator.version>3.0.9</json.schema.validator.version>
-        <lz4.version>1.15.0</lz4.version>
-        <opentelemetry.version>1.68.0</opentelemetry.version>
-        <snappy.version>1.1.10.12</snappy.version>
         <!-- Empty default so @{argLine} in Surefire resolves when JaCoCo is skipped -->
         <argLine/>
         <!--
@@ -152,9 +120,6 @@
         <!-- SonarCloud analysis; CI runs the scanner after mvn verify, see .github/workflows/pr-build-and-test.yml -->
         <sonar.host.url>https://sonarcloud.io</sonar.host.url>
         <sonar.organization>mihkels</sonar.organization>
-        <sonar.projectKey>mihkels_open-messaging-benchmark</sonar.projectKey>
-        <!-- Reports written by the jacoco-maven-plugin report execution in every module -->
-        <sonar.coverage.jacoco.xmlReportPaths>${maven.multiModuleProjectDirectory}/sdk/java/*/target/site/jacoco/jacoco.xml,${maven.multiModuleProjectDirectory}/framework/*/target/site/jacoco/jacoco.xml,${maven.multiModuleProjectDirectory}/drivers/java/*/target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <!-- Same CLI entry points the jacoco-maven-plugin excludes; otherwise Sonar counts them as 0% covered -->
         <sonar.coverage.exclusions>**/omb/worker/BenchmarkWorker.java,**/omb/worker/DriverProcessMain.java</sonar.coverage.exclusions>
         <!--
@@ -187,166 +152,6 @@
     </properties>
     <dependencyManagement>
         <dependencies>
-            <dependency>
-                <groupId>io.grpc</groupId>
-                <artifactId>grpc-bom</artifactId>
-                <version>${grpc.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>io.micrometer</groupId>
-                <artifactId>micrometer-bom</artifactId>
-                <version>${micrometer.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>io.netty</groupId>
-                <artifactId>netty-bom</artifactId>
-                <version>${netty.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>io.opentelemetry</groupId>
-                <artifactId>opentelemetry-bom</artifactId>
-                <version>${opentelemetry.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>io.prometheus</groupId>
-                <artifactId>prometheus-metrics-bom</artifactId>
-                <version>${prometheus.metrics.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.logging.log4j</groupId>
-                <artifactId>log4j-bom</artifactId>
-                <version>${log4j.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>at.yawk.lz4</groupId>
-                <artifactId>lz4-java</artifactId>
-                <version>${lz4.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-annotations</artifactId>
-                <version>${jackson.annotations.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-core</artifactId>
-                <version>${jackson2.core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.github.luben</groupId>
-                <artifactId>zstd-jni</artifactId>
-                <version>${zstd.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.google.guava</groupId>
-                <artifactId>guava</artifactId>
-                <version>${guava.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.networknt</groupId>
-                <artifactId>json-schema-validator</artifactId>
-                <version>${json.schema.validator.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.mihkels.omb</groupId>
-                <artifactId>sdk-java</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.mihkels.omb</groupId>
-                <artifactId>worker-protocol</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- Nothing uses QUIC; its natives for five platforms add ~12 MB to every bundle with netty-all -->
-            <dependency>
-                <groupId>io.netty</groupId>
-                <artifactId>netty-all</artifactId>
-                <version>${netty.version}</version>
-                <exclusions>
-                    <exclusion>
-                        <groupId>io.netty</groupId>
-                        <artifactId>netty-codec-native-quic</artifactId>
-                    </exclusion>
-                </exclusions>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-lang3</artifactId>
-                <version>${commons.lang3.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.logging.log4j</groupId>
-                <artifactId>log4j-core</artifactId>
-                <version>${log4j.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.logging.log4j</groupId>
-                <artifactId>log4j-slf4j2-impl</artifactId>
-                <version>${log4j.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.hdrhistogram</groupId>
-                <artifactId>HdrHistogram</artifactId>
-                <version>${hdrhistogram.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.jcommander</groupId>
-                <artifactId>jcommander</artifactId>
-                <version>${jcommander.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.jspecify</groupId>
-                <artifactId>jspecify</artifactId>
-                <version>1.0.1</version>
-            </dependency>
-            <!-- Force SLF4J API 2.x across the build -->
-            <dependency>
-                <groupId>org.slf4j</groupId>
-                <artifactId>slf4j-api</artifactId>
-                <version>2.0.20</version>
-            </dependency>
-            <dependency>
-                <groupId>org.xerial.snappy</groupId>
-                <artifactId>snappy-java</artifactId>
-                <version>${snappy.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tools.jackson.core</groupId>
-                <artifactId>jackson-core</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tools.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tools.jackson.dataformat</groupId>
-                <artifactId>jackson-dataformat-yaml</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tools.jackson.jaxrs</groupId>
-                <artifactId>jackson-jaxrs-base</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tools.jackson.jaxrs</groupId>
-                <artifactId>jackson-jaxrs-json-provider</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
             <dependency>
                 <groupId>com.tngtech.archunit</groupId>
                 <artifactId>archunit-junit5</artifactId>
@@ -823,130 +628,6 @@
     <profiles>
         <profile>
             <!--
-                Driver selection. By default every driver plugin is built and packaged. Pass
-                -Domb.selectDrivers together with one or more driver-<name> profiles to build only those,
-                for example: mvn -Domb.selectDrivers -Pdriver-kafka,driver-pulsar package
-                The e2e-tests module expects every plugin, so it is only part of the full build.
-            -->
-            <id>all-drivers</id>
-            <activation>
-                <property>
-                    <name>!omb.selectDrivers</name>
-                </property>
-            </activation>
-            <modules>
-                <module>drivers/java/artemis</module>
-                <module>drivers/java/bookkeeper</module>
-                <module>drivers/java/jms</module>
-                <module>drivers/java/kafka</module>
-                <module>drivers/java/kop</module>
-                <module>drivers/java/mqtt5</module>
-                <module>drivers/java/nats</module>
-                <module>drivers/java/nats-streaming</module>
-                <module>drivers/java/nsq</module>
-                <module>drivers/java/pravega</module>
-                <module>drivers/java/pulsar</module>
-                <module>drivers/java/rabbitmq</module>
-                <module>drivers/java/redis</module>
-                <module>drivers/java/rocketmq</module>
-                <module>drivers/java/rocketmq5</module>
-                <module>e2e-tests</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-artemis</id>
-            <modules>
-                <module>drivers/java/artemis</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-bookkeeper</id>
-            <modules>
-                <module>drivers/java/bookkeeper</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-jms</id>
-            <modules>
-                <module>drivers/java/jms</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-kafka</id>
-            <modules>
-                <module>drivers/java/kafka</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-kop</id>
-            <modules>
-                <module>drivers/java/kafka</module>
-                <module>drivers/java/pulsar</module>
-                <module>drivers/java/kop</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-mqtt5</id>
-            <modules>
-                <module>drivers/java/mqtt5</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-nats</id>
-            <modules>
-                <module>drivers/java/nats</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-nats-streaming</id>
-            <modules>
-                <module>drivers/java/nats-streaming</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-nsq</id>
-            <modules>
-                <module>drivers/java/nsq</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-pravega</id>
-            <modules>
-                <module>drivers/java/pravega</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-pulsar</id>
-            <modules>
-                <module>drivers/java/pulsar</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-rabbitmq</id>
-            <modules>
-                <module>drivers/java/rabbitmq</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-redis</id>
-            <modules>
-                <module>drivers/java/redis</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-rocketmq</id>
-            <modules>
-                <module>drivers/java/rocketmq</module>
-            </modules>
-        </profile>
-        <profile>
-            <id>driver-rocketmq5</id>
-            <modules>
-                <module>drivers/java/rocketmq5</module>
-            </modules>
-        </profile>
-        <profile>
-            <!--
                 Builds a self-contained driver plugin bundle in target/omb-plugin for every module that
                 provides src/main/plugin/plugin.yaml. The bundle contains the filtered descriptor, the
                 module jar and the module's runtime dependency closure in lib/. Dependencies with provided
@@ -1055,8 +736,8 @@
         </profile>
         <profile>
             <!--
-                Maven Central release of the parent POM and sdk-java only (issue #494):
-                mvn -Pcentral -pl .,:metrics-otlp,:worker-protocol,:sdk-java deploy
+                Maven Central release of the Java SDK and its parent POMs only (issue #494):
+                mvn -f sdk/java -Pcentral deploy
                 Signing uses the BouncyCastle signer, which reads the armored key from MAVEN_GPG_KEY and
                 its passphrase from MAVEN_GPG_PASSPHRASE. The Portal user token comes from the server
                 "central" in settings.xml. See docs/development/releasing.md#maven-central.
@@ -1117,6 +798,10 @@
                             <autoPublish>${central.autoPublish}</autoPublish>
                             <skipPublishing>${central.skipPublishing}</skipPublishing>
                             <waitUntil>validated</waitUntil>
+                            <!-- Test rules for this repository's modules -->
+                            <excludeArtifacts>
+                                <excludeArtifact>architecture-rules</excludeArtifact>
+                            </excludeArtifacts>
                         </configuration>
                     </plugin>
                 </plugins>
@@ -1201,12 +886,6 @@
                     </plugins>
                 </pluginManagement>
             </build>
-        </profile>
-        <profile>
-            <id>performance</id>
-            <modules>
-                <module>framework/performance-harness</module>
-            </modules>
         </profile>
     </profiles>
 </project>

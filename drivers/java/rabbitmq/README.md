@@ -43,7 +43,7 @@ docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:4.1-managemen
 ## Usage
 
 Edit `amqpUris` and `queueType` (`CLASSIC`, `QUORUM` or `STREAM`, upper case) in `rabbitmq.yaml`, then run from the
-repository root (after `mvn -DskipTests install`) or from `/benchmark` in the container image:
+repository root (after `package/build-dist.sh`) or from `/benchmark` in the container image:
 
 ```bash
 bin/benchmark --drivers drivers/java/rabbitmq/rabbitmq.yaml workloads/1-topic-1-partition-1kb.yaml

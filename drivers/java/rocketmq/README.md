@@ -40,7 +40,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/rocketmq.md#local-dock
 
 ## Usage
 
-From the repository root (after `mvn -DskipTests install`) or from `/benchmark` in the benchmark
+From the repository root (after `package/build-dist.sh`) or from `/benchmark` in the benchmark
 image:
 
 ```bash

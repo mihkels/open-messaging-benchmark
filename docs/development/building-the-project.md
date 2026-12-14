@@ -41,7 +41,7 @@ mise install
 ```
 
 Activate mise in your shell, or prefix commands with `mise exec --` so they use these versions. The
-Maven Enforcer plugin in the root POM requires Maven 3.9.0 or newer (3.10.0 recommended) and Java 27
+Maven Enforcer plugin in the shared parent POM requires Maven 3.9.0 or newer (3.10.0 recommended) and Java 27
 or newer.
 
 Docker is optional. You need it only to build images, run containers and run the end-to-end suites.
@@ -49,35 +49,67 @@ The launch and helper scripts (`bin/*`, `setup.sh`, `deployment/kubernetes/local
 
 ## Repository layout
 
-|                Path                 |                                Contents                                |
-|-------------------------------------|------------------------------------------------------------------------|
-| `sdk/java/architecture-rules/`      | Internal reusable ArchUnit rules (not published)                       |
-| `framework/benchmark-framework/`    | Coordinator, worker and plugin runtime                                 |
-| `sdk/java/worker-protocol/`         | Driver process protocol DTOs, Jackson codecs, and wire config types    |
-| `sdk/java/sdk-java/`                | Java driver SPI and child worker runtime                               |
-| `drivers/java/*/`                   | One driver plugin per messaging system, with example driver YAML files |
-| `workloads/`, `payload/`            | Example workloads and message payloads                                 |
-| `bin/`                              | Launch scripts used by the distribution and for in-repo runs           |
-| `package/`                          | Binary distribution (`tar.gz`) with all plugin bundles                 |
-| `docker/`                           | Dockerfiles for runnable images                                        |
-| `deployment/`                       | Kubernetes manifests and Helm chart                                    |
-| `e2e-tests/`                        | Testcontainers contracts and the Docker Compose regression suite       |
-| `examples/external-driver-plugin/`  | A driver plugin built outside this repository                          |
-| `framework/tool/`                   | Workload generator and other utilities                                 |
-| `framework/performance-harness/`    | Framework resource-efficiency harness; built only with `-Pperformance` |
-| `local-test/`                       | Docker Compose setup used by the Quickstart                            |
-| `docs/`, `mkdocs.yml`, `overrides/` | Documentation site                                                     |
+|                Path                 |                                Contents                                 |
+|-------------------------------------|-------------------------------------------------------------------------|
+| `sdk/java/architecture-rules/`      | Internal reusable ArchUnit rules (not published)                        |
+| `framework/benchmark-framework/`    | Coordinator, worker and plugin runtime                                  |
+| `sdk/java/worker-protocol/`         | Driver process protocol DTOs, Jackson codecs, and wire config types     |
+| `sdk/java/sdk-java/`                | Java driver SPI and child worker runtime                                |
+| `drivers/java/*/`                   | One driver plugin per messaging system, with example driver YAML files  |
+| `workloads/`, `payload/`            | Example workloads and message payloads                                  |
+| `bin/`                              | Launch scripts used by the distribution and for in-repo runs            |
+| `package/`                          | Build script and binary distribution (`tar.gz`) with all plugin bundles |
+| `docker/`                           | Dockerfiles for runnable images                                         |
+| `deployment/`                       | Kubernetes manifests and Helm chart                                     |
+| `e2e-tests/`                        | Testcontainers contracts and the Docker Compose regression suite        |
+| `examples/external-driver-plugin/`  | A driver plugin built outside this repository                           |
+| `framework/tool/`                   | Workload generator and other utilities                                  |
+| `framework/performance-harness/`    | Framework resource-efficiency harness; built only with `-Pperformance`  |
+| `local-test/`                       | Docker Compose setup used by the Quickstart                             |
+| `docs/`, `mkdocs.yml`, `overrides/` | Documentation site                                                      |
 
-## Full reactor build
+## Maven roots
+
+There is no single Maven build of the repository
+([ADR 0025](adr/0025-monorepo-build-roots.md)). Three roots build on their own, and two modules sit on
+top of them:
+
+|   Directory    |                                                                                  Contains                                                                                   |        Needs installed first        |
+|----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------|
+| `pom.xml`      | Shared parent: checks, plugin versions, test libraries and the version number. It has no modules; its own build checks Markdown and license headers of the whole repository | nothing                             |
+| `sdk/java`     | `sdk-java`, `worker-protocol`, `metrics-otlp`, `architecture-rules`                                                                                                         | the shared parent                   |
+| `framework`    | `benchmark-framework`, `tool`, `performance-harness`                                                                                                                        | `sdk/java`                          |
+| `drivers/java` | One module per driver                                                                                                                                                       | `sdk/java`                          |
+| `package`      | Distribution tarball                                                                                                                                                        | `framework`, and the driver bundles |
+| `e2e-tests`    | Testcontainers tests                                                                                                                                                        | `framework` and `drivers/java`      |
+
+Each root resolves the ones it needs from the local Maven repository. `package/build-dist.sh` builds
+them in the right order:
 
 ```bash
-mvn clean install
+package/build-dist.sh             # everything up to the tarball, without tests and checks
+package/build-dist.sh --sdk-only  # only the shared parent and the Java SDK
+mise run build                    # everything, with tests and checks, like CI on main
 ```
 
-This builds and unit-tests every module, assembles each driver's plugin bundle in
-`drivers/java/*/target/omb-plugin`, and creates the distribution in `package/target`. Build the whole
-reactor: the distribution collects plugin bundles from the driver modules, so building only the
-`package` module can leave drivers out.
+Then work on one root:
+
+```bash
+package/build-dist.sh --sdk-only
+mvn -f framework verify
+mvn -f drivers/java -pl kafka -am verify
+```
+
+> **Warning:** Run `package/build-dist.sh --sdk-only` again after you change `sdk/java` or switch
+> branches. The version number is the same on every commit, so Maven uses a stale installed SDK without
+> a message.
+
+The drivers build their plugin bundles in `drivers/java/*/target/omb-plugin`, and the distribution is in
+`package/target`. Pass Maven options to the script through `MAVEN_ARGS`.
+
+The SDK root owns the versions of libraries all roots use, such as Jackson, Micrometer and Log4j. The
+framework and the drivers import it as a BOM and add their own. Netty, zstd and Commons Lang are declared
+in both; keep them equal.
 
 During the build, the Maven Enforcer and Checkstyle run in the `validate` phase, the license header
 check runs in `process-sources`, Error Prone and NullAway run inside `javac` (see
@@ -85,24 +117,23 @@ check runs in `process-sources`, Error Prone and NullAway run inside `javac` (se
 `etc/findbugsExclude.xml`) and JaCoCo check in `verify`. Tests use JUnit 6 (Jupiter) and Mockito; metrics use Micrometer and the
 Prometheus client libraries.
 
-`performance-harness` is not in the default module list. It is built only with `-Pperformance`; see
+`performance-harness` is not in the default module list of `framework`. It is built only with `-Pperformance`; see
 [Framework resource efficiency](framework-performance.md).
 
-Common variations:
+Common variations, for any root (`-f <root>`):
 
-|                 Command                  |                      Effect                      |
-|------------------------------------------|--------------------------------------------------|
-| `mvn clean install -DskipTests`          | Skip unit tests                                  |
-| `mvn clean install -Dmaven.test.skip`    | Skip compiling and running tests                 |
-| `mvn clean verify -Djacoco.skip`         | Skip JaCoCo coverage                             |
-| `mvn clean verify -Dcheckstyle.skip`     | Skip Checkstyle                                  |
-| `mvn clean verify -Dspotless.check.skip` | Skip the Spotless format check                   |
-| `mvn clean verify -Dlicense.skip`        | Skip the license header check                    |
-| `mvn clean verify -Dspotbugs.skip`       | Skip SpotBugs                                    |
-| `mvn clean package -Derrorprone.skip`    | Compile without Error Prone and NullAway         |
-| `mvn -pl :driver-kafka -am install`      | Build one module and the modules it depends on   |
-| `mvn -Pmutation verify -pl :sdk-java`    | Also run PIT mutation testing on `sdk-java`      |
-| `mvn -pl :sdk-java compile`              | Compile one module with Error Prone and NullAway |
+|         Option          |                                  Effect                                  |
+|-------------------------|--------------------------------------------------------------------------|
+| `-DskipTests`           | Skip unit tests                                                          |
+| `-Dmaven.test.skip`     | Skip compiling and running tests                                         |
+| `-Djacoco.skip`         | Skip JaCoCo coverage                                                     |
+| `-Dcheckstyle.skip`     | Skip Checkstyle                                                          |
+| `-Dspotless.check.skip` | Skip the Spotless format check                                           |
+| `-Dlicense.skip`        | Skip the license header check                                            |
+| `-Dspotbugs.skip`       | Skip SpotBugs                                                            |
+| `-Derrorprone.skip`     | Compile without Error Prone and NullAway                                 |
+| `-pl <module> -am`      | Build one module and the modules of the same root it depends on          |
+| `-Pmutation verify`     | Also run PIT mutation testing, see [Mutation testing](#mutation-testing) |
 
 After a source-tree build, the `bin/` scripts run straight from the checkout. They find the bundles in
 `drivers/java/*/target/omb-plugin` (see [Runtime and plugins](../reference/runtime-and-plugins.md)).
@@ -113,8 +144,9 @@ After a source-tree build, the `bin/` scripts run straight from the checkout. Th
 and [NullAway](https://github.com/uber/NullAway) runs inside it. Both fail the compile, so their
 findings surface in `mvn compile` instead of later in the SonarCloud scan. The configuration is the
 `errorprone.args` property in the root `pom.xml`, applied by the `errorprone` profile. The profile is
-active unless `-Derrorprone.skip` is set; CI sets it only in jobs that package code the `build` job
-has already checked, such as the Docker image build.
+active unless `-Derrorprone.skip` is set; CI sets it only in the performance smoke
+job, which rebuilds code the `build` jobs check. Maven does not recompile unchanged classes when you turn
+the checks back on, so run `mvn clean` in that root first.
 
 - **Error Prone** runs its default checks plus a set promoted to errors. Some of them match Sonar
   rules that used to fail pull requests: `UnnamedVariable` (S7467), `UnusedVariable` and
@@ -205,7 +237,7 @@ A concurrent class still runs alongside the other classes in the same JVM. Guard
 
 Surefire keeps one fork per module (`forkCount` is not set). Forking per CPU was measured and made
 the full reactor build slower: about 4:00 instead of 2:43, because every small module pays for
-extra JVM starts.
+extra JVM starts. Both numbers are from the time when all modules were one build.
 
 ## Measurement accuracy test
 
@@ -250,13 +282,12 @@ noise into false survivors. The target classes and tests are listed in each modu
 profile; the shared settings (versions, threads, report formats) are in the root `pom.xml`
 `pluginManagement`.
 
-|                          Command                           |                 Effect                  |
-|------------------------------------------------------------|-----------------------------------------|
-| `mvn -Pmutation verify -pl :sdk-java`                      | Mutation-test `sdk-java`                |
-| `mvn -Pmutation verify -pl :sdk-java,:benchmark-framework` | Mutation-test both modules              |
-| `mvn -Pmutation verify -pl :sdk-java -Dpitest.threads=8`   | Use more PIT worker threads (default 4) |
+|                           Command                            |               Effect                |
+|--------------------------------------------------------------|-------------------------------------|
+| `mvn -f sdk/java -Pmutation verify -pl sdk-java -am`         | Mutation-test `sdk-java`            |
+| `mvn -f framework -Pmutation verify -pl benchmark-framework` | Mutation-test `benchmark-framework` |
 
-Pass `-pl :sdk-java,:benchmark-framework` to run both modules in one command. Expect two to three minutes per module with 4 threads. `-DskipTests` also skips PIT. Append
+Add `-Dpitest.threads=8` to use more PIT worker threads (default 4). Expect two to three minutes per module with 4 threads. `-DskipTests` also skips PIT. Append
 `-Dlicense.skip` in a linked worktree, as for any build.
 
 The report is written to `<module>/target/pit-reports/`:
@@ -280,8 +311,7 @@ observable effect) cannot be killed.
 ## Formatting and license headers
 
 ```bash
-mvn spotless:apply
-mvn license:format
+mise run format
 ```
 
 - Spotless formats Java with google-java-format, Markdown (`**/*.md`, excluding `target`) with
@@ -289,7 +319,9 @@ mvn license:format
 - The license plugin adds the Apache header from `etc/APACHE-2.txt`. Markdown files get it as an HTML
   comment.
 
-Run `mvn spotless:apply` before `mvn verify` and both commands before committing.
+The task runs `mvn spotless:apply` in every root and `mvn license:format` at the top, which covers the
+whole repository. Markdown is also formatted from the top only. Run it before `mvn verify` and before
+committing.
 
 ### License check in linked Git worktrees
 
@@ -300,10 +332,10 @@ directory, it can fail with:
 Bare Repository has neither a working tree, nor an index
 ```
 
-To work around this, append `-Dlicense.skip` to the build command:
+To work around this, append `-Dlicense.skip` to a Maven command, or set it for the scripts and tasks:
 
 ```bash
-mvn clean install -Dlicense.skip
+MAVEN_ARGS=-Dlicense.skip mise run build
 ```
 
 This bypasses the license check, so verify headers in a regular clone or in CI before merging.
@@ -316,7 +348,7 @@ The `package` module assembles:
 package/target/openmessaging-benchmark-<version>-bin.tar.gz
 ```
 
-`<version>` is the reactor version (the `revision` property in the root POM; release-please
+`<version>` is the `revision` property in the top `pom.xml`, which every root shares (release-please
 updates it, see [Releasing](releasing.md)). The assembly descriptor is
 [`package/src/assemble/bin.xml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/package/src/assemble/bin.xml).
 A prebuilt tarball for the latest release is attached to its
@@ -339,7 +371,7 @@ get an older version:
   git clone https://github.com/mihkels/open-messaging-benchmark.git
   cd open-messaging-benchmark
   git checkout v0.4.0
-  mvn -B package -DskipTests
+  mvn -B package -DskipTests    # after 0.6.0: package/build-dist.sh
   ```
 
   The tarball is `package/target/openmessaging-benchmark-0.4.0-bin.tar.gz`.
@@ -356,23 +388,20 @@ drivers/java/*/*.yaml   driver configuration files
 README.md, LICENSE
 ```
 
-Each `drivers/driver-<name>/` directory is a copy of that module's `target/omb-plugin`. A source tarball is
-also assembled next to the binary tarball.
+Each `drivers/driver-<name>/` directory is a copy of that module's `target/omb-plugin`. `bin.xml` lists them by name,
+and `package/build-dist.sh` fails when it built a bundle that the tarball misses.
 
 ## Building selected drivers
 
-By default the reactor builds and packages every driver. To build only some, pass
-`-Domb.selectDrivers` with one `driver-<name>` profile per driver (names as in
-[`docker/drivers.txt`](https://github.com/mihkels/open-messaging-benchmark/blob/main/docker/drivers.txt)):
+`package/build-dist.sh` builds and packages every driver. To build only some, pass their names from
+[`docker/drivers.txt`](https://github.com/mihkels/open-messaging-benchmark/blob/main/docker/drivers.txt):
 
 ```bash
-mvn -Domb.selectDrivers -Pdriver-kafka,driver-pulsar -DskipTests package
+package/build-dist.sh kafka,pulsar
 ```
 
-The reactor then contains the framework, `sdk-java`, the selected drivers, `package` and `tool`,
-and the distribution holds only those plugins. `driver-kop` also builds `driver-kafka`
-and `driver-pulsar`, which it compiles against. The `e2e-tests` module needs every plugin and is only
-part of the full build. Without `-Domb.selectDrivers` the `all-drivers` profile stays active.
+The distribution then holds those plugins and the ones they depend on: `package/build-dist.sh kop` also
+builds and packages `kafka` and `pulsar`, which `kop` compiles against. The `e2e-tests` module needs every driver.
 
 ## Docker images
 
@@ -388,7 +417,7 @@ DRIVERS=kafka docker buildx bake                    # selected drivers only
 docker buildx bake multiarch-amd64 multiarch-arm64  # both architectures, separate local tags
 ```
 
-`DRIVERS` selects the Maven profiles above and removes the other drivers from the image. The image
+`DRIVERS` selects the drivers to build like above and removes the other drivers from the image. The image
 build skips tests and the license, formatting and static analysis checks, and does not need the
 `.git` directory, so it works from linked worktrees. See
 [`docker/README.md`](https://github.com/mihkels/open-messaging-benchmark/blob/main/docker/README.md)
@@ -398,41 +427,66 @@ for the stages and runtime layout, and
 ## Continuous integration
 
 [`.github/workflows/pr-build-and-test.yml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/workflows/pr-build-and-test.yml)
-runs on pull requests and on pushes to `main` and `master`. It checks out the full Git history
-(`fetch-depth: 0`), installs the tools with `jdx/mise-action`, and
-runs:
+runs on pull requests and on pushes to `main` and `master`. A push to `main` builds everything. A pull
+request builds what it changes:
 
-```bash
-mvn --no-transfer-progress --batch-mode verify
-```
+|                                                     Changed path                                                      |                                      Builds                                      |
+|-----------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `drivers/java/<name>/**`                                                                                              | That driver and the drivers that depend on it (`kop` needs `kafka` and `pulsar`) |
+| `drivers/java/<name>/*.yaml`, `workloads/`, `payload/`, `local-test/`                                                 | Also the framework, whose tests read them                                        |
+| `drivers/java/pom.xml`                                                                                                | Every driver, and the distribution                                               |
+| `framework/**`, `bin/**`                                                                                              | The framework and the distribution                                               |
+| `docs/reference/**`                                                                                                   | The SDK and the framework, whose tests read the protocol documents and schemas   |
+| Other docs and Markdown, `deployment/`, `docker/`, `worker-rs/`, `sdk/rust/`, `sdk/go/`, `examples/`, other workflows | No root                                                                          |
+| Anything else, such as `sdk/java/**`, the top `pom.xml`, `etc/`, `mise.toml`, `package/`, `e2e-tests/`                | Everything                                                                       |
 
-The build fails when a module's coverage drops below its floor (see
-[Coverage thresholds](#coverage-thresholds)). The JaCoCo CSV reports are uploaded as the `jacoco-csv`
-artifact, and on `main` the `coverage-badge` job turns them into the README badges. If the job fails,
-the Surefire reports are uploaded as the `test-results` artifact. CI does not run the
+[`.github/scripts/changed-areas.sh`](https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/scripts/changed-areas.sh)
+holds these rules, and `test-changed-areas.sh` next to it checks them. A path no rule knows builds
+everything. When a test starts to read files outside its own root, add a rule; until then only the build
+of `main` catches a break.
+
+|                          Job                          |                     Runs                     |                                              What                                              |
+|-------------------------------------------------------|----------------------------------------------|------------------------------------------------------------------------------------------------|
+| `checks`                                              | always                                       | `mvn verify` on the top `pom.xml`: Markdown format and license headers of the whole repository |
+| `build (sdk)`, `build (framework)`, `build (drivers)` | as selected                                  | Installs the SDK of the same commit without checks, then runs `mvn verify` in the root         |
+| `distribution`                                        | for SDK, framework and shared driver changes | Packages every driver and compiles `e2e-tests`                                                 |
+
+A build fails when a module's coverage drops below its floor (see
+[Coverage thresholds](#coverage-thresholds)). The JaCoCo CSV reports are uploaded as `jacoco-csv-<root>`
+artifacts, and on `main` the `coverage-badge` job turns them into the README badges. If a job fails,
+the Surefire reports are uploaded as `test-results-<root>`. CI does not run the
 Testcontainers or Compose end-to-end suites. See [Testing a driver](testing-a-driver.md).
+
+Each root has its own Maven cache, which only `main` writes. This project's own artifacts are removed
+before saving, so a job cannot compile against the SDK of another commit.
 
 ### SonarCloud
 
-After `verify`, the same job runs the SonarCloud scanner, which reuses the compiled classes and the
+After `verify`, each `build` job runs the SonarCloud scanner, which reuses the compiled classes and the
 modules' `target/site/jacoco/jacoco.xml` reports:
 
 ```bash
-mvn --no-transfer-progress --batch-mode org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+mvn -f <root> org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
 ```
 
-The organization, project key, host and coverage report paths are properties in the root `pom.xml`,
-and the scanner version is pinned in its `pluginManagement`. The step needs the `SONAR_TOKEN`
+Each root has its own SonarCloud project, because separate builds cannot share one:
+
+|      Root      |                                                                        Project key                                                                        |
+|----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `framework`    | [`mihkels_open-messaging-benchmark`](https://sonarcloud.io/summary/new_code?id=mihkels_open-messaging-benchmark), which held all modules before the split |
+| `sdk/java`     | [`mihkels_open-messaging-benchmark_sdk-java`](https://sonarcloud.io/summary/new_code?id=mihkels_open-messaging-benchmark_sdk-java)                        |
+| `drivers/java` | [`mihkels_open-messaging-benchmark_drivers-java`](https://sonarcloud.io/summary/new_code?id=mihkels_open-messaging-benchmark_drivers-java)                |
+
+The project key and coverage report paths are properties in the root's `pom.xml`. The organization, host,
+ignored rules and scanner version are in the shared parent. The step needs the `SONAR_TOKEN`
 repository secret and is skipped when it is missing, which includes pull requests from forks.
-Analyses of `main` are the baseline that pull requests are compared against. Results, the quality
-gate and coverage on new code are at
-[sonarcloud.io](https://sonarcloud.io/summary/new_code?id=mihkels_open-messaging-benchmark).
+Analyses of `main` are the baseline that pull requests are compared against.
 
 To run a scan locally, pass a token from your SonarCloud account. From a `git worktree`, also skip
 the license check and SCM blame, which cannot read the worktree's Git metadata:
 
 ```bash
-SONAR_TOKEN=... mvn verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+SONAR_TOKEN=... mvn -f framework verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
   -Dlicense.skip=true -Dsonar.scm.disabled=true
 ```
 
@@ -451,5 +505,5 @@ Other workflows:
 | `Go SDK`             | Runs `gofmt`, `go vet`, `go test`, `staticcheck` and `govulncheck` when `sdk/go` changes                            |
 | `Release`            | Maintains the release-please Release PR; see [Releasing](releasing.md)                                              |
 | `Pull request title` | Requires conventional-commit titles                                                                                 |
-| `Workflow lint`      | actionlint, zizmor, version consistency and the Docker Hub-only registry check                                      |
+| `Workflow lint`      | actionlint, zizmor, version consistency, the build selection rules and the Docker Hub-only registry check           |
 

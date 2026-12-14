@@ -42,6 +42,71 @@
 				<include>drivers/*/*/*.yaml</include>
 			</includes>
 		</fileSet>
+
+		<!--
+			One self-contained plugin bundle per driver: plugin.yaml, driver jar and lib/. A bundle that
+			was not built is left out without an error; docker.yml compares the result with docker/drivers.txt.
+		-->
+		<fileSet>
+			<directory>${basedir}/../drivers/java/artemis/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-artemis</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/bookkeeper/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-bookkeeper</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/jms/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-jms</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/kafka/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-kafka</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/kop/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-kop</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/mqtt5/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-mqtt5</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/nats/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-nats</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/nats-streaming/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-nats-streaming</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/nsq/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-nsq</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/pravega/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-pravega</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/pulsar/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-pulsar</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/rabbitmq/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-rabbitmq</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/redis/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-redis</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/rocketmq/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-rocketmq</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../drivers/java/rocketmq5/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-rocketmq5</outputDirectory>
+		</fileSet>
 	</fileSets>
 
 	<files>
@@ -84,24 +149,5 @@
 			</includes>
 		</dependencySet>
 	</dependencySets>
-
-	<!-- One self-contained plugin bundle per driver: plugin.yaml, driver jar and lib/ -->
-	<moduleSets>
-		<moduleSet>
-			<useAllReactorProjects>true</useAllReactorProjects>
-			<includes>
-				<include>io.github.mihkels.omb:driver-*</include>
-			</includes>
-			<sources>
-				<includeModuleDirectory>false</includeModuleDirectory>
-				<fileSets>
-					<fileSet>
-						<directory>target/omb-plugin</directory>
-						<outputDirectory>drivers/${module.artifactId}</outputDirectory>
-					</fileSet>
-				</fileSets>
-			</sources>
-		</moduleSet>
-	</moduleSets>
 
 </assembly>

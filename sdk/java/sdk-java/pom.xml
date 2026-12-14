@@ -19,9 +19,9 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>io.github.mihkels.omb</groupId>
-        <artifactId>messaging-benchmark</artifactId>
+        <artifactId>sdk-java-parent</artifactId>
         <version>${revision}</version>
-        <relativePath>../../../pom.xml</relativePath>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>sdk-java</artifactId>
@@ -179,7 +179,7 @@
     <profiles>
         <profile>
             <!--
-                Opt-in PIT mutation testing: mvn -Pmutation verify -pl :sdk-java
+                Opt-in PIT mutation testing: mvn -f sdk/java -Pmutation verify -pl sdk-java -am
                 Report: target/pit-reports/index.html (and mutations.xml).
             -->
             <id>mutation</id>

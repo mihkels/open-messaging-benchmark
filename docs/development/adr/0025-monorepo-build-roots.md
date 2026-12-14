@@ -101,8 +101,5 @@ only changed documentation.
   build of `main`, after the merge.
 - Netty and zstd are declared in two roots and can drift apart.
 - **Enforced by:** the self-test of the selection script in `workflow-lint.yml`, and the full build of
-  `main`. Neither exists in this form yet; see
-  [#699](https://github.com/mihkels/open-messaging-benchmark/issues/699),
-  [#700](https://github.com/mihkels/open-messaging-benchmark/issues/700) and
-  [#248](https://github.com/mihkels/open-messaging-benchmark/issues/248).
+  `main`.
 

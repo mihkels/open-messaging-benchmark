@@ -16,7 +16,6 @@ package io.github.mihkels.omb.loopback;
 import io.github.mihkels.omb.driver.BenchmarkConsumer;
 import io.github.mihkels.omb.driver.BenchmarkDriver;
 import io.github.mihkels.omb.driver.BenchmarkProducer;
-import io.github.mihkels.omb.driver.ClientLibraries;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.DriverConfigs;
 import io.micrometer.core.instrument.Counter;
@@ -121,6 +120,8 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
     private volatile boolean initialized;
     private volatile boolean closed;
     private boolean deliver;
+    // Only sequence-dependent faults advance the shared send counter, so plain runs avoid contention.
+    private boolean sequenced;
     private Configuration configuration = new Configuration();
     private @Nullable ThreadPoolExecutor executor;
     private @Nullable ScheduledThreadPoolExecutor receiver;
@@ -146,17 +147,22 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
         Configuration config = DriverConfigs.read(configurationFile, Configuration.class);
         validateConfiguration(config);
         BufferedWriter writer = null;
-        if (config.captureFile != null) {
-            writer = Files.newBufferedWriter(Path.of(config.captureFile), StandardCharsets.UTF_8);
-        }
         try {
             synchronized (lifecycle) {
                 if (initialized || closed) {
                     throw new IllegalStateException("Driver already initialized or closed");
                 }
+                // Opened only after the state check, so a rejected initialize never truncates the file.
+                if (config.captureFile != null) {
+                    writer = Files.newBufferedWriter(Path.of(config.captureFile), StandardCharsets.UTF_8);
+                }
                 configuration = config;
                 captureWriter = writer;
                 deliver = !"send-only".equals(config.mode);
+                sequenced =
+                        config.duplicateEvery > 0
+                                || config.dropStampEvery > 0
+                                || (config.stallAfterMessages > 0 && config.stallDurationMillis > 0);
                 sent = registry.counter("synthetic.sends");
                 received = registry.counter("synthetic.receives");
                 rejected = registry.counter("synthetic.rejections");
@@ -238,8 +244,7 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
 
     @Override
     public Optional<String> clientLibrary() {
-        return ClientLibraries.fromClass(
-                "omb-sdk-java", BenchmarkDriver.class, "io.github.mihkels.omb", "sdk-java");
+        return Optional.of("loopback");
     }
 
     @Override
@@ -366,6 +371,13 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                         new SendContext(topicName, topic, stripe, cursor.getAndIncrement(), key, headers),
                         payload,
                         System.currentTimeMillis());
+        // Captured at submission, so a send the bounded queue rejects still gets its record.
+        try {
+            recordCapture(topicName, key, headers, payload);
+        } catch (RuntimeException error) {
+            task.fail(error);
+            return task.completion;
+        }
         if (executor == null) {
             task.run();
         } else {
@@ -475,7 +487,6 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
         public void run() {
             try {
                 byte[] sourcePayload = payload;
-                recordCapture(ctx.topicName(), ctx.key(), ctx.headers(), sourcePayload);
                 if (probe) {
                     if (deliver) {
                         deliverToSubscriptions(
@@ -487,7 +498,7 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                     return;
                 }
 
-                long n = sendSequence.incrementAndGet();
+                long n = sequenced ? sendSequence.incrementAndGet() : 0;
                 if (configuration.stallAfterMessages > 0
                         && configuration.stallDurationMillis > 0
                         && n == configuration.stallAfterMessages
@@ -499,9 +510,13 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                 }
 
                 boolean duplicate =
-                        configuration.duplicateEvery > 0 && (n % configuration.duplicateEvery == 0);
+                        sequenced
+                                && configuration.duplicateEvery > 0
+                                && (n % configuration.duplicateEvery == 0);
                 boolean dropStamp =
-                        configuration.dropStampEvery > 0 && (n % configuration.dropStampEvery == 0);
+                        sequenced
+                                && configuration.dropStampEvery > 0
+                                && (n % configuration.dropStampEvery == 0);
                 byte[] deliveredPayload = dropStamp ? zeroStamp(sourcePayload) : sourcePayload;
 
                 if (deliver) {
@@ -602,8 +617,6 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
 
         @SuppressWarnings("FutureReturnValueIgnored")
         void add(BufferedDelivery entry) {
-            List<BufferedDelivery> preFlush = List.of();
-            List<BufferedDelivery> fullBatch = List.of();
             long scheduledGen = -1;
             synchronized (lock) {
                 byte[] p = entry.payload();
@@ -615,7 +628,7 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                         long nextMin = Math.min(current.min(), seq);
                         long nextMax = Math.max(current.max(), seq);
                         if (nextMax - nextMin + 1 > MAX_REORDER_SPAN) {
-                            preFlush = drainLocked();
+                            submitFlush(drainLocked());
                         }
                     }
                     SeqBounds updated = producerBounds.get(producerId);
@@ -629,18 +642,15 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                 }
                 window.add(entry);
                 generation++;
+                // Batches are queued under the lock that drained them, so windows flush in drain order
+                // and close() cannot shut the flusher down between a drain and its submission.
                 if (window.size() >= windowSize) {
-                    fullBatch = drainLocked();
+                    submitFlush(drainLocked());
                 } else {
                     scheduledGen = generation;
                 }
             }
-            if (!preFlush.isEmpty()) {
-                submitFlush(preFlush);
-            }
-            if (!fullBatch.isEmpty()) {
-                submitFlush(fullBatch);
-            } else if (scheduledGen >= 0) {
+            if (scheduledGen >= 0) {
                 long targetGen = scheduledGen;
                 if (!idleTimer.isShutdown()) {
                     try {
@@ -654,14 +664,11 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
         }
 
         private void flushIfIdle(long expectedGen) {
-            List<BufferedDelivery> batch;
             synchronized (lock) {
-                if (generation != expectedGen || window.isEmpty()) {
-                    return;
+                if (generation == expectedGen && !window.isEmpty()) {
+                    submitFlush(drainLocked());
                 }
-                batch = drainLocked();
             }
-            submitFlush(batch);
         }
 
         private List<BufferedDelivery> drainLocked() {
@@ -701,14 +708,10 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
 
         void drainAndClose(long deadlineNanos) throws InterruptedException, TimeoutException {
             idleTimer.shutdownNow();
-            List<BufferedDelivery> remaining;
             synchronized (lock) {
-                remaining = drainLocked();
+                submitFlush(drainLocked());
+                flusher.shutdown();
             }
-            if (!remaining.isEmpty()) {
-                submitFlush(remaining);
-            }
-            flusher.shutdown();
             long waitNanos = Math.max(1L, deadlineNanos - System.nanoTime());
             if (!flusher.awaitTermination(waitNanos, TimeUnit.NANOSECONDS)) {
                 flusher.shutdownNow();
@@ -841,11 +844,14 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
             // Running callbacks retain their send future/payload until they return, even after timeout.
             throw new IOException("Loopback driver did not drain before its close deadline", failure);
         } finally {
-            closeCaptureWriter();
-            synchronized (lifecycle) {
-                consumers = new Consumer[0];
+            try {
+                closeCaptureWriter();
+            } finally {
+                synchronized (lifecycle) {
+                    consumers = new Consumer[0];
+                }
+                topics.clear();
             }
-            topics.clear();
         }
     }
 
@@ -854,7 +860,7 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
         captureWriter = null;
         if (writer != null) {
             synchronized (captureLock) {
-                writer.flush();
+                // close() flushes and still releases the file when that flush fails
                 writer.close();
             }
         }

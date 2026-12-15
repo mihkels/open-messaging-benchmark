@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,8 +110,7 @@ class LoopbackBenchmarkDriverTest {
         assertTrue(driver.supportsHeaders());
         assertFalse(driver.supportsPartitionTelemetry());
         assertTrue(driver.supportsSharedSubscriptions());
-        assertThat(driver.clientLibrary()).isPresent();
-        assertThat(driver.clientLibrary().orElseThrow()).startsWith("omb-sdk-java");
+        assertThat(driver.clientLibrary()).contains("loopback");
     }
 
     @ParameterizedTest
@@ -480,6 +480,52 @@ class LoopbackBenchmarkDriverTest {
     }
 
     @Test
+    void rejectedInitializeDoesNotTruncateTheCaptureFile(@TempDir Path tempDir) throws Exception {
+        Path capture = tempDir.resolve("capture.ndjson");
+        initialize("mode: sync\ncaptureFile: " + capture.toAbsolutePath() + "\n");
+        driver.createProducer("t").join().sendAsync(Optional.empty(), new byte[] {1}).join();
+        driver.close();
+        assertThrows(IllegalStateException.class, () -> driver.initialize(configFile, registry));
+        assertThat(Files.readAllLines(capture)).hasSize(1);
+    }
+
+    @Test
+    void captureRecordsAsyncSendsTheBoundedQueueRejects(@TempDir Path tempDir) throws Exception {
+        Path capture = tempDir.resolve("capture.ndjson");
+        initialize(
+                "mode: async\nqueueCapacity: 1\nthreads: 1\ncaptureFile: "
+                        + capture.toAbsolutePath()
+                        + "\n");
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        createConsumer(
+                        "t",
+                        "sub",
+                        (data, timestamp) -> {
+                            entered.countDown();
+                            await(release);
+                        })
+                .join();
+        BenchmarkProducer producer = driver.createProducer("t").join();
+        try {
+            CompletableFuture<Void> running = producer.sendAsync(Optional.of("running"), new byte[1]);
+            assertTrue(entered.await(2, TimeUnit.SECONDS));
+            CompletableFuture<Void> queued = producer.sendAsync(Optional.of("queued"), new byte[1]);
+            assertFalse(running.isDone() || queued.isDone());
+            CompletableFuture<Void> rejected = producer.sendAsync(Optional.of("rejected"), new byte[1]);
+            assertThrows(CompletionException.class, rejected::join);
+        } finally {
+            release.countDown();
+        }
+        driver.close();
+        List<String> keys = new ArrayList<>();
+        for (String line : Files.readAllLines(capture)) {
+            keys.add(JSON.readTree(line).get("key").asString());
+        }
+        assertThat(keys).containsExactly("running", "queued", "rejected");
+    }
+
+    @Test
     void duplicateEveryAndDropStampEveryAndDelayAndStallBehaveDeterministically() throws Exception {
         initialize(
                 """
@@ -582,6 +628,51 @@ class LoopbackBenchmarkDriverTest {
         driver.close();
         assertTrue(delivered.await(2, TimeUnit.SECONDS));
         assertThat(sequences).containsExactly(0L, 65_536L);
+    }
+
+    @Test
+    void concurrentProducersKeepReorderWindowsInDrainOrderAndLoseNothingOnClose() throws Exception {
+        int window = 8;
+        int producers = 8;
+        int perProducer = 2_000;
+        initialize("mode: sync\nreorderWindow: " + window + "\n");
+        Map<Long, Long> maxSeen = new HashMap<>();
+        AtomicInteger delivered = new AtomicInteger();
+        AtomicReference<String> violation = new AtomicReference<>();
+        // The single flush thread delivers in submission order, so a producer's sequence can trail its
+        // highest delivered sequence by less than one window unless windows were flushed out of order.
+        createConsumer(
+                        "t",
+                        "sub",
+                        (data, ts) -> {
+                            ByteBuffer buf = ByteBuffer.wrap(data);
+                            long producer = buf.getLong(4);
+                            long seq = buf.getLong(12);
+                            long max = maxSeen.merge(producer, seq, Math::max);
+                            if (max - seq >= window) {
+                                violation.compareAndSet(null, producer + ": " + seq + " after " + max);
+                            }
+                            delivered.incrementAndGet();
+                        })
+                .join();
+        List<Thread> threads = new ArrayList<>();
+        for (int p = 0; p < producers; p++) {
+            long producerId = p;
+            BenchmarkProducer producer = driver.createProducer("t").join();
+            threads.add(
+                    Thread.ofPlatform()
+                            .start(() -> {
+                                for (long seq = 0; seq < perProducer; seq++) {
+                                    producer.sendAsync(Optional.empty(), stampedPayload(producerId, seq)).join();
+                                }
+                            }));
+        }
+        for (Thread thread : threads) {
+            thread.join();
+        }
+        driver.close();
+        assertThat(violation.get()).isNull();
+        assertEquals(producers * perProducer, delivered.get());
     }
 
     @ParameterizedTest

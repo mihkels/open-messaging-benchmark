@@ -44,6 +44,14 @@ pub struct Config {
     pub receive_rate: f64,
     pub receive_payload_size: i64,
     pub close_timeout_millis: i64,
+    // Read only to refuse them: this driver neither captures nor injects faults
+    pub capture_file: Option<String>,
+    pub delay_millis: i64,
+    pub duplicate_every: i64,
+    pub reorder_window: i64,
+    pub drop_stamp_every: i64,
+    pub stall_after_messages: i64,
+    pub stall_duration_millis: i64,
 }
 
 impl Default for Config {
@@ -55,6 +63,13 @@ impl Default for Config {
             receive_rate: 0.0,
             receive_payload_size: 1024,
             close_timeout_millis: 5000,
+            capture_file: None,
+            delay_millis: 0,
+            duplicate_every: 0,
+            reorder_window: 0,
+            drop_stamp_every: 0,
+            stall_after_messages: 0,
+            stall_duration_millis: 0,
         }
     }
 }
@@ -74,6 +89,20 @@ impl Config {
         }
         if self.mode == "async" {
             return Err("worker-rs supports synthetic mode sync and send-only, not async".into());
+        }
+        if self.capture_file.is_some() {
+            return Err("worker-rs does not support captureFile; use the Java worker".into());
+        }
+        let faults = [
+            ("delayMillis", self.delay_millis),
+            ("duplicateEvery", self.duplicate_every),
+            ("reorderWindow", self.reorder_window),
+            ("dropStampEvery", self.drop_stamp_every),
+            ("stallAfterMessages", self.stall_after_messages),
+            ("stallDurationMillis", self.stall_duration_millis),
+        ];
+        if let Some((name, _)) = faults.iter().find(|(_, value)| *value != 0) {
+            return Err(format!("worker-rs does not support fault injection option {name}; use the Java worker"));
         }
         Ok(())
     }
@@ -234,6 +263,28 @@ mod tests {
         let config: Config = serde_saphyr::from_str("mode: send-only\nreceiveRate: 10\n").unwrap();
         assert!(config.validate().is_ok());
         assert!(!config.delivers());
+    }
+
+    #[test]
+    fn refuses_capture_and_fault_options_but_allows_ignored_keys() {
+        let config: Config = serde_saphyr::from_str(
+            "name: x\ndriverClass: io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver\ndelayMillis: 0\n",
+        )
+        .unwrap();
+        assert!(config.validate().is_ok());
+        let config: Config = serde_saphyr::from_str("captureFile: /tmp/capture.ndjson\n").unwrap();
+        assert!(config.validate().unwrap_err().contains("captureFile"));
+        for option in [
+            "delayMillis",
+            "duplicateEvery",
+            "reorderWindow",
+            "dropStampEvery",
+            "stallAfterMessages",
+            "stallDurationMillis",
+        ] {
+            let config: Config = serde_saphyr::from_str(&format!("{option}: 2\n")).unwrap();
+            assert!(config.validate().unwrap_err().contains(option), "{option}");
+        }
     }
 
     #[test]

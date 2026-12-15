@@ -134,6 +134,17 @@ helm install omb oci://registry-1.docker.io/mihkels/open-messaging-benchmark-cha
 | `grafana.dashboard.enabled`                                            | `false`                                                                                           | ConfigMap with a Grafana dashboard for the dashboard sidecar. See below                                          |
 | `extraVolumes`, `extraVolumeMounts`, `extraInitContainers`, `extraEnv` | empty                                                                                             | For example JMS provider jars in `/benchmark/drivers/driver-jms/ext`                                             |
 
+Driver examples moved to `drivers/java/<driver>/configuration/` in this release. `helm upgrade
+--reuse-values` keeps the old default `drivers/java/kafka/kafka-latency.yaml`, which the new image
+no longer contains, so runs fail. Pass the new path when upgrading such a release, unless it sets
+`driverConfig`:
+
+```bash
+helm upgrade omb oci://registry-1.docker.io/mihkels/open-messaging-benchmark-chart --version <version> \
+  --reuse-values \
+  --set driver=drivers/java/kafka/configuration/kafka-latency.yaml
+```
+
 The coordinator finds the workers through the headless Service: `WORKERS` is
 `dns://<fullname>-worker.<namespace>.svc:8080`, which `benchmark` resolves to one URL per ready
 worker pod, waiting up to `--workers-timeout` (default `5m`) until `EXPECTED_WORKERS`

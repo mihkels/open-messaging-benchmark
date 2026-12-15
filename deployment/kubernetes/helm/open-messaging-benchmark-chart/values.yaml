@@ -16,7 +16,9 @@
 
 # Driver configuration and workload. Paths are relative to /benchmark in the image. When
 # driverConfig or workloadConfig holds YAML text it is mounted from a Secret at /config and used
-# instead of the path (helm install --set-file driverConfig=my-kafka.yaml).
+# instead of the path (helm install --set-file driverConfig=my-kafka.yaml). Examples moved to
+# drivers/java/<driver>/configuration/; helm upgrade --reuse-values keeps the old default
+# drivers/java/kafka/kafka-latency.yaml, so set driver to the new path when upgrading.
 driver: drivers/java/kafka/configuration/kafka-latency.yaml
 workload: workloads/1-topic-16-partitions-1kb.yaml
 driverConfig: ""

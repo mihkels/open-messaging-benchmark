@@ -79,3 +79,27 @@
     }
   });
 })();
+
+// The version banner links to this page in the latest release; a page added after that release is not
+// there, so open the latest release's start page instead of a 404.
+(function () {
+  "use strict";
+
+  var link = document.querySelector("[data-omb-latest]");
+  if (!link) {
+    return;
+  }
+  link.addEventListener("click", function (event) {
+    event.preventDefault();
+    fetch(link.href, { method: "HEAD" })
+      .then(function (response) {
+        return response.ok;
+      })
+      .catch(function () {
+        return false;
+      })
+      .then(function (found) {
+        location.href = found ? link.href : link.dataset.ombLatest;
+      });
+  });
+})();

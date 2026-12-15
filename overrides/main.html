@@ -29,6 +29,6 @@
 
 {% block outdated %}
   These docs are for an older or unreleased version.
-  {#- The unversioned path redirects to this page in the latest release. -#}
-  <a href="{{ '../' ~ base_url ~ '/' ~ page.url }}">Read this page in the latest release</a>
+  {# site.js falls back to the latest release's start page when this page is not in it. #}
+  <a href="{{ '../' ~ base_url ~ '/latest/' ~ page.url }}" data-omb-latest="{{ '../' ~ base_url ~ '/latest/' }}">Read this page in the latest release</a>
 {% endblock %}

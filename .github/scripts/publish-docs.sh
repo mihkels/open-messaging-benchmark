@@ -61,10 +61,6 @@ EOF
   rm site/llms.txt.bak site/llms-full.txt.bak
   rm -rf "${pages:?}/$1"
   cp -R site "$pages/$1"
-  stub "$pages/$1/index.html" "$base"
-  (cd "$pages/$1" && find blog -name index.html) | while read -r page; do
-    stub "$pages/$1/$page" "${base}${page%index.html}"
-  done
 }
 
 versions="$pages/versions.json"
@@ -95,6 +91,17 @@ jq --arg v "$version" --argjson dev "$([[ -d $pages/dev ]] && echo true || echo 
   | (if $dev then [{version: "dev", title: "dev (unreleased)", aliases: []}] else [] end) + .
 ' "$versions" > "$versions.tmp"
 mv "$versions.tmp" "$versions"
+
+# The landing page and blog are not versioned: their copies in every version lead to the root ones. This runs
+# over all versions, not only the one just built, so versions published before this rule get it too.
+for version_dir in latest $(jq -r '.[].version' "$versions"); do
+  dir="$pages/$version_dir/"
+  [[ -d $dir/blog ]] || continue
+  stub "${dir}index.html" "$base"
+  (cd "$dir" && find blog -name index.html) | while read -r page; do
+    stub "$dir$page" "${base}${page%index.html}"
+  done
+done
 
 # Redirect the unversioned docs paths to latest/. The root navigation and search come from main, so a page
 # that only exists in dev/ redirects there. The landing page and blog stay.

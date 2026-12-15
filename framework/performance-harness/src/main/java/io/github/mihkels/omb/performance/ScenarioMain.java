@@ -40,8 +40,10 @@ import java.io.OutputStream;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -143,7 +145,7 @@ public final class ScenarioMain {
                                     })
                             .start("127.0.0.1", 0);
             try {
-                Files.writeString(output.resolve("endpoint"), "http://127.0.0.1:" + app.port());
+                writeAtomically(output.resolve("endpoint"), "http://127.0.0.1:" + app.port());
                 System.in.transferTo(OutputStream.nullOutputStream());
             } finally {
                 app.stop();
@@ -283,7 +285,10 @@ public final class ScenarioMain {
                 }
                 Thread.sleep(25);
             }
-            String endpoint = Files.readString(endpointFile);
+            String endpoint = Files.readString(endpointFile).strip();
+            if (endpoint.isEmpty()) {
+                throw new IllegalStateException("Supervisor wrote an empty endpoint; see " + directory);
+            }
             HttpWorkerClient client = new HttpWorkerClient(endpoint);
             clients.add(client);
             handles.add(client);
@@ -449,6 +454,24 @@ public final class ScenarioMain {
      * @param value sample value
      */
     record ResourceSample(String name, String role, double value) {}
+
+    /**
+     * Writes a sibling temporary file and moves it into place, so a reader polling for the file never
+     * sees it empty or partly written.
+     *
+     * @param file the file to write
+     * @param content its content
+     * @throws IOException if the file cannot be written
+     */
+    static void writeAtomically(Path file, String content) throws IOException {
+        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.writeString(tmp, content);
+        try {
+            Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
 
     /**
      * Parses an {@code omb_resource_<name>{...role="<role>"...} <value>} line.

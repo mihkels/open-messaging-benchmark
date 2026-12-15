@@ -26,7 +26,7 @@ server and client; see [NATS Streaming](nats-streaming.md).
 | Plugin ID              | `nats`                                                                                                  |
 | Module                 | `driver-nats`                                                                                           |
 | `driverClass`          | `io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver`                                                 |
-| Example config shipped | `drivers/java/nats/nats.yaml` (`localhost:4222`, `replicationFactor: 3`, file storage by default)       |
+| Example config shipped | `drivers/java/nats/configuration/nats.yaml` (`localhost:4222`, `replicationFactor: 3`, file storage by default)       |
 | Tested broker          | `nats:2.11-alpine` with `-js` (Compose stack `nats`, NATS 2.11 with JetStream)                          |
 | Regression cases       | `nats-contract` (file storage), `nats-memory-fanout` (memory storage, 2 subjects x 2 durable consumers) |
 | Known limitations      | Partitions and keys are ignored; streams and consumers are not deleted                                  |
@@ -84,7 +84,7 @@ reports whether JetStream is enabled.
 
 ## Minimal configuration and benchmark command
 
-The shipped `drivers/java/nats/nats.yaml`:
+The shipped `drivers/java/nats/configuration/nats.yaml`:
 
 ```yaml
 name: NATS
@@ -110,7 +110,7 @@ Run a local-mode benchmark from the repository root (after `package/build-dist.s
 in the container image, using your edited copy of the driver file:
 
 ```bash
-bin/benchmark --drivers drivers/java/nats/nats.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nats/configuration/nats.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Host names depend on where the benchmark runs:
@@ -238,7 +238,7 @@ General advice is in [Troubleshooting](../guides/troubleshooting.md); result int
 Source and configuration files:
 
 - Driver source: [`drivers/java/nats/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/nats/src/main/java/io/github/mihkels/omb/driver/nats)
-- Shipped config: [`drivers/java/nats/nats.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/nats/nats.yaml)
+- Shipped config: [`drivers/java/nats/configuration/nats.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/nats/configuration/nats.yaml)
 - Regression configs: [`nats-file.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/nats-file.yaml), [`nats-memory.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/nats-memory.yaml)
 - Stack file: [`e2e-tests/compose/stacks/nats.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/nats.yaml)
 

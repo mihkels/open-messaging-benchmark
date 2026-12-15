@@ -39,9 +39,13 @@ class YamlValidationTest {
 
     static Stream<Path> bundledDrivers() throws IOException {
         List<String> directories;
-        try (Stream<Path> modules = Files.walk(ROOT.resolve("drivers"), 2)) {
+        try (Stream<Path> modules = Files.walk(ROOT.resolve("drivers"), 3)) {
             directories =
-                    modules.filter(Files::isDirectory).map(path -> ROOT.relativize(path).toString()).toList();
+                    modules
+                            .filter(Files::isDirectory)
+                            .filter(path -> path.getFileName().toString().equals("configuration"))
+                            .map(path -> ROOT.relativize(path).toString())
+                            .toList();
         }
         return Stream.concat(
                 yamlFiles(directories.toArray(String[]::new)),
@@ -64,6 +68,24 @@ class YamlValidationTest {
     void bundledFilesAreFound() throws IOException {
         assertThat(bundledWorkloads()).hasSizeGreaterThan(100);
         assertThat(bundledDrivers()).hasSizeGreaterThan(30);
+    }
+
+    @Test
+    void everyJavaDriverHasNamedExamplesSelectingItsBundle() throws IOException {
+        try (Stream<Path> modules = Files.list(ROOT.resolve("drivers/java"))) {
+            for (Path module : modules.filter(path -> Files.isRegularFile(path.resolve("pom.xml"))).toList()) {
+                String driver = module.getFileName().toString();
+                try (Stream<Path> files = Files.list(module.resolve("configuration"))) {
+                    List<Path> examples = files.filter(path -> path.toString().endsWith(".yaml")).toList();
+                    assertThat(examples).as("examples for %s", driver).isNotEmpty();
+                    for (Path example : examples) {
+                        assertThat(example.getFileName().toString())
+                                .matches(java.util.regex.Pattern.quote(driver) + "(-[a-z0-9-]+)?\\.yaml");
+                        assertThat(Benchmark.readDriverConfig(example.toString())).containsEntry("driver", driver);
+                    }
+                }
+            }
+        }
     }
 
     @Test

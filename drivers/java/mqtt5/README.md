@@ -24,7 +24,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/mqtt5.md#local-docker-
 
 - Plugin ID: `mqtt5`
 - `driverClass`: `io.github.mihkels.omb.driver.mqtt5.MqttBenchmarkDriver`
-- Shipped config: [`mqtt5.yaml`](mqtt5.yaml) (`tcp://localhost:1883`, no authentication, QoS 1)
+- Shipped config: [`mqtt5.yaml`](configuration/mqtt5.yaml) (`tcp://localhost:1883`, no authentication, QoS 1)
 - Tested with: `eclipse-mosquitto:2.0.22` ([stack file](../../../e2e-tests/compose/stacks/mqtt5.yaml))
 
 ## Prerequisites
@@ -47,7 +47,7 @@ Edit `mqtt5.yaml`: `client.serverUri` (always include the port), `client.usernam
 container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/mqtt5/mqtt5.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/mqtt5/configuration/mqtt5.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Smoke check against Mosquitto started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):

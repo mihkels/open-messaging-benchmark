@@ -22,7 +22,7 @@ For the gRPC client that goes through the RocketMQ 5 proxy, use [`driver-rocketm
 
 - Plugin ID: `rocketmq`
 - `driverClass`: `io.github.mihkels.omb.driver.rocketmq.RocketMQBenchmarkDriver`
-- Config: [`rocketmq.yaml`](rocketmq.yaml)
+- Config: [`rocketmq.yaml`](configuration/rocketmq.yaml)
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/rocketmq/>
 
@@ -44,7 +44,7 @@ From the repository root (after `package/build-dist.sh`) or from `/benchmark` in
 image:
 
 ```bash
-bin/benchmark --drivers drivers/java/rocketmq/rocketmq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/rocketmq/configuration/rocketmq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 ## Smoke check

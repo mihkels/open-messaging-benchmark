@@ -72,7 +72,7 @@ while IFS= read -r path; do
                 distribution=true drivers=all
             fi
             # YamlValidationTest reads the sample configurations too
-            if [[ "$path" =~ ^drivers/java/[^/]+/[^/]+\.yaml$ ]]; then
+            if [[ "$path" =~ ^drivers/java/[^/]+/(configuration/)?[^/]+\.yaml$ ]]; then
                 framework=true
             fi
             ;;

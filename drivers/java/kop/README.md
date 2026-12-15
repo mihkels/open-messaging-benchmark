@@ -27,13 +27,13 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/kop.md#local-docker-co
 
 - Plugin ID: `kop`
 - `driverClass`: `io.github.mihkels.omb.driver.kop.KopBenchmarkDriver`
-- Configurations in this directory:
+- Configurations in `configuration/`:
 
 |          File          | Producer | Consumer |
 |------------------------|----------|----------|
-| `kafka_to_kafka.yaml`  | Kafka    | Kafka    |
-| `kafka_to_pulsar.yaml` | Kafka    | Pulsar   |
-| `pulsar_to_kafka.yaml` | Pulsar   | Kafka    |
+| `kop-kafka-to-kafka.yaml`  | Kafka    | Kafka    |
+| `kop-kafka-to-pulsar.yaml` | Kafka    | Pulsar   |
+| `kop-pulsar-to-kafka.yaml` | Pulsar   | Kafka    |
 
 All three use `localhost:9092` and `pulsar://localhost:6650`, and all three have the same `name`
 (`Kafka producer and Pulsar consumer`); set a distinct `name` to tell results apart.
@@ -63,7 +63,7 @@ definition, and the full page for a `docker run` equivalent.
 Local mode, from the repository root or from `/benchmark` in the container:
 
 ```bash
-bin/benchmark --drivers drivers/java/kop/kafka_to_kafka.yaml -o kop-kafka-to-kafka.json \
+bin/benchmark --drivers drivers/java/kop/configuration/kop-kafka-to-kafka.yaml -o kop-kafka-to-kafka.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
 

@@ -102,6 +102,9 @@ Service, and a coordinator. It is published to Docker Hub as an OCI artifact who
 the benchmark version, and is also in
 [`deployment/kubernetes/helm`](https://github.com/mihkels/open-messaging-benchmark/tree/main/deployment/kubernetes/helm).
 
+The manifest templates are numbered in Helm's resource-kind install order, starting at `000`.
+Helm sorts by kind rather than filename, and this order does not wait for resources to become ready.
+
 ```bash
 helm install omb oci://registry-1.docker.io/mihkels/open-messaging-benchmark-chart --version <version> \
   --set workers.replicas=4 \
@@ -120,7 +123,7 @@ helm install omb oci://registry-1.docker.io/mihkels/open-messaging-benchmark-cha
 | `workers.resources`                                                    | 500m CPU, 3Gi memory                                                                | Keep the memory limit well above both worker heaps                                                               |
 | `coordinator.mode`                                                     | `interactive`                                                                       | `job` runs the workload and prints `result.json` (or `result-summary.json` for repeated runs) to the Job log     |
 | `driverConfig` / `workloadConfig`                                      | empty                                                                               | YAML text (use `--set-file`), stored in a Secret, mounted at `/config` and used instead of the paths below       |
-| `driver` / `workload`                                                  | `drivers/java/kafka/kafka-latency.yaml`, `workloads/1-topic-16-partitions-1kb.yaml` | Paths in the image                                                                                               |
+| `driver` / `workload`                                                  | `drivers/java/kafka/configuration/kafka-latency.yaml`, `workloads/1-topic-16-partitions-1kb.yaml` | Paths in the image                                                                                               |
 | `workers.auth.enabled`                                                 | `true`                                                                              | Require a bearer token on the worker API; `false` adds `--insecure-no-auth`. See below                           |
 | `workers.auth.existingSecret` / `workers.auth.secretKey`               | empty, `token`                                                                      | Secret holding the token. When empty, the chart creates `<fullname>-worker-token`                                |
 | `workers.auth.token`                                                   | empty                                                                               | Fixed token for the created Secret; set it or `existingSecret` for GitOps renders                                |

@@ -23,7 +23,7 @@ with `KafkaProducer` and consumes with one `KafkaConsumer` per benchmark consume
 | Plugin ID         | `kafka`                                                                                                   |
 | Module            | `driver-kafka`                                                                                            |
 | `driverClass`     | `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`                                                 |
-| Example configs   | 14 files `drivers/java/kafka/kafka-*.yaml`, see [Shipped configurations](#shipped-configurations)         |
+| Example configs   | 14 files `drivers/java/kafka/configuration/kafka-*.yaml`, see [Shipped configurations](#shipped-configurations) |
 | Client library    | `org.apache.kafka:kafka-clients` 4.4.0                                                                    |
 | Tested broker     | `apache/kafka:4.4.0`, single KRaft node (Compose stack `kafka`)                                           |
 | Regression cases  | `kafka-contract`, `kafka-partitioned-lz4`, `kafka-idempotent-fanout`, `kafka-size-distribution`           |
@@ -102,7 +102,7 @@ for functional checks; for measurements, see [Fair comparisons](../methodology/f
 ## Minimal configuration and benchmark command
 
 A single-broker test needs replication factor 1. Save this as `my-kafka.yaml`; it is
-`drivers/java/kafka/kafka-latency.yaml` with the replication settings reduced:
+`drivers/java/kafka/configuration/kafka-latency.yaml` with the replication settings reduced:
 
 ```yaml
 name: Kafka
@@ -146,7 +146,7 @@ bin/benchmark --drivers my-kafka.yaml -o kafka-1-topic.json workloads/1-topic-1-
 ```
 
 On a cluster with at least three brokers you can pass a shipped file unchanged, for example
-`--drivers drivers/java/kafka/kafka-latency.yaml`. `workloads/1-topic-1-partition-1kb.yaml` runs for
+`--drivers drivers/java/kafka/configuration/kafka-latency.yaml`. `workloads/1-topic-1-partition-1kb.yaml` runs for
 15 minutes at 50,000 messages/s; copy it and lower `producerRate` and `testDurationMinutes` for a quick
 check (see [Workloads](../guides/workloads.md)). For remote workers, see
 [Distributed runs](../getting-started/distributed-runs.md); for pointing the benchmark at an existing

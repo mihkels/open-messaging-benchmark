@@ -23,7 +23,7 @@ subscription is a durable multicast queue bound to that address.
 | Plugin ID         | `artemis`                                                                                                   |
 | Module            | `driver-artemis`                                                                                            |
 | `driverClass`     | `io.github.mihkels.omb.driver.artemis.ArtemisBenchmarkDriver`                                               |
-| Example config    | `drivers/java/artemis/artemis.yaml`                                                                         |
+| Example config    | `drivers/java/artemis/configuration/artemis.yaml`                                                                         |
 | Client library    | `org.apache.artemis:artemis-core-client` 2.57.0                                                             |
 | Tested broker     | `apache/artemis:2.57.0` (Compose stack `artemis`)                                                           |
 | Regression cases  | `artemis-contract`, `artemis-fanout`                                                                        |
@@ -105,7 +105,7 @@ workload and follow [Fair comparisons](../methodology/fair-comparisons.md).
 
 ## Minimal configuration and benchmark command
 
-`drivers/java/artemis/artemis.yaml`:
+`drivers/java/artemis/configuration/artemis.yaml`:
 
 ```yaml
 name: Artemis
@@ -125,7 +125,7 @@ Host names to change:
 Run in local mode from the repository root or from `/benchmark` in the container:
 
 ```bash
-bin/benchmark --drivers drivers/java/artemis/artemis.yaml -o artemis-1-topic.json \
+bin/benchmark --drivers drivers/java/artemis/configuration/artemis.yaml -o artemis-1-topic.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
 
@@ -234,7 +234,7 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 Source and configuration files:
 
 - Driver source: [`drivers/java/artemis/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/artemis/src/main/java/io/github/mihkels/omb/driver/artemis)
-- Shipped configuration: [`drivers/java/artemis/artemis.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/artemis/artemis.yaml)
+- Shipped configuration: [`drivers/java/artemis/configuration/artemis.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/artemis/configuration/artemis.yaml)
 - Regression driver config: [`e2e-tests/compose/drivers/artemis.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/artemis.yaml)
 - Related driver: [JMS](jms.md)
 

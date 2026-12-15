@@ -13,6 +13,8 @@ on:
       - 'docker/**'
       - 'docker-bake.hcl'
       - 'bin/**'
+      - 'drivers/java/*/configuration/**'
+      - 'package/src/assemble/bin.xml'
       - 'e2e-tests/compose/**'
       - 'mise.toml'
       - '.github/workflows/helm.yml'

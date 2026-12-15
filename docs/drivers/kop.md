@@ -25,7 +25,7 @@ created through KoP's Kafka Admin API.
 | Plugin ID         | `kop`                                                                                                                                                 |
 | Module            | `driver-kop`                                                                                                                                          |
 | `driverClass`     | `io.github.mihkels.omb.driver.kop.KopBenchmarkDriver`                                                                                                 |
-| Example configs   | `drivers/java/kop/kafka_to_kafka.yaml`, `drivers/java/kop/kafka_to_pulsar.yaml`, `drivers/java/kop/pulsar_to_kafka.yaml`                              |
+| Example configs   | `drivers/java/kop/configuration/kop-kafka-to-kafka.yaml`, `drivers/java/kop/configuration/kop-kafka-to-pulsar.yaml`, `drivers/java/kop/configuration/kop-pulsar-to-kafka.yaml`                              |
 | Client libraries  | `kafka-clients` 4.4.0 (from the Kafka driver), `pulsar-client-all` 4.2.5 (from the Pulsar driver), `kafka-payload-processor` 4.1.0.10                 |
 | Tested broker     | `apachepulsar/pulsar:2.10.4` standalone with the KoP 2.10.4.6 protocol handler (Compose stack `kop`)                                                  |
 | Regression cases  | `kop-kafka-to-kafka`, `kop-kafka-to-pulsar`, `kop-pulsar-to-kafka`                                                                                    |
@@ -127,7 +127,7 @@ functional checks only; see [Fair comparisons](../methodology/fair-comparisons.m
 
 ## Minimal configuration and benchmark command
 
-`drivers/java/kop/kafka_to_kafka.yaml` with only the required settings:
+`drivers/java/kop/configuration/kop-kafka-to-kafka.yaml` with only the required settings:
 
 ```yaml
 name: KoP-kafka-to-kafka
@@ -163,7 +163,7 @@ Run in local mode from the repository root (after `package/build-dist.sh`) or fr
 the container:
 
 ```bash
-bin/benchmark --drivers drivers/java/kop/kafka_to_kafka.yaml -o kop-kafka-to-kafka.json \
+bin/benchmark --drivers drivers/java/kop/configuration/kop-kafka-to-kafka.yaml -o kop-kafka-to-kafka.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
 
@@ -173,7 +173,7 @@ see [Distributed runs](../getting-started/distributed-runs.md); for an existing 
 [Using your broker](../getting-started/using-your-broker.md).
 
 > **Note:** All three shipped files use the same `name`, `Kafka producer and Pulsar consumer`, even
-> `kafka_to_kafka.yaml` and `pulsar_to_kafka.yaml`. Set a distinct `name` so that result files and the
+> `kop-kafka-to-kafka.yaml` and `kop-pulsar-to-kafka.yaml`. Set a distinct `name` so that result files and the
 > result's `driver` field identify the producer and consumer types.
 
 ## Configuration reference
@@ -222,9 +222,9 @@ client settings are not configurable in this driver.
 
 |          File          | `producerType` | `consumerType` |                        `pulsarConfig` in the file                         |    Regression case    |
 |------------------------|----------------|----------------|---------------------------------------------------------------------------|-----------------------|
-| `kafka_to_kafka.yaml`  | `kafka`        | `kafka`        | All producer and consumer keys (unused, both sides are Kafka)             | `kop-kafka-to-kafka`  |
-| `kafka_to_pulsar.yaml` | `kafka`        | `pulsar`       | `serviceUrl`, `batchingMaxPublishDelayMs: 1`, `batchingMaxBytes: 1048576` | `kop-kafka-to-pulsar` |
-| `pulsar_to_kafka.yaml` | `pulsar`       | `kafka`        | `serviceUrl`, `batchingMaxPublishDelayMs: 1`, `batchingMaxBytes: 1048576` | `kop-pulsar-to-kafka` |
+| `kop-kafka-to-kafka.yaml`  | `kafka`        | `kafka`        | All producer and consumer keys (unused, both sides are Kafka)             | `kop-kafka-to-kafka`  |
+| `kop-kafka-to-pulsar.yaml` | `kafka`        | `pulsar`       | `serviceUrl`, `batchingMaxPublishDelayMs: 1`, `batchingMaxBytes: 1048576` | `kop-kafka-to-pulsar` |
+| `kop-pulsar-to-kafka.yaml` | `pulsar`       | `kafka`        | `serviceUrl`, `batchingMaxPublishDelayMs: 1`, `batchingMaxBytes: 1048576` | `kop-pulsar-to-kafka` |
 
 All three use `kafkaConfig` with `bootstrap.servers=localhost:9092`, `linger.ms=1` and
 `batch.size=1048576`. The regression configs in `e2e-tests/compose/drivers/kop-*.yaml` set every
@@ -289,7 +289,7 @@ callback (see [Latency and backlog](../methodology/latency-and-backlog.md)); the
   with Apache Kafka. They apply to the Kafka producer only; the Kafka client logs unknown-config warnings
   when they are also passed to consumers and the Admin client.
 - **Pulsar batching.** `batchingEnabled`, `batchingMaxPublishDelayMs` and `batchingMaxBytes` control the
-  Pulsar producer in `pulsar_to_kafka` runs.
+  Pulsar producer in `kop-pulsar-to-kafka.yaml` runs.
 - **Pulsar flow control.** `pendingQueueSize`, `maxPendingMessagesAcrossPartitions` and
   `blockIfQueueFull` limit outstanding sends; `receiverQueueSize` and
   `maxTotalReceiverQueueSizeAcrossPartitions` limit prefetching by Pulsar consumers. Larger queues allow

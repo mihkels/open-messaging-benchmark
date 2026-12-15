@@ -24,7 +24,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/nsq.md#local-docker-co
 
 - Plugin ID: `nsq`
 - `driverClass`: `io.github.mihkels.omb.driver.nsq.NsqBenchmarkDriver`
-- Shipped config: [`nsq.yaml`](nsq.yaml) (`localhost`)
+- Shipped config: [`nsq.yaml`](configuration/nsq.yaml) (`localhost`)
 - Tested with: `nsqio/nsq:v1.3.0` ([stack file](../../../e2e-tests/compose/stacks/nsq.yaml))
 
 ## Prerequisites
@@ -51,7 +51,7 @@ Edit `nsqdHost`, `lookupHost` and, if needed, `nsqdHttpPort` in `nsq.yaml`, then
 `package/build-dist.sh`) or from `/benchmark` in the container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/nsq/nsq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nsq/configuration/nsq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Smoke check against NSQ started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):

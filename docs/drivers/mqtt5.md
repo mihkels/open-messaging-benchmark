@@ -24,7 +24,7 @@ work but are not tested here.
 | Plugin ID              | `mqtt5`                                                                                                 |
 | Module                 | `driver-mqtt5`                                                                                          |
 | `driverClass`          | `io.github.mihkels.omb.driver.mqtt5.MqttBenchmarkDriver`                                                |
-| Example config shipped | `drivers/java/mqtt5/mqtt5.yaml` (`tcp://localhost:1883`, no authentication)                             |
+| Example config shipped | `drivers/java/mqtt5/configuration/mqtt5.yaml` (`tcp://localhost:1883`, no authentication)                             |
 | Tested broker          | `eclipse-mosquitto:2.0.22`, anonymous listener on 1883 (Compose stack `mqtt5`)                          |
 | Regression cases       | `mqtt5-contract` (publish/subscribe through Mosquitto)                                                  |
 | Known limitations      | No WebSocket or client certificates; partitions and keys are ignored; latency uses the producer's clock |
@@ -76,7 +76,7 @@ local tests.
 
 ## Minimal configuration and benchmark command
 
-The shipped `drivers/java/mqtt5/mqtt5.yaml`:
+The shipped `drivers/java/mqtt5/configuration/mqtt5.yaml`:
 
 ```yaml
 name: MQTT
@@ -101,7 +101,7 @@ Run a local-mode benchmark from the repository root (after `package/build-dist.s
 in the container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/mqtt5/mqtt5.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/mqtt5/configuration/mqtt5.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Host names depend on where the benchmark runs:
@@ -243,7 +243,7 @@ General advice is in [Troubleshooting](../guides/troubleshooting.md); result int
 Source and configuration files:
 
 - Driver source: [`drivers/java/mqtt5/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/mqtt5/src/main/java/io/github/mihkels/omb/driver/mqtt5)
-- Shipped config: [`drivers/java/mqtt5/mqtt5.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/mqtt5/mqtt5.yaml)
+- Shipped config: [`drivers/java/mqtt5/configuration/mqtt5.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/mqtt5/configuration/mqtt5.yaml)
 - Regression config: [`e2e-tests/compose/drivers/mqtt5.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/mqtt5.yaml)
 - Stack file: [`e2e-tests/compose/stacks/mqtt5.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/mqtt5.yaml)
 

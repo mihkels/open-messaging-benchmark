@@ -23,7 +23,7 @@ stream, selected with `queueType`.
 | Plugin ID              | `rabbitmq`                                                                                                         |
 | Module                 | `driver-rabbitmq`                                                                                                  |
 | `driverClass`          | `io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver`                                                    |
-| Example config shipped | `drivers/java/rabbitmq/rabbitmq.yaml` (quorum queues, `amqp://localhost`)                                          |
+| Example config shipped | `drivers/java/rabbitmq/configuration/rabbitmq.yaml` (quorum queues, `amqp://localhost`)                                          |
 | Tested broker          | `rabbitmq:4.1-management` (Compose stack `rabbitmq`, RabbitMQ 4.1)                                                 |
 | Regression cases       | `rabbitmq-contract` (quorum), `rabbitmq-classic-fanout` (classic, persistent messages), `rabbitmq-stream` (stream) |
 | Known limitations      | One partition per topic; keys do not affect routing; no custom TLS settings; no cleanup after a run                |
@@ -79,7 +79,7 @@ multi-arch and runs natively on Apple Silicon.
 
 ## Minimal configuration and benchmark command
 
-The shipped `drivers/java/rabbitmq/rabbitmq.yaml`:
+The shipped `drivers/java/rabbitmq/configuration/rabbitmq.yaml`:
 
 ```yaml
 name: RabbitMQ
@@ -105,7 +105,7 @@ Run a local-mode benchmark from the repository root (after `package/build-dist.s
 in the container image; the relative paths are the same in both:
 
 ```bash
-bin/benchmark --drivers drivers/java/rabbitmq/rabbitmq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/rabbitmq/configuration/rabbitmq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Host names depend on where the benchmark runs:
@@ -260,7 +260,7 @@ General advice is in [Troubleshooting](../guides/troubleshooting.md); result int
 Source and configuration files:
 
 - Driver source: [`drivers/java/rabbitmq/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/rabbitmq/src/main/java/io/github/mihkels/omb/driver/rabbitmq)
-- Shipped config: [`drivers/java/rabbitmq/rabbitmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/rabbitmq/rabbitmq.yaml)
+- Shipped config: [`drivers/java/rabbitmq/configuration/rabbitmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/rabbitmq/configuration/rabbitmq.yaml)
 - Regression configs: [`rabbitmq-quorum.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/rabbitmq-quorum.yaml), [`rabbitmq-classic.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/rabbitmq-classic.yaml), [`rabbitmq-stream.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/rabbitmq-stream.yaml)
 - Stack file: [`e2e-tests/compose/stacks/rabbitmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/rabbitmq.yaml)
 

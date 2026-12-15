@@ -62,6 +62,8 @@ check drivers redis,nats false false drivers/java/redis/pom.xml drivers/java/nat
 check drivers redis false false drivers/java/redis/src/main/plugin/plugin.yaml
 # kop depends on the Kafka and Pulsar drivers
 check drivers kafka,kop false false drivers/java/kafka/src/main/java/A.java
+check framework,drivers redis false false drivers/java/redis/configuration/redis.yaml
+# Renames report both the old and new paths.
 check framework,drivers redis false false drivers/java/redis/redis.yaml
 check drivers all true false drivers/java/pom.xml
 check drivers all true false drivers/java/pom.xml drivers/java/redis/pom.xml

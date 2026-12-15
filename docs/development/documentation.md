@@ -163,7 +163,7 @@ blocks:
 - Do not publish performance numbers or comparisons between systems.
 - State whether paths are relative to the repository root (source checkout) or to the distribution
   directory (`/benchmark` in the container images). Driver YAML files are at
-  `drivers/java/*/*.yaml` in both; the `drivers/driver-*` directories of the distribution are plugin bundles.
+  `drivers/java/*/configuration/*.yaml` in both; the `drivers/driver-*` directories of the distribution are plugin bundles.
 - Each driver page includes **Local Docker Compose** and **Local kind cluster** quickstarts using
   registered contract cases, with prerequisites, results, cleanup and platform restrictions.
   Link both from the driver's README and the [driver index](../drivers/index.md#local-quickstarts).

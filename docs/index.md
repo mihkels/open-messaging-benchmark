@@ -44,7 +44,7 @@ driver child JVM            bin/benchmark-worker supervisors,
               messaging system under test
 ```
 
-- A **driver configuration** (`drivers/java/*/*.yaml`) selects a plugin through `driverClass` and holds
+- A **driver configuration** (`drivers/java/*/configuration/*.yaml`) selects a plugin through `driver` and holds
   broker endpoints and client settings.
 - A **workload** (`workloads/*.yaml`) defines topics, partitions, producers, consumers, message
   size, rate and duration.
@@ -52,7 +52,7 @@ driver child JVM            bin/benchmark-worker supervisors,
   collects statistics every 10 seconds and writes a JSON result.
 - **Workers** (`bin/benchmark-worker`) run producers and consumers on other machines. Each worker
   and the local coordinator start the selected driver in a separate JVM containing its plugin
-  bundle and any required delegate bundles.
+  bundle and its required dependencies.
 
 ## Where to start
 

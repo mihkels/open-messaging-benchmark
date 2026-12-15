@@ -24,7 +24,7 @@ ledger API, so results include the DistributedLog writer and reader layers.
 | Plugin ID         | `bookkeeper`                                                                                                                           |
 | Module            | `driver-bookkeeper`                                                                                                                    |
 | `driverClass`     | `io.github.mihkels.omb.driver.bookkeeper.DlogBenchmarkDriver`                                                                          |
-| Shipped config    | `drivers/java/bookkeeper/bookkeeper.yaml`                                                                                              |
+| Shipped config    | `drivers/java/bookkeeper/configuration/bookkeeper.yaml`                                                                                              |
 | Client library    | `distributedlog-core-shaded` 4.18.2 (BookKeeper version from `drivers/java/pom.xml`)                                                   |
 | Tested cluster    | ZooKeeper and one bookie from `apachepulsar/pulsar:4.0.6`, plus a bound DL namespace (Compose stack `bookkeeper`)                      |
 | Regression cases  | `bookkeeper-contract`                                                                                                                  |
@@ -101,7 +101,7 @@ workers can resolve.
 
 ## Minimal configuration and benchmark command
 
-The shipped `drivers/java/bookkeeper/bookkeeper.yaml` expects ZooKeeper on `localhost:2181` and at least
+The shipped `drivers/java/bookkeeper/configuration/bookkeeper.yaml` expects ZooKeeper on `localhost:2181` and at least
 three bookies (`bkcEnsembleSize=3`, rack-aware placement). For a single-bookie test cluster, use the
 values of the Compose driver configuration:
 
@@ -276,7 +276,7 @@ See also [Troubleshooting](../guides/troubleshooting.md) and [Results](../guides
 Source and configuration files:
 
 - Driver source: [`drivers/java/bookkeeper/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/bookkeeper/src/main/java/io/github/mihkels/omb/driver/bookkeeper)
-- Shipped config: [`bookkeeper.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/bookkeeper/bookkeeper.yaml)
+- Shipped config: [`bookkeeper.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/bookkeeper/configuration/bookkeeper.yaml)
 - Compose driver config: [`drivers/bookkeeper.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/bookkeeper.yaml)
 - Compose stack: [`stacks/bookkeeper.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/bookkeeper.yaml)
 

@@ -23,7 +23,7 @@ NSQ channel. It uses the `com.github.brainlag:nsq-client` library (1.0.0.RC4).
 | Plugin ID              | `nsq`                                                                                                                                                           |
 | Module                 | `driver-nsq`                                                                                                                                                    |
 | `driverClass`          | `io.github.mihkels.omb.driver.nsq.NsqBenchmarkDriver`                                                                                                           |
-| Example config shipped | `drivers/java/nsq/nsq.yaml` (`nsqd` and `nsqlookupd` on `localhost`)                                                                                            |
+| Example config shipped | `drivers/java/nsq/configuration/nsq.yaml` (`nsqd` and `nsqlookupd` on `localhost`)                                                                                            |
 | Tested broker          | `nsqio/nsq:v1.3.0` (Compose stack `nsq`, NSQ 1.3.0 with `nsqlookupd` and one `nsqd`)                                                                            |
 | Regression cases       | `nsq-contract` (nsqd publish, consumer discovery via nsqlookupd), `nsq-fanout` (2 topics x 2 channels)                                                          |
 | Known limitations      | Partitions and keys are ignored; one `nsqd` for publishing; `nsqdHost` must identify the same daemon on HTTP and TCP; messages carry an 8-byte send-time prefix |
@@ -89,7 +89,7 @@ The image is multi-arch and runs natively on Apple Silicon.
 
 ## Minimal configuration and benchmark command
 
-The shipped `drivers/java/nsq/nsq.yaml`:
+The shipped `drivers/java/nsq/configuration/nsq.yaml`:
 
 ```yaml
 name: Nsq
@@ -109,7 +109,7 @@ Run a local-mode benchmark from the repository root (after `package/build-dist.s
 in the container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/nsq/nsq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nsq/configuration/nsq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Host names depend on where the benchmark runs:
@@ -244,7 +244,7 @@ General advice is in [Troubleshooting](../guides/troubleshooting.md); result int
 Source and configuration files:
 
 - Driver source: [`drivers/java/nsq/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/nsq/src/main/java/io/github/mihkels/omb/driver/nsq)
-- Shipped config: [`drivers/java/nsq/nsq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/nsq/nsq.yaml)
+- Shipped config: [`drivers/java/nsq/configuration/nsq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/nsq/configuration/nsq.yaml)
 - Regression config: [`e2e-tests/compose/drivers/nsq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/nsq.yaml)
 - Stack file: [`e2e-tests/compose/stacks/nsq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/nsq.yaml)
 

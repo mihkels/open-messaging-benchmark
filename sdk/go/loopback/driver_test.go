@@ -29,6 +29,7 @@ import (
 
 	omb "github.com/mihkels/open-messaging-benchmark/sdk/go"
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/protocol"
+	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/repofile"
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/semantics"
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/loopback"
 )
@@ -85,6 +86,8 @@ func TestLoopbackBundleDescriptorV2(t *testing.T) {
 	if len(desc.Command) == 0 || desc.Command[0] != "bin/run.sh" {
 		t.Fatalf("unexpected command: %v", desc.Command)
 	}
+	// Module downloads drop the executable bit of bin/run.sh, so this runs only in the checkout.
+	repofile.Find(t, filepath.Join("sdk", "go", "loopback", "bin", "run.sh"))
 	info, err := os.Stat(desc.Command[0])
 	if err != nil {
 		t.Fatalf("stat %s: %v", desc.Command[0], err)

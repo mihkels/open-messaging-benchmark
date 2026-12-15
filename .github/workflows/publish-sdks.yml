@@ -117,6 +117,12 @@ jobs:
           fi
           git checkout --detach "refs/tags/$TAG"
           GITHUB_REF="refs/tags/$TAG" .github/scripts/check-versions.sh
+          # Older tags carry a check-versions.sh without the Go SDK check.
+          go_sdk=$(sed -n 's/.*SDKVersion = "\([^"]*\)".*/\1/p' sdk/go/driver.go 2>/dev/null | head -n 1)
+          if [[ ! -f sdk/go/go.mod || "$go_sdk" != "${TAG#v}" ]]; then
+            echo "sdk/go at $TAG is missing or reports SDKVersion '$go_sdk'" >&2
+            exit 1
+          fi
 
       - name: Tag Go module
         env:

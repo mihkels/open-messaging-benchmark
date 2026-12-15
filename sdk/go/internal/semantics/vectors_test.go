@@ -26,29 +26,19 @@ import (
 	"testing"
 
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/protocol"
+	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/repofile"
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/semantics"
 )
 
 func loadVector(t *testing.T, name string, dst any) {
 	t.Helper()
 	rel := filepath.Join("sdk", "java", "worker-protocol", "src", "test", "resources", "golden", "driver-protocol", "vectors", name)
-	dir, err := os.Getwd()
+	raw, err := os.ReadFile(repofile.Find(t, rel))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for {
-		candidate := filepath.Join(dir, rel)
-		if raw, err := os.ReadFile(candidate); err == nil {
-			if err := json.Unmarshal(raw, dst); err != nil {
-				t.Fatalf("unmarshal vector %s: %v", name, err)
-			}
-			return
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatalf("cannot locate vector file %s", rel)
-		}
-		dir = parent
+	if err := json.Unmarshal(raw, dst); err != nil {
+		t.Fatalf("unmarshal vector %s: %v", name, err)
 	}
 }
 

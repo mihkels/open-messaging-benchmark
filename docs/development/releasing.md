@@ -25,8 +25,8 @@ changes it.
    `Pull request title` workflow checks this.
 2. On every push to `main`, the `Release` workflow updates an open **Release PR**. It sets the next
    version in `pom.xml` (`revision`), `version.txt`, the example plugin's `omb.version`, the
-   chart's `Chart.yaml` (`version` and `appVersion`), and `sdk/rust/Cargo.toml` (`version`), and
-   adds the changes to `CHANGELOG.md`.
+   chart's `Chart.yaml` (`version` and `appVersion`), the Rust SDK version in `sdk/rust/Cargo.toml`
+   and `sdk/rust/Cargo.lock`, and the Go SDK `SDKVersion` in `sdk/go/driver.go`, and adds the changes to `CHANGELOG.md`.
    Before 1.0, `feat` raises the minor version and `fix` the patch version; breaking changes
    (`feat!:` or a `BREAKING CHANGE:` footer) raise the minor version.
 3. Merging the Release PR tags `vX.Y.Z` and creates a GitHub release.
@@ -174,7 +174,7 @@ The `Publish SDKs` workflow (`.github/workflows/publish-sdks.yml`) runs on `v*.*
 with `.github/scripts/check-versions.sh`:
 
 - **Rust SDK (`omb-sdk` on crates.io)**: `release-please` keeps `sdk/rust/Cargo.toml`
-  (`x-release-please-version`) aligned with the repository version, and `check-versions.sh` fails
+  (`x-release-please-version`) and the `omb-sdk` entry of `sdk/rust/Cargo.lock` aligned with the repository version, and `check-versions.sh` fails
   if it diverges. The `publish-rust` job runs only when the repository variable `CRATES_IO_ENABLED`
   is `true`, uses the `crates-io` environment (deployment branches and tags limited to `main` and
   `v*`, secret `CARGO_REGISTRY_TOKEN`), skips idempotently if `omb-sdk` at that version is already
@@ -183,7 +183,7 @@ with `.github/scripts/check-versions.sh`:
   module resolution requires `sdk/go/vX.Y.Z` tags in addition to `vX.Y.Z`. The `tag-go-module` job
   uses the `release` environment GitHub App token (`RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`)
   to create an annotated `sdk/go/vX.Y.Z` tag pointing at the `vX.Y.Z` commit (skipping
-  idempotently if the tag already exists), so external drivers can run
+  idempotently if the tag already exists at that commit, and failing if it points elsewhere), so external drivers can run
   `go get github.com/mihkels/open-messaging-benchmark/sdk/go@vX.Y.Z`.
 
 ## Verifying images and charts

@@ -27,7 +27,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -134,16 +134,22 @@ jobs:
           esac
           EOF
           chmod 700 "$askpass"
+          target_commit=$(git rev-parse "refs/tags/$TAG^{commit}")
           rc=0
-          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 \
-              git ls-remote --exit-code --tags origin "refs/tags/$go_tag" > /dev/null || rc=$?
+          # The peeled ^{} entry, listed last, is the commit an annotated tag points at.
+          remote=$(GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 \
+              git ls-remote --exit-code --tags origin "refs/tags/$go_tag" "refs/tags/$go_tag^{}") || rc=$?
           if [[ $rc -eq 0 ]]; then
-            echo "Tag $go_tag already exists; skipping" >> "$GITHUB_STEP_SUMMARY"
+            existing_commit=$(tail -n 1 <<< "$remote" | cut -f 1)
+            if [[ "$existing_commit" != "$target_commit" ]]; then
+              echo "Tag $go_tag points at $existing_commit, not $TAG ($target_commit)" >&2
+              exit 1
+            fi
+            echo "Tag $go_tag already exists at $target_commit; skipping" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           elif [[ $rc -ne 2 ]]; then
             exit "$rc"
           fi
-          target_commit=$(git rev-parse "refs/tags/$TAG^{commit}")
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               tag -a "$go_tag" "$target_commit" -m "Go SDK $TAG"

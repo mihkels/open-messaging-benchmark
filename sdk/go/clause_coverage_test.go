@@ -20,6 +20,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/repofile"
 )
 
 var (
@@ -29,21 +31,7 @@ var (
 
 func resolveRepoFile(t *testing.T, rel string) string {
 	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		candidate := filepath.Join(dir, rel)
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatalf("cannot locate repo file %s", rel)
-		}
-		dir = parent
-	}
+	return repofile.Find(t, rel)
 }
 
 // Verifies every normative SEM-* and PROTO-* clause in driver-protocol.md and

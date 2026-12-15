@@ -28,7 +28,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/nats-streaming.md#loca
 
 - Plugin ID: `nats-streaming`
 - `driverClass`: `io.github.mihkels.omb.driver.natsstreaming.NatsStreamingBenchmarkDriver`
-- Shipped config: [`nats-streaming.yaml`](nats-streaming.yaml) (`nats://localhost:4222`, cluster ID `mycluster`)
+- Shipped config: [`nats-streaming.yaml`](configuration/nats-streaming.yaml) (`nats://localhost:4222`, cluster ID `mycluster`)
 - Tested with: `nats-streaming:0.25.6` ([stack file](../../../e2e-tests/compose/stacks/nats-streaming.yaml))
 
 ## Prerequisites
@@ -50,7 +50,7 @@ Edit `natsHostUrl` and `clusterId` in `nats-streaming.yaml` (optional: `maxPubAc
 `/benchmark` in the container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/nats-streaming/nats-streaming.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nats-streaming/configuration/nats-streaming.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):

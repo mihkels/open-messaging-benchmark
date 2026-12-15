@@ -71,7 +71,7 @@ List the workers on the command line:
 
 ```bash
 bin/benchmark \
-  --drivers drivers/java/kafka/kafka-latency.yaml \
+  --drivers drivers/java/kafka/configuration/kafka-latency.yaml \
   --workers http://w1:8080,http://w2:8080,http://w3:8080,http://w4:8080 \
   workloads/1-topic-16-partitions-1kb.yaml
 ```
@@ -87,7 +87,7 @@ workers:
 ```
 
 ```bash
-bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml --workers-file workers.yaml \
+bin/benchmark --drivers drivers/java/kafka/configuration/kafka-latency.yaml --workers-file workers.yaml \
   workloads/1-topic-16-partitions-1kb.yaml
 ```
 
@@ -98,7 +98,7 @@ When the workers share a DNS name with one record per worker, such as a Kubernet
 Service, pass that name instead of a list and the coordinator resolves it:
 
 ```bash
-bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml \
+bin/benchmark --drivers drivers/java/kafka/configuration/kafka-latency.yaml \
   --workers dns://omb-worker.benchmark.svc:8080 --expected-workers 4 \
   workloads/1-topic-16-partitions-1kb.yaml
 ```
@@ -115,7 +115,7 @@ The coordinator accepts several drivers and several workloads and runs every com
 
 ```bash
 bin/benchmark \
-  --drivers drivers/java/kafka/kafka-latency.yaml,drivers/java/pulsar/pulsar.yaml \
+  --drivers drivers/java/kafka/configuration/kafka-latency.yaml,drivers/java/pulsar/configuration/pulsar.yaml \
   --workers-file workers.yaml \
   workloads/1-topic-16-partitions-1kb.yaml workloads/1-topic-100-partitions-1kb.yaml
 ```

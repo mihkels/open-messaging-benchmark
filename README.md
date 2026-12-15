@@ -86,7 +86,7 @@ directory, with Java 27 and a reachable broker:
 ```bash
 export OMB_WORKER_TOKEN=<shared-token>        # same on every worker and the coordinator
 bin/benchmark-worker -p 8080                  # on each worker machine, or skip for local mode
-bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml \
+bin/benchmark --drivers drivers/java/kafka/configuration/kafka-latency.yaml \
   --workers http://host1:8080,http://host2:8080 \
   workloads/1-topic-16-partitions-1kb.yaml
 ```

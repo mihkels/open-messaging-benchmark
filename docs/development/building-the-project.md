@@ -384,12 +384,15 @@ lib/                    benchmark core runtime jars, named <groupId>-<artifactId
 drivers/driver-<name>/  one plugin bundle per driver module (plugin.yaml, driver jar, lib/)
 workloads/              workload files
 payload/                payload files
-drivers/java/*/*.yaml   driver configuration files
+drivers/java/*/configuration/*.yaml   driver configuration files
 README.md, LICENSE
 ```
 
 Each `drivers/driver-<name>/` directory is a copy of that module's `target/omb-plugin`. `bin.xml` lists them by name,
 and `package/build-dist.sh` fails when it built a bundle that the tarball misses.
+Driver examples live in `drivers/java/<name>/configuration/` in both the checkout and distribution.
+Paths to examples from older distributions need updating; JMS, KoP and RocketMQ 5 examples also use
+the driver ID as their filename prefix.
 
 ## Building selected drivers
 
@@ -433,7 +436,7 @@ request builds what it changes:
 |                                                     Changed path                                                      |                                      Builds                                      |
 |-----------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
 | `drivers/java/<name>/**`                                                                                              | That driver and the drivers that depend on it (`kop` needs `kafka` and `pulsar`) |
-| `drivers/java/<name>/*.yaml`, `workloads/`, `payload/`, `local-test/`                                                 | Also the framework, whose tests read them                                        |
+| `drivers/java/<name>/configuration/*.yaml`, `drivers/java/<name>/pom.xml`, `workloads/`, `payload/`, `local-test/`    | Also the framework, whose tests read them                                        |
 | `drivers/java/pom.xml`                                                                                                | Every driver, and the distribution                                               |
 | `framework/**`, `bin/**`                                                                                              | The framework and the distribution                                               |
 | `docs/reference/**`                                                                                                   | The SDK and the framework, whose tests read the protocol documents and schemas   |

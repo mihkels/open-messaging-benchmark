@@ -27,7 +27,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/kafka.md#local-docker-
 
 - Plugin ID: `kafka`
 - `driverClass`: `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`
-- Example configurations in this directory: `kafka-latency.yaml`, `kafka-throughput.yaml`,
+- Example configurations in `configuration/`: `kafka-latency.yaml`, `kafka-throughput.yaml`,
   `kafka-no-linger.yaml`, `kafka-sync.yaml`, `kafka-big-batches*.yaml`, `kafka-compression-*.yaml` and
   `kafka-exactly-once.yaml`. The full page compares them.
 
@@ -67,14 +67,14 @@ docker run -d --name kafka -p 9092:9092 \
 ## Usage
 
 Local mode, from the repository root or from `/benchmark` in the container (`my-kafka.yaml` is a copy
-of `drivers/java/kafka/kafka-latency.yaml` with replication factor 1):
+of `drivers/java/kafka/configuration/kafka-latency.yaml` with replication factor 1):
 
 ```bash
 bin/benchmark --drivers my-kafka.yaml -o kafka-1-topic.json workloads/1-topic-1-partition-1kb.yaml
 ```
 
 On a cluster with three or more brokers, pass a shipped file directly, for example
-`--drivers drivers/java/kafka/kafka-latency.yaml`. For remote workers, add `--workers` (see
+`--drivers drivers/java/kafka/configuration/kafka-latency.yaml`. For remote workers, add `--workers` (see
 [Distributed runs](https://mihkels.github.io/open-messaging-benchmark/getting-started/distributed-runs/)).
 
 ## Smoke check

@@ -28,7 +28,7 @@ and each subscription is a queue group.
 | Plugin ID              | `nats-streaming`                                                                                                                                                |
 | Module                 | `driver-nats-streaming`                                                                                                                                         |
 | `driverClass`          | `io.github.mihkels.omb.driver.natsstreaming.NatsStreamingBenchmarkDriver`                                                                                       |
-| Example config shipped | `drivers/java/nats-streaming/nats-streaming.yaml` (`nats://localhost:4222`, cluster ID `mycluster`)                                                             |
+| Example config shipped | `drivers/java/nats-streaming/configuration/nats-streaming.yaml` (`nats://localhost:4222`, cluster ID `mycluster`)                                               |
 | Tested broker          | `nats-streaming:0.25.6` with in-memory store (Compose stack `nats-streaming`)                                                                                   |
 | Regression cases       | `nats-streaming-contract` (queue subscription with acknowledgements), `nats-streaming-fanout` (2 channels x 2 queue groups)                                     |
 | Known limitations      | Deprecated upstream; partitions and keys are ignored; non-durable subscriptions that start with new messages only; end-to-end latency uses the server timestamp |
@@ -90,7 +90,7 @@ file store (`-store file -dir <path>`) to measure a persistent setup.
 
 ## Minimal configuration and benchmark command
 
-The shipped `drivers/java/nats-streaming/nats-streaming.yaml`:
+The shipped `drivers/java/nats-streaming/configuration/nats-streaming.yaml`:
 
 ```yaml
 name: Nats Streaming
@@ -106,7 +106,7 @@ Run a local-mode benchmark from the repository root (after `package/build-dist.s
 in the container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/nats-streaming/nats-streaming.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nats-streaming/configuration/nats-streaming.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Host names depend on where the benchmark runs:
@@ -225,7 +225,7 @@ General advice is in [Troubleshooting](../guides/troubleshooting.md); result int
 Source and configuration files:
 
 - Driver source: [`drivers/java/nats-streaming/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/nats-streaming/src/main/java/io/github/mihkels/omb/driver/natsstreaming)
-- Shipped config: [`drivers/java/nats-streaming/nats-streaming.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/nats-streaming/nats-streaming.yaml)
+- Shipped config: [`drivers/java/nats-streaming/configuration/nats-streaming.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/nats-streaming/configuration/nats-streaming.yaml)
 - Regression config: [`e2e-tests/compose/drivers/nats-streaming.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/nats-streaming.yaml)
 - Stack file: [`e2e-tests/compose/stacks/nats-streaming.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/nats-streaming.yaml)
 

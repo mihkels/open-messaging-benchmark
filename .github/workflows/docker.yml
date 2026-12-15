@@ -181,6 +181,9 @@ jobs:
           done
           # drivers/driver-* are the installed plugins, drivers/java/* their configurations
           test "$(docker run --rm omb-check:single sh -c 'echo drivers/driver-* drivers/java/*')" = "drivers/driver-$SINGLE drivers/java/$SINGLE"
+          for image in omb-check:dist omb-check:single; do
+            docker run --rm "$image" sh -c 'for d in drivers/java/*; do set -- "$d"/configuration/*.yaml; test -f "$1" || exit 1; done'
+          done
           if [[ "$DRIVERS" == all ]]; then
             expected=$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)
           else

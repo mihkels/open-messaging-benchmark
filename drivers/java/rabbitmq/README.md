@@ -24,7 +24,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/rabbitmq.md#local-dock
 
 - Plugin ID: `rabbitmq`
 - `driverClass`: `io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver`
-- Shipped config: [`rabbitmq.yaml`](rabbitmq.yaml) (quorum queues, `amqp://localhost`)
+- Shipped config: [`rabbitmq.yaml`](configuration/rabbitmq.yaml) (quorum queues, `amqp://localhost`)
 - Tested with: `rabbitmq:4.1-management` ([stack file](../../../e2e-tests/compose/stacks/rabbitmq.yaml))
 
 ## Prerequisites
@@ -46,7 +46,7 @@ Edit `amqpUris` and `queueType` (`CLASSIC`, `QUORUM` or `STREAM`, upper case) in
 repository root (after `package/build-dist.sh`) or from `/benchmark` in the container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/rabbitmq/rabbitmq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/rabbitmq/configuration/rabbitmq.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Smoke check against a broker started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):

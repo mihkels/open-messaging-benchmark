@@ -95,7 +95,7 @@ The tool logs `Generated 18 workloads`. See
 ## Running the generated set
 
 ```bash
-bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml --workers-file workers.yaml my-workloads/*.yaml
+bin/benchmark --drivers drivers/java/kafka/configuration/kafka-latency.yaml --workers-file workers.yaml my-workloads/*.yaml
 ```
 
 Every workload runs in turn and writes its own result file. Leave out `-o`, which would make all of

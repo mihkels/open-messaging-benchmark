@@ -56,7 +56,7 @@ from variance.
 `--repeat N`, or `repeat: N` in the workload, does this for you:
 
 ```bash
-bin/benchmark --drivers drivers/java/kafka/kafka.yaml --repeat 3 -o result.json workloads/simple-workload.yaml
+bin/benchmark --drivers drivers/java/kafka/configuration/kafka-latency.yaml --repeat 3 -o result.json workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Each repetition creates fresh topics and removes them afterwards, so no repetition reads another's

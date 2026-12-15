@@ -58,14 +58,16 @@ check framework '' false false payload/a.data
 check sdk,framework '' false false docs/reference/driver-protocol.md
 
 check drivers redis false false drivers/java/redis/src/main/java/A.java
-check drivers redis,nats false false drivers/java/redis/pom.xml drivers/java/nats/pom.xml
+check framework,drivers redis,nats false false drivers/java/redis/pom.xml drivers/java/nats/pom.xml
 check drivers redis false false drivers/java/redis/src/main/plugin/plugin.yaml
 # kop depends on the Kafka and Pulsar drivers
 check drivers kafka,kop false false drivers/java/kafka/src/main/java/A.java
+check framework,drivers redis false false drivers/java/redis/configuration/redis.yaml
+# Renames report both the old and new paths.
 check framework,drivers redis false false drivers/java/redis/redis.yaml
 check drivers all true false drivers/java/pom.xml
-check drivers all true false drivers/java/pom.xml drivers/java/redis/pom.xml
-check drivers all true false drivers/java/a-removed-driver/pom.xml
+check framework,drivers all true false drivers/java/pom.xml drivers/java/redis/pom.xml
+check framework,drivers all true false drivers/java/a-removed-driver/pom.xml
 
 check '' '' false false README.md docs/index.md drivers/java/redis/README.md
 check '' '' false false deployment/a.yaml docker/Dockerfile docker-bake.hcl

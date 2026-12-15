@@ -17,16 +17,16 @@ limitations under the License.
 The Pulsar plugin benchmarks Apache Pulsar with the Java client for publishing and consuming. It
 uses the Pulsar admin client to create a tenant, a namespace and partitioned topics before the run.
 
-|       Item        |                                                      Value                                                       |
-|-------------------|------------------------------------------------------------------------------------------------------------------|
-| Plugin ID         | `pulsar`                                                                                                         |
-| Module            | `driver-pulsar`                                                                                                  |
-| `driverClass`     | `io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver`                                                      |
-| Shipped configs   | `drivers/java/pulsar/pulsar.yaml`, `drivers/java/pulsar/pulsar-effectively-once.yaml`                            |
-| Client library    | Pulsar Java client and admin client 4.2.5                                                                        |
-| Tested broker     | `apachepulsar/pulsar:4.0.6`, standalone mode (Compose stack `pulsar`)                                            |
-| Regression cases  | `pulsar-contract`, `pulsar-shared-no-batching`, `pulsar-key-shared-dedup`                                        |
-| Known limitations | No cleanup of topics or namespaces; no transactions; no client-side producer tuning beyond the keys listed below |
+|       Item        |                                                       Value                                                       |
+|-------------------|-------------------------------------------------------------------------------------------------------------------|
+| Plugin ID         | `pulsar`                                                                                                          |
+| Module            | `driver-pulsar`                                                                                                   |
+| `driverClass`     | `io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver`                                                       |
+| Shipped configs   | `drivers/java/pulsar/configuration/pulsar.yaml`, `drivers/java/pulsar/configuration/pulsar-effectively-once.yaml` |
+| Client library    | Pulsar Java client and admin client 4.2.5                                                                         |
+| Tested broker     | `apachepulsar/pulsar:4.0.6`, standalone mode (Compose stack `pulsar`)                                             |
+| Regression cases  | `pulsar-contract`, `pulsar-shared-no-batching`, `pulsar-key-shared-dedup`                                         |
+| Known limitations | No cleanup of topics or namespaces; no transactions; no client-side producer tuning beyond the keys listed below  |
 
 ## Local Docker Compose
 
@@ -106,7 +106,7 @@ The image is multi-architecture and runs natively on amd64 and arm64. Wait until
 
 ## Minimal configuration and benchmark command
 
-This configuration targets the standalone broker above. It is the shipped `drivers/java/pulsar/pulsar.yaml`
+This configuration targets the standalone broker above. It is the shipped `drivers/java/pulsar/configuration/pulsar.yaml`
 with the cluster name and persistence quorums changed for a single-bookie broker, and the optional
 `ioThreads`, `connectionsPerBroker`, TLS and authentication keys omitted (so `ioThreads` is the
 default 8 rather than 16):
@@ -326,7 +326,7 @@ See also [Troubleshooting](../guides/troubleshooting.md) and [Results](../guides
 Source and configuration files:
 
 - Driver source: [`drivers/java/pulsar/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/pulsar/src/main/java/io/github/mihkels/omb/driver/pulsar)
-- Shipped configs: [`pulsar.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/pulsar/pulsar.yaml), [`pulsar-effectively-once.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/pulsar/pulsar-effectively-once.yaml)
+- Shipped configs: [`pulsar.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/pulsar/configuration/pulsar.yaml), [`pulsar-effectively-once.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/pulsar/configuration/pulsar-effectively-once.yaml)
 - Compose driver configs: [`pulsar.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/pulsar.yaml), [`pulsar-shared-nobatch.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/pulsar-shared-nobatch.yaml), [`pulsar-key-shared-dedup.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/pulsar-key-shared-dedup.yaml)
 - Compose stack: [`stacks/pulsar.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/pulsar.yaml)
 

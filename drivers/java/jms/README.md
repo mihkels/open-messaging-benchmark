@@ -27,16 +27,16 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/jms.md#local-docker-co
 
 - Plugin ID: `jms`
 - `driverClass`: `io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver`
-- Configurations in this directory:
+- Configurations in `configuration/`:
 
 |              File               |      Provider       |                     Notes                     |
 |---------------------------------|---------------------|-----------------------------------------------|
-| `artemis-jms.yaml`              | Artemis             | JMS 2.0 API                                   |
-| `artemis-jms-transactions.yaml` | Artemis             | One transaction per message                   |
-| `pulsar-jms.yaml`               | Pulsar JMS          | Pulsar admin delegate                         |
-| `pulsar-jms-selectors.yaml`     | Pulsar JMS          | Message property and selector                 |
-| `pulsar-jms-transactions.yaml`  | Pulsar JMS          | Needs Pulsar transactions on the broker       |
-| `kafka-jms.yaml`                | Confluent Kafka JMS | Kafka admin delegate, JMS 1.1 API, 3 replicas |
+| `jms-artemis.yaml`              | Artemis             | JMS 2.0 API                                   |
+| `jms-artemis-transactions.yaml` | Artemis             | One transaction per message                   |
+| `jms-pulsar.yaml`               | Pulsar JMS          | Pulsar admin delegate                         |
+| `jms-pulsar-selectors.yaml`     | Pulsar JMS          | Message property and selector                 |
+| `jms-pulsar-transactions.yaml`  | Pulsar JMS          | Needs Pulsar transactions on the broker       |
+| `jms-kafka.yaml`                | Confluent Kafka JMS | Kafka admin delegate, JMS 1.1 API, 3 replicas |
 
 All use `localhost` and the same `name: JMS`; set a distinct `name` per provider.
 
@@ -84,8 +84,8 @@ The Confluent client cannot be redistributed, so build it yourself:
 `io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver` or
 `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`) creates topics and provides the topic
 prefix. The delegate is initialized with the same YAML file, so its keys (`client`/`producer` for
-Pulsar, `replicationFactor` and the four property blocks for Kafka) go in the JMS file. The runtime
-loads the delegate's plugin into the same process, so that plugin must be installed. Without a delegate,
+Pulsar, `replicationFactor` and the four property blocks for Kafka) go in the JMS file. Copy the
+delegate's driver and client jars into the JMS bundle's `ext/` alongside the provider jar. Without a delegate,
 the broker must create topics on first use; set `topicNamePrefix`.
 
 ## Usage
@@ -94,7 +94,7 @@ Local mode, from the repository root or from `/benchmark` in the container, afte
 provider jar:
 
 ```bash
-bin/benchmark --drivers drivers/java/jms/artemis-jms.yaml -o jms-artemis.json workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/jms/configuration/jms-artemis.yaml -o jms-artemis.json workloads/1-topic-1-partition-1kb.yaml
 ```
 
 For remote workers, add `--workers` (see

@@ -24,7 +24,7 @@ and the brokers directly. For the classic remoting client, see [RocketMQ](rocket
 | Plugin ID         | `rocketmq5`                                                                                                                                 |
 | Module            | `driver-rocketmq5`                                                                                                                          |
 | `driverClass`     | `io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver`                                                                            |
-| Shipped config    | `drivers/java/rocketmq5/configuration/rocketmq5.yaml` |
+| Shipped config    | `drivers/java/rocketmq5/configuration/rocketmq5.yaml`                                                                                       |
 | Client library    | `rocketmq-client-java` 5.0.7 (gRPC); `rocketmq-tools` 5.1.0 for administration                                                              |
 | Tested broker     | `apache/rocketmq:5.3.2`: name server, one broker and a proxy (Compose stack `rocketmq5`)                                                    |
 | Regression cases  | `rocketmq5-contract`                                                                                                                        |
@@ -35,7 +35,7 @@ and the brokers directly. For the classic remoting client, see [RocketMQ](rocket
 |                   |                        `rocketmq` (classic)                         |                         `rocketmq5`                          |
 |-------------------|---------------------------------------------------------------------|--------------------------------------------------------------|
 | Client protocol   | Remoting protocol, directly to brokers                              | gRPC to the proxy (`grpcEndpoint`)                           |
-| Shipped config    | `drivers/java/rocketmq/configuration/rocketmq.yaml`                               | `drivers/java/rocketmq5/configuration/rocketmq5.yaml`                       |
+| Shipped config    | `drivers/java/rocketmq/configuration/rocketmq.yaml`                 | `drivers/java/rocketmq5/configuration/rocketmq5.yaml`        |
 | Topic name prefix | `RocketMQ-Benchmark`                                                | `Benchmark`                                                  |
 | Topic attributes  | `+queue.type=BatchCQ` when `batchCQ`                                | `+message.type=NORMAL` or `DELAY`                            |
 | Producers         | One shared producer per worker                                      | One producer per benchmark producer                          |

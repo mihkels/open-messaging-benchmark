@@ -23,7 +23,7 @@ is a reader group. Producers can write events directly or in transactions.
 | Plugin ID         | `pravega`                                                                                                                                           |
 | Module            | `driver-pravega`                                                                                                                                    |
 | `driverClass`     | `io.github.mihkels.omb.driver.pravega.PravegaBenchmarkDriver`                                                                                       |
-| Shipped configs   | `drivers/java/pravega/configuration/pravega.yaml`, `drivers/java/pravega/configuration/pravega-exactly-once.yaml`                                                               |
+| Shipped configs   | `drivers/java/pravega/configuration/pravega.yaml`, `drivers/java/pravega/configuration/pravega-exactly-once.yaml`                                   |
 | Client library    | `pravega-client` 0.13.0                                                                                                                             |
 | Tested broker     | `pravega/pravega:0.13.0` in standalone mode (Compose stack `pravega`, amd64 image only)                                                             |
 | Regression cases  | `pravega-contract`, `pravega-transactions`                                                                                                          |

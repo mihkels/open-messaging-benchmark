@@ -73,7 +73,8 @@ class YamlValidationTest {
     @Test
     void everyJavaDriverHasNamedExamplesSelectingItsBundle() throws IOException {
         try (Stream<Path> modules = Files.list(ROOT.resolve("drivers/java"))) {
-            for (Path module : modules.filter(path -> Files.isRegularFile(path.resolve("pom.xml"))).toList()) {
+            for (Path module :
+                    modules.filter(path -> Files.isRegularFile(path.resolve("pom.xml"))).toList()) {
                 String driver = module.getFileName().toString();
                 try (Stream<Path> files = Files.list(module.resolve("configuration"))) {
                     List<Path> examples = files.filter(path -> path.toString().endsWith(".yaml")).toList();
@@ -81,7 +82,8 @@ class YamlValidationTest {
                     for (Path example : examples) {
                         assertThat(example.getFileName().toString())
                                 .matches(java.util.regex.Pattern.quote(driver) + "(-[a-z0-9-]+)?\\.yaml");
-                        assertThat(Benchmark.readDriverConfig(example.toString())).containsEntry("driver", driver);
+                        assertThat(Benchmark.readDriverConfig(example.toString()))
+                                .containsEntry("driver", driver);
                     }
                 }
             }

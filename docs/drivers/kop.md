@@ -20,16 +20,16 @@ can each use either the Kafka client or the Pulsar client, so the driver can mea
 traffic through KoP and the conversions between the Kafka and Pulsar protocols. Topics are always
 created through KoP's Kafka Admin API.
 
-|       Item        |                                                                         Value                                                                         |
-|-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Plugin ID         | `kop`                                                                                                                                                 |
-| Module            | `driver-kop`                                                                                                                                          |
-| `driverClass`     | `io.github.mihkels.omb.driver.kop.KopBenchmarkDriver`                                                                                                 |
-| Example configs   | `drivers/java/kop/configuration/kop-kafka-to-kafka.yaml`, `drivers/java/kop/configuration/kop-kafka-to-pulsar.yaml`, `drivers/java/kop/configuration/kop-pulsar-to-kafka.yaml`                              |
-| Client libraries  | `kafka-clients` 4.4.0 (from the Kafka driver), `pulsar-client-all` 4.2.5 (from the Pulsar driver), `kafka-payload-processor` 4.1.0.10                 |
-| Tested broker     | `apachepulsar/pulsar:2.10.4` standalone with the KoP 2.10.4.6 protocol handler (Compose stack `kop`)                                                  |
-| Regression cases  | `kop-kafka-to-kafka`, `kop-kafka-to-pulsar`, `kop-pulsar-to-kafka`                                                                                    |
-| Known limitations | Tested broker image is linux/amd64 only; topics are not deleted; replication is not configurable; Pulsar consumers always use a Failover subscription |
+|       Item        |                                                                                     Value                                                                                      |
+|-------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Plugin ID         | `kop`                                                                                                                                                                          |
+| Module            | `driver-kop`                                                                                                                                                                   |
+| `driverClass`     | `io.github.mihkels.omb.driver.kop.KopBenchmarkDriver`                                                                                                                          |
+| Example configs   | `drivers/java/kop/configuration/kop-kafka-to-kafka.yaml`, `drivers/java/kop/configuration/kop-kafka-to-pulsar.yaml`, `drivers/java/kop/configuration/kop-pulsar-to-kafka.yaml` |
+| Client libraries  | `kafka-clients` 4.4.0 (from the Kafka driver), `pulsar-client-all` 4.2.5 (from the Pulsar driver), `kafka-payload-processor` 4.1.0.10                                          |
+| Tested broker     | `apachepulsar/pulsar:2.10.4` standalone with the KoP 2.10.4.6 protocol handler (Compose stack `kop`)                                                                           |
+| Regression cases  | `kop-kafka-to-kafka`, `kop-kafka-to-pulsar`, `kop-pulsar-to-kafka`                                                                                                             |
+| Known limitations | Tested broker image is linux/amd64 only; topics are not deleted; replication is not configurable; Pulsar consumers always use a Failover subscription                          |
 
 The plugin bundle contains both the Kafka and the Pulsar driver jars and clients, so it is
 self-contained; you do not need to install the `kafka` or `pulsar` plugins for it.
@@ -220,8 +220,8 @@ client settings are not configurable in this driver.
 
 ### Shipped configurations
 
-|          File          | `producerType` | `consumerType` |                        `pulsarConfig` in the file                         |    Regression case    |
-|------------------------|----------------|----------------|---------------------------------------------------------------------------|-----------------------|
+|            File            | `producerType` | `consumerType` |                        `pulsarConfig` in the file                         |    Regression case    |
+|----------------------------|----------------|----------------|---------------------------------------------------------------------------|-----------------------|
 | `kop-kafka-to-kafka.yaml`  | `kafka`        | `kafka`        | All producer and consumer keys (unused, both sides are Kafka)             | `kop-kafka-to-kafka`  |
 | `kop-kafka-to-pulsar.yaml` | `kafka`        | `pulsar`       | `serviceUrl`, `batchingMaxPublishDelayMs: 1`, `batchingMaxBytes: 1048576` | `kop-kafka-to-pulsar` |
 | `kop-pulsar-to-kafka.yaml` | `pulsar`       | `kafka`        | `serviceUrl`, `batchingMaxPublishDelayMs: 1`, `batchingMaxBytes: 1048576` | `kop-pulsar-to-kafka` |

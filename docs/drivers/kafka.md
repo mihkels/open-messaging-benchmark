@@ -18,16 +18,16 @@ The Kafka driver benchmarks Apache Kafka, or a broker that speaks the Kafka prot
 official Java client `kafka-clients` 4.4.0. It creates topics through the Kafka Admin API, produces
 with `KafkaProducer` and consumes with one `KafkaConsumer` per benchmark consumer.
 
-|       Item        |                                                   Value                                                   |
-|-------------------|-----------------------------------------------------------------------------------------------------------|
-| Plugin ID         | `kafka`                                                                                                   |
-| Module            | `driver-kafka`                                                                                            |
-| `driverClass`     | `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`                                                 |
+|       Item        |                                                      Value                                                      |
+|-------------------|-----------------------------------------------------------------------------------------------------------------|
+| Plugin ID         | `kafka`                                                                                                         |
+| Module            | `driver-kafka`                                                                                                  |
+| `driverClass`     | `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`                                                       |
 | Example configs   | 14 files `drivers/java/kafka/configuration/kafka-*.yaml`, see [Shipped configurations](#shipped-configurations) |
-| Client library    | `org.apache.kafka:kafka-clients` 4.4.0                                                                    |
-| Tested broker     | `apache/kafka:4.4.0`, single KRaft node (Compose stack `kafka`)                                           |
-| Regression cases  | `kafka-contract`, `kafka-partitioned-lz4`, `kafka-idempotent-fanout`, `kafka-size-distribution`           |
-| Known limitations | No transactions; topics are not deleted after a run; offsets are committed asynchronously (at-least-once) |
+| Client library    | `org.apache.kafka:kafka-clients` 4.4.0                                                                          |
+| Tested broker     | `apache/kafka:4.4.0`, single KRaft node (Compose stack `kafka`)                                                 |
+| Regression cases  | `kafka-contract`, `kafka-partitioned-lz4`, `kafka-idempotent-fanout`, `kafka-size-distribution`                 |
+| Known limitations | No transactions; topics are not deleted after a run; offsets are committed asynchronously (at-least-once)       |
 
 The Kafka plugin is also the admin delegate of the [JMS driver](jms.md) for the Confluent Kafka JMS
 client, and the [KoP driver](kop.md) reuses its producer and consumer classes.

@@ -21,15 +21,15 @@ subscription is a durable push consumer with a deliver group.
 This driver is not the NATS Streaming (STAN) driver. NATS Streaming is a separate, deprecated product with its own
 server and client; see [NATS Streaming](nats-streaming.md).
 
-|          Item          |                                                  Value                                                  |
-|------------------------|---------------------------------------------------------------------------------------------------------|
-| Plugin ID              | `nats`                                                                                                  |
-| Module                 | `driver-nats`                                                                                           |
-| `driverClass`          | `io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver`                                                 |
-| Example config shipped | `drivers/java/nats/configuration/nats.yaml` (`localhost:4222`, `replicationFactor: 3`, file storage by default)       |
-| Tested broker          | `nats:2.11-alpine` with `-js` (Compose stack `nats`, NATS 2.11 with JetStream)                          |
-| Regression cases       | `nats-contract` (file storage), `nats-memory-fanout` (memory storage, 2 subjects x 2 durable consumers) |
-| Known limitations      | Partitions and keys are ignored; streams and consumers are not deleted                                  |
+|          Item          |                                                      Value                                                      |
+|------------------------|-----------------------------------------------------------------------------------------------------------------|
+| Plugin ID              | `nats`                                                                                                          |
+| Module                 | `driver-nats`                                                                                                   |
+| `driverClass`          | `io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver`                                                         |
+| Example config shipped | `drivers/java/nats/configuration/nats.yaml` (`localhost:4222`, `replicationFactor: 3`, file storage by default) |
+| Tested broker          | `nats:2.11-alpine` with `-js` (Compose stack `nats`, NATS 2.11 with JetStream)                                  |
+| Regression cases       | `nats-contract` (file storage), `nats-memory-fanout` (memory storage, 2 subjects x 2 durable consumers)         |
+| Known limitations      | Partitions and keys are ignored; streams and consumers are not deleted                                          |
 
 ## Local Docker Compose
 

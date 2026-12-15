@@ -24,7 +24,7 @@ work but are not tested here.
 | Plugin ID              | `mqtt5`                                                                                                 |
 | Module                 | `driver-mqtt5`                                                                                          |
 | `driverClass`          | `io.github.mihkels.omb.driver.mqtt5.MqttBenchmarkDriver`                                                |
-| Example config shipped | `drivers/java/mqtt5/configuration/mqtt5.yaml` (`tcp://localhost:1883`, no authentication)                             |
+| Example config shipped | `drivers/java/mqtt5/configuration/mqtt5.yaml` (`tcp://localhost:1883`, no authentication)               |
 | Tested broker          | `eclipse-mosquitto:2.0.22`, anonymous listener on 1883 (Compose stack `mqtt5`)                          |
 | Regression cases       | `mqtt5-contract` (publish/subscribe through Mosquitto)                                                  |
 | Known limitations      | No WebSocket or client certificates; partitions and keys are ignored; latency uses the producer's clock |

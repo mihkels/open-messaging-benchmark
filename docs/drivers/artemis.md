@@ -23,7 +23,7 @@ subscription is a durable multicast queue bound to that address.
 | Plugin ID         | `artemis`                                                                                                   |
 | Module            | `driver-artemis`                                                                                            |
 | `driverClass`     | `io.github.mihkels.omb.driver.artemis.ArtemisBenchmarkDriver`                                               |
-| Example config    | `drivers/java/artemis/configuration/artemis.yaml`                                                                         |
+| Example config    | `drivers/java/artemis/configuration/artemis.yaml`                                                           |
 | Client library    | `org.apache.artemis:artemis-core-client` 2.57.0                                                             |
 | Tested broker     | `apache/artemis:2.57.0` (Compose stack `artemis`)                                                           |
 | Regression cases  | `artemis-contract`, `artemis-fanout`                                                                        |

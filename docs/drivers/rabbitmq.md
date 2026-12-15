@@ -23,7 +23,7 @@ stream, selected with `queueType`.
 | Plugin ID              | `rabbitmq`                                                                                                         |
 | Module                 | `driver-rabbitmq`                                                                                                  |
 | `driverClass`          | `io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver`                                                    |
-| Example config shipped | `drivers/java/rabbitmq/configuration/rabbitmq.yaml` (quorum queues, `amqp://localhost`)                                          |
+| Example config shipped | `drivers/java/rabbitmq/configuration/rabbitmq.yaml` (quorum queues, `amqp://localhost`)                            |
 | Tested broker          | `rabbitmq:4.1-management` (Compose stack `rabbitmq`, RabbitMQ 4.1)                                                 |
 | Regression cases       | `rabbitmq-contract` (quorum), `rabbitmq-classic-fanout` (classic, persistent messages), `rabbitmq-stream` (stream) |
 | Known limitations      | One partition per topic; keys do not affect routing; no custom TLS settings; no cleanup after a run                |

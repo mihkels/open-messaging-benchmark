@@ -23,7 +23,7 @@ NSQ channel. It uses the `com.github.brainlag:nsq-client` library (1.0.0.RC4).
 | Plugin ID              | `nsq`                                                                                                                                                           |
 | Module                 | `driver-nsq`                                                                                                                                                    |
 | `driverClass`          | `io.github.mihkels.omb.driver.nsq.NsqBenchmarkDriver`                                                                                                           |
-| Example config shipped | `drivers/java/nsq/configuration/nsq.yaml` (`nsqd` and `nsqlookupd` on `localhost`)                                                                                            |
+| Example config shipped | `drivers/java/nsq/configuration/nsq.yaml` (`nsqd` and `nsqlookupd` on `localhost`)                                                                              |
 | Tested broker          | `nsqio/nsq:v1.3.0` (Compose stack `nsq`, NSQ 1.3.0 with `nsqlookupd` and one `nsqd`)                                                                            |
 | Regression cases       | `nsq-contract` (nsqd publish, consumer discovery via nsqlookupd), `nsq-fanout` (2 topics x 2 channels)                                                          |
 | Known limitations      | Partitions and keys are ignored; one `nsqd` for publishing; `nsqdHost` must identify the same daemon on HTTP and TCP; messages carry an 8-byte send-time prefix |

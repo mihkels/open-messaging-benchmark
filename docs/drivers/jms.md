@@ -24,7 +24,7 @@ Pulsar driver, for providers that cannot create topics through JMS.
 | Plugin ID         | `jms`                                                                                                                                                                                   |
 | Module            | `driver-jms`                                                                                                                                                                            |
 | `driverClass`     | `io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver`                                                                                                                                   |
-| Example configs   | `drivers/java/jms/configuration/jms-artemis.yaml`, `jms-artemis-transactions.yaml`, `jms-pulsar.yaml`, `jms-pulsar-selectors.yaml`, `jms-pulsar-transactions.yaml`, `jms-kafka.yaml`                  |
+| Example configs   | `drivers/java/jms/configuration/jms-artemis.yaml`, `jms-artemis-transactions.yaml`, `jms-pulsar.yaml`, `jms-pulsar-selectors.yaml`, `jms-pulsar-transactions.yaml`, `jms-kafka.yaml`    |
 | Client library    | `jakarta.jms-api` 2.0.3 (package `javax.jms`) plus a provider jar you supply                                                                                                            |
 | Tested providers  | `artemis-jms-client-all` 2.57.0 with Artemis 2.57.0; `pulsar-jms-all` 6.0.11 with Pulsar 4.0.6; Confluent `kafka-jms-client` (user-built) with Kafka 4.4.0                              |
 | Regression cases  | `jms-artemis-contract`, `jms-artemis-transactions`, `jms-pulsar-contract`, `jms-pulsar-selectors`, `jms-pulsar-transactions`, `jms-kafka-contract`                                      |

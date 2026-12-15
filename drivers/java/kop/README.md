@@ -29,8 +29,8 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/kop.md#local-docker-co
 - `driverClass`: `io.github.mihkels.omb.driver.kop.KopBenchmarkDriver`
 - Configurations in `configuration/`:
 
-|          File          | Producer | Consumer |
-|------------------------|----------|----------|
+|            File            | Producer | Consumer |
+|----------------------------|----------|----------|
 | `kop-kafka-to-kafka.yaml`  | Kafka    | Kafka    |
 | `kop-kafka-to-pulsar.yaml` | Kafka    | Pulsar   |
 | `kop-pulsar-to-kafka.yaml` | Pulsar   | Kafka    |

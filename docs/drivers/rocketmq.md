@@ -25,7 +25,7 @@ see [RocketMQ 5](rocketmq5.md).
 | Plugin ID         | `rocketmq`                                                                                                       |
 | Module            | `driver-rocketmq`                                                                                                |
 | `driverClass`     | `io.github.mihkels.omb.driver.rocketmq.RocketMQBenchmarkDriver`                                                  |
-| Shipped config    | `drivers/java/rocketmq/configuration/rocketmq.yaml`                                                                            |
+| Shipped config    | `drivers/java/rocketmq/configuration/rocketmq.yaml`                                                              |
 | Client library    | `rocketmq-client` and `rocketmq-tools` 5.5.1, `rocketmq-acl` 5.3.2                                               |
 | Tested broker     | `apache/rocketmq:5.3.2`: one name server and one broker (Compose stack `rocketmq`)                               |
 | Regression cases  | `rocketmq-contract`, `rocketmq-partitioned`                                                                      |

@@ -24,7 +24,7 @@ ledger API, so results include the DistributedLog writer and reader layers.
 | Plugin ID         | `bookkeeper`                                                                                                                           |
 | Module            | `driver-bookkeeper`                                                                                                                    |
 | `driverClass`     | `io.github.mihkels.omb.driver.bookkeeper.DlogBenchmarkDriver`                                                                          |
-| Shipped config    | `drivers/java/bookkeeper/configuration/bookkeeper.yaml`                                                                                              |
+| Shipped config    | `drivers/java/bookkeeper/configuration/bookkeeper.yaml`                                                                                |
 | Client library    | `distributedlog-core-shaded` 4.18.2 (BookKeeper version from `drivers/java/pom.xml`)                                                   |
 | Tested cluster    | ZooKeeper and one bookie from `apachepulsar/pulsar:4.0.6`, plus a bound DL namespace (Compose stack `bookkeeper`)                      |
 | Regression cases  | `bookkeeper-contract`                                                                                                                  |

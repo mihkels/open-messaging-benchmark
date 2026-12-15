@@ -57,6 +57,30 @@ class ProtocolResponseValidatorTest {
     }
 
     @Test
+    void checksResponseMediaTypeAgainstTheOperation() {
+        String counters =
+                "{\"messagesSent\":0,\"messageSendErrors\":0,\"messagesReceived\":0,"
+                        + "\"verifiedSent\":0,\"delivered\":0,\"duplicated\":0,\"outOfOrder\":0}";
+        assertThat(
+                        validator.validateResponse(
+                                "/counters-stats", "GET", 200, "application/json; charset=UTF-8", counters))
+                .isEmpty();
+        assertThat(validator.validateResponse("/counters-stats", "GET", 200, "text/plain", counters))
+                .singleElement()
+                .asString()
+                .contains("Content-Type 'text/plain'");
+        assertThat(validator.validateResponse("/counters-stats", "GET", 200, null, counters))
+                .isNotEmpty();
+        assertThat(validator.validateResponse("/info", "GET", 401, "text/plain; charset=utf-8", "no"))
+                .isEmpty();
+        assertThat(validator.validateResponse("/initialize-driver", "POST", 200, null, "")).isEmpty();
+        assertThat(validator.operations())
+                .contains(
+                        new ProtocolResponseValidator.Operation("GET", "/metrics"),
+                        new ProtocolResponseValidator.Operation("POST", "/stop-all"));
+    }
+
+    @Test
     void reportsInvalidJsonForNamedSchemas() {
         assertThat(validator.validateSchemaJson("DriverInfo", "{not-json"))
                 .singleElement()

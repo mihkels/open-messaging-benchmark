@@ -116,6 +116,56 @@ public final class ProtocolResponseValidator {
      * @return list of schema or contract violations (empty when valid)
      */
     public List<String> validateResponse(String path, String method, int statusCode, String body) {
+        return validateResponse(path, method, statusCode, body, null, false);
+    }
+
+    /**
+     * Validates a live HTTP response, including its {@code Content-Type} against the media types the
+     * OpenAPI operation declares for that status. Media type parameters such as {@code charset} are
+     * ignored.
+     *
+     * @param path endpoint path such as {@code "/info"}
+     * @param method HTTP method such as {@code "GET"} or {@code "POST"}
+     * @param statusCode HTTP response status code
+     * @param contentType response {@code Content-Type} header, or {@code null} when absent
+     * @param body raw response body (empty string when absent)
+     * @return list of schema or contract violations (empty when valid)
+     */
+    public List<String> validateResponse(
+            String path, String method, int statusCode, @Nullable String contentType, String body) {
+        return validateResponse(path, method, statusCode, body, contentType, true);
+    }
+
+    /**
+     * Lists every operation the specification declares.
+     *
+     * @return operations in specification order
+     */
+    List<Operation> operations() {
+        List<Operation> operations = new ArrayList<>();
+        for (var path : spec.path("paths").properties()) {
+            for (String method : path.getValue().propertyNames()) {
+                operations.add(new Operation(method.toUpperCase(Locale.ROOT), path.getKey()));
+            }
+        }
+        return operations;
+    }
+
+    /**
+     * An HTTP method and path the specification declares.
+     *
+     * @param method upper-case HTTP method
+     * @param path endpoint path
+     */
+    record Operation(String method, String path) {}
+
+    private List<String> validateResponse(
+            String path,
+            String method,
+            int statusCode,
+            String body,
+            @Nullable String contentType,
+            boolean checkMediaType) {
         JsonNode operation = spec.path("paths").path(path).path(method.toLowerCase(Locale.ROOT));
         if (operation.isMissingNode()) {
             return List.of("Unknown OpenAPI operation " + method + " " + path);
@@ -132,6 +182,22 @@ public final class ProtocolResponseValidator {
                         method + " " + path + " (" + statusCode + ") must return empty body, got: " + body);
             }
             return List.of();
+        }
+        if (checkMediaType && !body.isEmpty()) {
+            String media =
+                    contentType == null ? "" : contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+            if (!content.has(media)) {
+                return List.of(
+                        method
+                                + " "
+                                + path
+                                + " ("
+                                + statusCode
+                                + ") returned Content-Type '"
+                                + contentType
+                                + "', expected one of "
+                                + content.propertyNames());
+            }
         }
         JsonNode jsonMedia = content.get("application/json");
         if (jsonMedia != null) {

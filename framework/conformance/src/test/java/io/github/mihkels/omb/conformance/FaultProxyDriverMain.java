@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,11 +55,12 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <ul>
  *   <li>{@code marker}: {@code *} for every driver, {@code -} before {@code /initialize-driver},
+ *       {@code #n} after the n-th successful {@code /initialize-driver} and before the next one,
  *       otherwise a substring the {@code /initialize-driver} YAML must contain
  *   <li>{@code nth}: {@code 0} for every matching call, otherwise only that call (1-based)
  *   <li>{@code action}: {@code json:/pointer=<json>} replaces a response field, {@code
- *       status:<code>} replaces the status, {@code capture:/field=<json>} rewrites every capture
- *       file record
+ *       status:<code>} replaces the status, {@code header:<name>=<value>} replaces a response
+ *       header, {@code capture:/field=<json>} rewrites every capture file record
  * </ul>
  *
  * <p>{@code --keep-token-file} leaves the token file in place, violating PROTO-LAUNCH-03, and
@@ -78,12 +80,16 @@ public final class FaultProxyDriverMain {
             return new Fault(parts[0], endpoint[0], endpoint[1], Integer.parseInt(parts[2]), parts[3]);
         }
 
-        boolean applies(@Nullable String initYaml, String requestMethod, String requestPath, int call) {
+        boolean applies(
+                @Nullable String initYaml, int inits, String requestMethod, String requestPath, int call) {
             boolean markerMatches =
                     switch (marker) {
                         case "*" -> true;
                         case "-" -> initYaml == null;
-                        default -> initYaml != null && initYaml.contains(marker);
+                        default ->
+                                marker.startsWith("#")
+                                        ? Integer.parseInt(marker.substring(1)) == inits
+                                        : initYaml != null && initYaml.contains(marker);
                     };
             return markerMatches
                     && method.equals(requestMethod)
@@ -184,6 +190,7 @@ public final class FaultProxyDriverMain {
         private final HttpClient client =
                 HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
         private final AtomicReference<@Nullable String> initYaml = new AtomicReference<>();
+        private final AtomicInteger inits = new AtomicInteger();
         private final Map<String, AtomicInteger> calls = new ConcurrentHashMap<>();
 
         Proxy(URI base, List<Fault> faults) {
@@ -216,13 +223,18 @@ public final class FaultProxyDriverMain {
                         && "/initialize-driver".equals(path)
                         && response.statusCode() == 200) {
                     initYaml.set(new String(body, StandardCharsets.UTF_8));
+                    inits.incrementAndGet();
                 }
                 int call =
                         calls.computeIfAbsent(method + " " + path, _ -> new AtomicInteger()).incrementAndGet();
                 int status = response.statusCode();
                 byte[] responseBody = response.body();
+                Map<String, String> headers = new HashMap<>();
+                for (String header : List.of("Content-Type", "WWW-Authenticate")) {
+                    response.headers().firstValue(header).ifPresent(value -> headers.put(header, value));
+                }
                 for (Fault fault : faults) {
-                    if (!fault.applies(initYaml.get(), method, path, call)) {
+                    if (!fault.applies(initYaml.get(), inits.get(), method, path, call)) {
                         continue;
                     }
                     String action = fault.action();
@@ -230,18 +242,14 @@ public final class FaultProxyDriverMain {
                         status = Integer.parseInt(action.substring("status:".length()));
                     } else if (action.startsWith("json:") && status / 100 == 2) {
                         responseBody = setField(responseBody, action.substring("json:".length()));
+                    } else if (action.startsWith("header:")) {
+                        String[] header = action.substring("header:".length()).split("=", 2);
+                        headers.put(header[0], header[1]);
                     } else if (action.startsWith("capture:")) {
                         rewriteCapture(action.substring("capture:".length()));
                     }
                 }
-                response
-                        .headers()
-                        .firstValue("Content-Type")
-                        .ifPresent(value -> exchange.getResponseHeaders().set("Content-Type", value));
-                response
-                        .headers()
-                        .firstValue("WWW-Authenticate")
-                        .ifPresent(value -> exchange.getResponseHeaders().set("WWW-Authenticate", value));
+                headers.forEach(exchange.getResponseHeaders()::set);
                 exchange.sendResponseHeaders(status, responseBody.length == 0 ? -1 : responseBody.length);
                 if (responseBody.length > 0) {
                     try (OutputStream out = exchange.getResponseBody()) {

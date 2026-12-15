@@ -54,8 +54,10 @@ import org.jspecify.annotations.Nullable;
 final class ProtocolSuite {
     private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration EXIT_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration QUIESCENCE_TIMEOUT = Duration.ofSeconds(10);
+    // The prefix is driver-defined and may hold any character, such as Pulsar's "persistent://..."
     private static final Pattern TOPIC_NAME_PATTERN =
-            Pattern.compile("^[A-Za-z0-9._-]+-(\\d{7})-[A-Za-z0-9_-]{7}$");
+            Pattern.compile("^.+-(\\d{7})-[A-Za-z0-9_-]{7}$");
 
     private final ProtocolResponseValidator validator;
 
@@ -89,7 +91,7 @@ final class ProtocolSuite {
                 postInitInfo = initResult.info();
 
                 if (postInitInfo != null && postInitInfo.capabilities() != null) {
-                    checks.add(checkCapabilities(client, postInitInfo.capabilities()));
+                    checks.add(checkCapabilities(client, postInitInfo.capabilities(), driverYaml));
                 } else {
                     checks.add(
                             CheckResult.fail(
@@ -227,7 +229,6 @@ final class ProtocolSuite {
                     } catch (IOException _) {
                         // Expected: connection refused/timed out on non-loopback interface
                     }
-                    return;
                 }
             }
         }
@@ -236,16 +237,22 @@ final class ProtocolSuite {
     private CheckResult checkAuthAndMediaType(ConformanceDriverClient client) {
         List<String> clauses = List.of("PROTO-HTTP-01", "PROTO-HTTP-02", "SEM-ERR-04");
         try {
-            assertUnauthorized(client.rawGet("/info", null), "GET /info without token");
-            assertUnauthorized(
-                    client.rawGet("/info", "Bearer invalid-token-value"), "GET /info with wrong token");
-            assertUnauthorized(
-                    client.rawPost(
-                            "/set-phase",
-                            "Bearer invalid-token-value",
-                            ConformanceDriverClient.JSON_CONTENT_TYPE,
-                            "\"WARMUP\"".getBytes(StandardCharsets.UTF_8)),
-                    "POST /set-phase with wrong token");
+            for (ProtocolResponseValidator.Operation op : validator.operations()) {
+                for (boolean withToken : new boolean[] {false, true}) {
+                    String auth = withToken ? "Bearer invalid-token-value" : null;
+                    assertUnauthorized(
+                            "GET".equals(op.method())
+                                    ? client.rawGet(op.path(), auth)
+                                    : client.rawPost(
+                                            op.path(),
+                                            auth,
+                                            "/initialize-driver".equals(op.path())
+                                                    ? ConformanceDriverClient.YAML_CONTENT_TYPE
+                                                    : ConformanceDriverClient.JSON_CONTENT_TYPE,
+                                            new byte[0]),
+                            op.method() + " " + op.path() + (withToken ? " with wrong token" : " without token"));
+                }
+            }
 
             ConformanceDriverClient.HttpResult wrongType =
                     client.rawPost(
@@ -274,7 +281,7 @@ final class ProtocolSuite {
                     "proto-http-auth-media",
                     "Bearer auth (401) and POST Content-Type (415)",
                     clauses,
-                    "401 WWW-Authenticate: Bearer and 415 Unsupported Media Type verified");
+                    "401 WWW-Authenticate: Bearer on every endpoint and 415 Unsupported Media Type verified");
         } catch (Exception e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -474,7 +481,7 @@ final class ProtocolSuite {
     }
 
     private CheckResult checkCapabilities(
-            ConformanceDriverClient client, DriverCapabilities capabilities) {
+            ConformanceDriverClient client, DriverCapabilities capabilities, String driverYaml) {
         List<String> clauses = List.of("SEM-ERR-02", "SEM-ERR-05", "SEM-ERR-06");
         try {
             var writer = io.github.mihkels.omb.worker.jackson.ObjectMappers.DEFAULT.writer();
@@ -545,11 +552,14 @@ final class ProtocolSuite {
                         400,
                         ErrorResponse.Kind.UNSUPPORTED);
             }
+            if (capabilities.headers() || capabilities.sharedSubscriptions()) {
+                verifyAdvertisedCapabilitiesAccepted(client, capabilities, driverYaml);
+            }
             return CheckResult.pass(
                     "proto-capabilities",
                     "Capability enforcement matches GET /info",
                     clauses,
-                    "Verified unsupported capability enforcement for " + capabilities);
+                    "Verified capability enforcement for " + capabilities);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return CheckResult.fail(
@@ -558,6 +568,34 @@ final class ProtocolSuite {
             return CheckResult.fail(
                     "proto-capabilities", "Capability enforcement matches GET /info", clauses, describe(e));
         }
+    }
+
+    // Uses advertised capabilities on a real topic, then restores a fresh initialized driver
+    private static void verifyAdvertisedCapabilitiesAccepted(
+            ConformanceDriverClient client, DriverCapabilities capabilities, String driverYaml)
+            throws IOException, InterruptedException {
+        String topic = client.createTopics(new TopicsInfo(1, 1)).getFirst();
+        ConsumerAssignment consumers = new ConsumerAssignment();
+        consumers.sharedSubscriptions = capabilities.sharedSubscriptions();
+        consumers.topicsSubscriptions.add(new TopicSubscription(topic, "proto-cap-sub"));
+        if (capabilities.sharedSubscriptions()) {
+            consumers.topicsSubscriptions.add(new TopicSubscription(topic, "proto-cap-sub"));
+        }
+        client.createConsumers(consumers);
+        client.createProducers(List.of(topic));
+        if (capabilities.headers()) {
+            client.startLoad(
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[32]), null),
+                            10.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            false,
+                            new MessageHeaders(1, 4),
+                            false));
+        }
+        client.stopAll();
+        client.initializeDriver(driverYaml);
     }
 
     private CheckResult checkWindowConsumptionAndStopAll(
@@ -643,7 +681,7 @@ final class ProtocolSuite {
 
             Thread.sleep(300);
             client.setPhase(RunPhase.DELIVERY_DRAIN);
-            Thread.sleep(150);
+            awaitSendAndDeliveryQuiescence(client);
 
             verifyStatsWindowsAndStopAll(client, driverYaml, postInitInfo);
 
@@ -661,6 +699,31 @@ final class ProtocolSuite {
                     "Topics, probes, windows, second start-load refusal, stop-all",
                     clauses,
                     describe(e));
+        }
+    }
+
+    // DELIVERY_DRAIN lets outstanding sends finish, so wait until acknowledgements and deliveries
+    // stop
+    private static void awaitSendAndDeliveryQuiescence(ConformanceDriverClient client)
+            throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + QUIESCENCE_TIMEOUT.toNanos();
+        CountersStats previous = null;
+        while (true) {
+            CountersStats current = client.countersStats();
+            if (current.equals(previous)
+                    && current.messagesReceived() >= current.messagesSent()
+                    && current.delivered() >= current.verifiedSent()) {
+                return;
+            }
+            if (System.nanoTime() >= deadline) {
+                throw new IllegalStateException(
+                        "Sends and deliveries did not settle within "
+                                + QUIESCENCE_TIMEOUT.toSeconds()
+                                + " s after DELIVERY_DRAIN: "
+                                + current);
+            }
+            previous = current;
+            Thread.sleep(200);
         }
     }
 

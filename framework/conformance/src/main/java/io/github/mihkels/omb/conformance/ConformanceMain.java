@@ -16,6 +16,7 @@ package io.github.mihkels.omb.conformance;
 import com.beust.jcommander.JCommander;
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.ParameterException;
+import io.github.mihkels.omb.plugin.PluginException;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 
@@ -75,10 +76,16 @@ public final class ConformanceMain {
         }
 
         ConformanceKit kit = new ConformanceKit();
-        ConformanceReport report =
-                parsed.driverConfig == null
-                        ? kit.runLoopback(parsed.bundle)
-                        : kit.runBroker(parsed.bundle, parsed.driverConfig);
+        ConformanceReport report;
+        try {
+            report =
+                    parsed.driverConfig == null
+                            ? kit.runLoopback(parsed.bundle)
+                            : kit.runBroker(parsed.bundle, parsed.driverConfig);
+        } catch (PluginException e) {
+            System.err.println(e.getMessage());
+            return EXIT_USAGE;
+        }
         System.out.println(report.formatSummary());
         return report.passed() ? EXIT_PASS : EXIT_FAIL;
     }

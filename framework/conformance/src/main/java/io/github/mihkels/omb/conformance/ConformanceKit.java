@@ -65,10 +65,8 @@ public final class ConformanceKit {
     static String loopbackYaml(PluginBundle bundle, String extraYaml) {
         StringBuilder yaml = new StringBuilder();
         yaml.append("driver: ").append(bundle.id()).append('\n');
-        if (!bundle.descriptor().command().isEmpty()
-                && "bin/run.sh".equals(bundle.descriptor().command().getFirst())) {
-            yaml.append("driverClass: io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver\n");
-        }
+        // Non-Java SDKs ignore driverClass (loopback spec), so always send it for the Java SDK
+        yaml.append("driverClass: io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver\n");
         yaml.append(extraYaml);
         if (!extraYaml.endsWith("\n")) {
             yaml.append('\n');

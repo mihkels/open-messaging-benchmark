@@ -37,6 +37,7 @@ class FaultCaseTest {
     private static final String PERIOD = "*|GET /period-stats|";
     private static final String COUNTERS = "*|GET /counters-stats|";
     private static final String CUMULATIVE = "*|GET /cumulative-latencies|";
+    private static final String AFTER_STOP = "#3|GET /counters-stats|0|";
     private static final String STOP_ALL = "|POST /stop-all|0|capture:";
 
     /** The part of the kit a case runs, and what a detected fault looks like there. */
@@ -57,32 +58,42 @@ class FaultCaseTest {
         String tiny = histogram(4, 5);
         String twoDigits = histogram(2, 30_000);
         return Stream.of(
-                // ProtocolSuite: one independent fault per check, then one per windows condition
+                // ProtocolSuite: one independent fault per check, then one per windows condition.
+                // Every endpoint's calls 1 and 2 are the unauthenticated probes; the driver is
+                // initialized a second time after the advertised-capability check and a third
+                // time after stop-all, which "#3" selects.
                 proto(
                         "proto-http-auth-media",
                         "--exit-code",
                         "3",
                         "--fault",
-                        "*|POST /set-phase|3|status:200",
+                        "*|POST /set-phase|4|status:200",
                         "--fault",
-                        "*|GET /metrics|0|status:500"),
+                        "*|GET /metrics|3|status:500"),
+                proto("proto-http-auth-media", "--fault", COUNTERS + "1|status:200"),
+                proto("proto-http-auth-media", "--fault", "*|POST /stop-all|2|status:200"),
+                proto("proto-http-auth-media", "--fault", "*|POST /set-phase|3|status:200"),
                 proto("proto-pre-init", "--fault", "*|GET /metrics|0|json:/x=1"),
-                proto("proto-windows-stop", "--fault", "*|POST /create-topics|0|json:/1=\"bad-topic\""),
-                proto("proto-windows-stop", "--fault", COUNTERS + "1|json:/verifiedSent=1"),
-                proto("proto-windows-stop", "--fault", PERIOD + "1|json:/messagesSent=1"),
-                proto("proto-windows-stop", "--fault", PERIOD + "1|json:/bytesSent=1"),
-                proto("proto-windows-stop", "--fault", PERIOD + "1|json:/publishLatency=" + tiny),
-                proto("proto-windows-stop", "--fault", PERIOD + "2|json:/messagesSent=0"),
-                proto("proto-windows-stop", "--fault", PERIOD + "2|json:/load={\"cpu\":2.0}"),
-                proto("proto-windows-stop", "--fault", PERIOD + "2|json:/load={\"cpu\":0.5,\"gc\":2.0}"),
-                proto("proto-windows-stop", "--fault", PERIOD + "2|json:/publishLatency=" + twoDigits),
+                proto("proto-pre-init", "--fault", "*|GET /info|3|header:Content-Type=text/plain"),
+                proto("proto-capabilities", "--fault", "*|POST /create-consumers|4|status:400"),
+                proto("proto-capabilities", "--fault", "*|POST /start-load|8|status:400"),
+                proto("proto-windows-stop", "--fault", "*|POST /create-topics|6|json:/1=\"bad-topic\""),
+                proto("proto-windows-stop", "--fault", COUNTERS + "3|json:/verifiedSent=1"),
+                proto("proto-windows-stop", "--fault", COUNTERS + "0|json:/messagesReceived=0"),
                 proto("proto-windows-stop", "--fault", PERIOD + "3|json:/messagesSent=1"),
-                proto("proto-windows-stop", "--fault", CUMULATIVE + "1|json:/publishLatency=" + empty),
-                proto("proto-windows-stop", "--fault", CUMULATIVE + "2|json:/publishLatency=" + tiny),
-                proto("proto-windows-stop", "--fault", COUNTERS + "2|json:/messagesSent=1"),
-                proto("proto-windows-stop", "--fault", COUNTERS + "2|json:/messagesReceived=1"),
-                proto("proto-windows-stop", "--fault", COUNTERS + "2|json:/verifiedSent=1"),
-                proto("proto-windows-stop", "--fault", COUNTERS + "2|json:/delivered=1"),
+                proto("proto-windows-stop", "--fault", PERIOD + "3|json:/bytesSent=1"),
+                proto("proto-windows-stop", "--fault", PERIOD + "3|json:/publishLatency=" + tiny),
+                proto("proto-windows-stop", "--fault", PERIOD + "4|json:/messagesSent=0"),
+                proto("proto-windows-stop", "--fault", PERIOD + "4|json:/load={\"cpu\":2.0}"),
+                proto("proto-windows-stop", "--fault", PERIOD + "4|json:/load={\"cpu\":0.5,\"gc\":2.0}"),
+                proto("proto-windows-stop", "--fault", PERIOD + "4|json:/publishLatency=" + twoDigits),
+                proto("proto-windows-stop", "--fault", PERIOD + "5|json:/messagesSent=1"),
+                proto("proto-windows-stop", "--fault", CUMULATIVE + "3|json:/publishLatency=" + empty),
+                proto("proto-windows-stop", "--fault", CUMULATIVE + "4|json:/publishLatency=" + tiny),
+                proto("proto-windows-stop", "--fault", AFTER_STOP + "json:/messagesSent=1"),
+                proto("proto-windows-stop", "--fault", AFTER_STOP + "json:/messagesReceived=1"),
+                proto("proto-windows-stop", "--fault", AFTER_STOP + "json:/verifiedSent=1"),
+                proto("proto-windows-stop", "--fault", AFTER_STOP + "json:/delivered=1"),
                 // SemanticsSuite
                 of(Target.RATE, PERIOD + "1|json:/messagesSent=0"),
                 of(Target.RATE, PERIOD + "4|json:/messagesSent=99"),

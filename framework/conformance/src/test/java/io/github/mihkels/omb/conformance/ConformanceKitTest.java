@@ -115,6 +115,7 @@ class ConformanceKitTest {
         assertThat(ConformanceMain.execute()).isEqualTo(2);
         assertThat(ConformanceMain.execute("--unknown")).isEqualTo(2);
         assertThat(ConformanceMain.execute("--help")).isZero();
+        assertThat(ConformanceMain.execute("--bundle", "does-not-exist")).isEqualTo(2);
     }
 
     @Test

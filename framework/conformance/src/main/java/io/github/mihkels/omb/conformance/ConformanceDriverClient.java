@@ -113,7 +113,12 @@ final class ConformanceDriverClient implements AutoCloseable {
         HttpResponse<String> response =
                 httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         List<String> violations =
-                validator.validateResponse(path, method, response.statusCode(), response.body());
+                validator.validateResponse(
+                        path,
+                        method,
+                        response.statusCode(),
+                        response.headers().firstValue("Content-Type").orElse(null),
+                        response.body());
         return new HttpResult(response.statusCode(), response.body(), response.headers(), violations);
     }
 

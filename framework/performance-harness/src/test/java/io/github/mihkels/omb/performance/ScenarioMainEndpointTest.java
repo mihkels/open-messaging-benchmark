@@ -19,13 +19,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 class ScenarioMainEndpointTest {
     private static final String ENDPOINT = "http://127.0.0.1:12345";
 
     @Test
+    @Timeout(60)
     void readerPollingForTheFileNeverSeesItEmpty(@TempDir Path directory) throws Exception {
         for (int i = 0; i < 200; i++) {
             Path file = directory.resolve("endpoint-" + i);
@@ -33,7 +36,11 @@ class ScenarioMainEndpointTest {
             CompletableFuture<String> reader =
                     CompletableFuture.supplyAsync(() -> {
                         try {
+                            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                             while (!Files.exists(file)) {
+                                if (System.nanoTime() > deadline) {
+                                    throw new IllegalStateException("No file written: " + file);
+                                }
                                 Thread.onSpinWait();
                             }
                             return Files.readString(file);
@@ -42,7 +49,7 @@ class ScenarioMainEndpointTest {
                         }
                     });
             ScenarioMain.writeAtomically(file, ENDPOINT);
-            assertEquals(ENDPOINT, reader.get());
+            assertEquals(ENDPOINT, reader.get(5, TimeUnit.SECONDS));
         }
         try (var files = Files.list(directory)) {
             assertFalse(files.anyMatch(f -> f.toString().endsWith(".tmp")));

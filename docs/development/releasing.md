@@ -24,8 +24,9 @@ changes it.
    [conventional commits](https://www.conventionalcommits.org/) (`feat: ...`, `fix: ...`); the
    `Pull request title` workflow checks this.
 2. On every push to `main`, the `Release` workflow updates an open **Release PR**. It sets the next
-   version in `pom.xml` (`revision`), `version.txt`, the example plugin's `omb.version` and the
-   chart's `Chart.yaml` (`version` and `appVersion`), and adds the changes to `CHANGELOG.md`.
+   version in `pom.xml` (`revision`), `version.txt`, the example plugin's `omb.version`, the
+   chart's `Chart.yaml` (`version` and `appVersion`), and `sdk/rust/Cargo.toml` (`version`), and
+   adds the changes to `CHANGELOG.md`.
    Before 1.0, `feat` raises the minor version and `fix` the patch version; breaking changes
    (`feat!:` or a `BREAKING CHANGE:` footer) raise the minor version.
 3. Merging the Release PR tags `vX.Y.Z` and creates a GitHub release.
@@ -44,6 +45,9 @@ changes it.
      and signed;
    - `Maven Central`: the parent POM and `sdk-java` (with `worker-protocol` and `metrics-otlp`) as `io.github.mihkels.omb`, only when
      `sdk/java/` changed since the previous tag, see [Maven Central](#maven-central).
+   - `Publish SDKs`: publishes `omb-sdk` (`sdk/rust`) to crates.io when `CRATES_IO_ENABLED` is
+     `true` and creates the Go module submodule tag `sdk/go/vX.Y.Z`, see
+     [Rust and Go SDKs](#rust-and-go-sdks).
 
 Images are published from release tags only; pushes to `main` publish nothing. Pull requests build,
 test and scan the image but never publish, and never receive registry credentials. A weekly
@@ -61,7 +65,8 @@ hand.
   not persist credentials.
 - Registry credentials live in the `dockerhub` environment, which only `main` and `v*` tags can
   use. Only the publish jobs reference it, and they never run for pull requests. The Maven
-  Central token and signing key live in the `maven-central` environment under the same rules.
+  Central token and signing key live in the `maven-central` environment under the same rules, and
+  the crates.io publish token lives in the `crates-io` environment.
 - Only pushes to `main` write caches, and release tags use none, so a pull request cannot poison
   what is published.
 - Images and charts are signed keylessly with cosign through GitHub's OIDC token: no signing keys
@@ -85,15 +90,17 @@ hand.
    is optional.
 3. **GitHub App for release-please**: create an app with repository permissions *Contents*,
    *Pull requests* and *Issues* set to read and write, install it on this repository only, and
-   create environment `release` (limited to `main`) with variable `RELEASE_APP_ID` (the app's App ID or Client ID) and secret
-   `RELEASE_APP_PRIVATE_KEY`. The app token is needed because pull requests and tags created with
-   `GITHUB_TOKEN` do not trigger workflows.
+   create environment `release` (limited to `main` and `v*` tags) with variable `RELEASE_APP_ID`
+   (the app's App ID or Client ID) and secret `RELEASE_APP_PRIVATE_KEY`. The app token is needed
+   because pull requests and tags created with `GITHUB_TOKEN` do not trigger workflows, and
+   `Publish SDKs` uses it to push `sdk/go/vX.Y.Z` tags on release tags.
 4. **Rulesets**: protect `main` (pull requests, required checks) and `v*` tags (only maintainers
    and the release app may create them).
 5. **Actions settings**: workflow permissions read-only by default, and approval required for
    workflows from fork pull requests.
 6. **Security**: enable code scanning and private vulnerability reporting.
 7. **Maven Central**: see [Maven Central setup](#maven-central-setup).
+8. **Rust and Go SDKs**: see [Rust and Go SDKs](#rust-and-go-sdks).
 
 ## Maven Central
 
@@ -159,6 +166,25 @@ credentials.
 
 8. The artifacts appear under
    `https://repo1.maven.org/maven2/io/github/mihkels/omb/sdk-java/` some minutes after publishing.
+
+## Rust and Go SDKs
+
+The `Publish SDKs` workflow (`.github/workflows/publish-sdks.yml`) runs on `v*.*.*` release tags
+(and via `workflow_dispatch` with `tag` and `force` inputs) and checks versions against the tag
+with `.github/scripts/check-versions.sh`:
+
+- **Rust SDK (`omb-sdk` on crates.io)**: `release-please` keeps `sdk/rust/Cargo.toml`
+  (`x-release-please-version`) aligned with the repository version, and `check-versions.sh` fails
+  if it diverges. The `publish-rust` job runs only when the repository variable `CRATES_IO_ENABLED`
+  is `true`, uses the `crates-io` environment (deployment branches and tags limited to `main` and
+  `v*`, secret `CARGO_REGISTRY_TOKEN`), skips idempotently if `omb-sdk` at that version is already
+  present on crates.io, and otherwise runs `cargo publish --locked --manifest-path sdk/rust/Cargo.toml`.
+- **Go SDK (`sdk/go`)**: because `sdk/go/go.mod` defines a Go submodule inside a monorepo, Go
+  module resolution requires `sdk/go/vX.Y.Z` tags in addition to `vX.Y.Z`. The `tag-go-module` job
+  uses the `release` environment GitHub App token (`RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`)
+  to create an annotated `sdk/go/vX.Y.Z` tag pointing at the `vX.Y.Z` commit (skipping
+  idempotently if the tag already exists), so external drivers can run
+  `go get github.com/mihkels/open-messaging-benchmark/sdk/go@vX.Y.Z`.
 
 ## Verifying images and charts
 

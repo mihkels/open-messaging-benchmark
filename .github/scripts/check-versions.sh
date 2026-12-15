@@ -14,8 +14,9 @@
 #
 
 # Fails unless the project version (pom.xml <revision>, version.txt), the Helm chart version and
-# appVersion and the version the example plugin compiles against are equal. On a release tag (GITHUB_REF
-# refs/tags/vX.Y.Z) the tag must match as well. release-please keeps them in sync.
+# appVersion, the version the example plugin compiles against, and the Rust SDK version are equal.
+# On a release tag (GITHUB_REF refs/tags/vX.Y.Z) the tag must match as well. release-please keeps
+# them in sync.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -25,6 +26,7 @@ pom=$(sed -n 's|.*<revision>\(.*\)</revision>.*|\1|p' "$root/pom.xml" | head -n 
 example=$(sed -n 's|.*<omb.version>\(.*\)</omb.version>.*|\1|p' "$root/examples/external-driver-plugin/pom.xml" | head -n 1)
 chart_version=$(sed -n 's/^version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$chart" | tr -d '"' | head -n 1)
 app_version=$(sed -n 's/^appVersion:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$chart" | tr -d '"' | head -n 1)
+rust_sdk=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$root/sdk/rust/Cargo.toml" | head -n 1)
 
 version_file=$(tr -d '[:space:]' < "$root/version.txt")
 
@@ -33,9 +35,10 @@ printf 'pom.xml revision:        %s\n' "$pom"
 printf 'example omb.version:     %s\n' "$example"
 printf 'Chart.yaml version:      %s\n' "$chart_version"
 printf 'Chart.yaml appVersion:   %s\n' "$app_version"
+printf 'sdk/rust Cargo.toml:     %s\n' "$rust_sdk"
 
 status=0
-for value in "$version_file" "$example" "$chart_version" "$app_version"; do
+for value in "$version_file" "$example" "$chart_version" "$app_version" "$rust_sdk"; do
     if [[ "$value" != "$pom" ]]; then
         status=1
     fi

@@ -24,7 +24,8 @@
       "extra-files": [
         { "type": "generic", "path": "pom.xml" },
         { "type": "generic", "path": "examples/external-driver-plugin/pom.xml" },
-        { "type": "generic", "path": "deployment/kubernetes/helm/open-messaging-benchmark-chart/Chart.yaml" }
+        { "type": "generic", "path": "deployment/kubernetes/helm/open-messaging-benchmark-chart/Chart.yaml" },
+        { "type": "generic", "path": "sdk/rust/Cargo.toml" }
       ]
     }
   }

@@ -150,10 +150,10 @@ class RocketMQBenchmarkDriverTest {
     }
 
     private static Path configPath() {
-        Path inModule = Path.of("rocketmq.yaml");
+        Path inModule = Path.of("configuration", "rocketmq.yaml");
         return Files.exists(inModule)
                 ? inModule
-                : Path.of("drivers", "java", "rocketmq", "rocketmq.yaml");
+                : Path.of("drivers", "java", "rocketmq", "configuration", "rocketmq.yaml");
     }
 
     private static final class TestDriver extends RocketMQBenchmarkDriver {

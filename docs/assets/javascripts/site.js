@@ -90,6 +90,10 @@
     return;
   }
   link.addEventListener("click", function (event) {
+    // Leave new-tab and new-window clicks to the browser.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
     event.preventDefault();
     fetch(link.href, { method: "HEAD" })
       .then(function (response) {

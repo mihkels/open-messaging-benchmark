@@ -96,12 +96,14 @@ jq --arg v "$version" --argjson dev "$([[ -d $pages/dev ]] && echo true || echo 
 ' "$versions" > "$versions.tmp"
 mv "$versions.tmp" "$versions"
 
-# Redirect the unversioned docs paths to the default version. The landing page and blog stay.
-target=dev
-[[ -d $pages/latest ]] && target=latest
-(cd "$pages/$target" && find . -name index.html) | while read -r page; do
-  dir=${page#./}
-  dir=${dir%index.html}
-  [[ -z $dir || $dir == blog/* ]] && continue
-  stub "$pages/${dir}index.html" "${base}${target}/${dir}"
+# Redirect the unversioned docs paths to latest/. The root navigation and search come from main, so a page
+# that only exists in dev/ redirects there. The landing page and blog stay.
+for target in dev latest; do
+  [[ -d $pages/$target ]] || continue
+  (cd "$pages/$target" && find . -name index.html) | while read -r page; do
+    dir=${page#./}
+    dir=${dir%index.html}
+    [[ -z $dir || $dir == blog/* ]] && continue
+    stub "$pages/${dir}index.html" "${base}${target}/${dir}"
+  done
 done

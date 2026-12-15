@@ -38,7 +38,7 @@ driver configuration file selects the plugin through its `driverClass`. See
 | [Apache RocketMQ 5 (gRPC)](rocketmq5.md) | `rocketmq5`      | `io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver`          | `drivers/java/rocketmq5/configuration/rocketmq5.yaml`                             |
 | [MQTT 5](mqtt5.md)                       | `mqtt5`          | `io.github.mihkels.omb.driver.mqtt5.MqttBenchmarkDriver`                  | `mqtt5.yaml`                                                                      |
 
-Shipped configuration files are in the driver's `drivers/java/<id>/` directory. They are examples: their
+Shipped configuration files are in the driver's `drivers/java/<id>/configuration/` directory. They are examples: their
 broker addresses, replication settings and cluster names usually need changing for your
 environment, and several of them share the same `name`. Each driver page explains every setting.
 Each module's `drivers/java/<id>/README.md` summarises the broker prerequisites and a usage example; some

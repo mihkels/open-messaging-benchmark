@@ -412,7 +412,8 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 Source and configuration files:
 
 - Driver source: [`drivers/java/jms/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms/src/main/java/io/github/mihkels/omb/driver/jms)
-- Shipped configurations and packaging scripts: [`drivers/java/jms/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms)
+- Shipped configurations: [`drivers/java/jms/configuration/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms/configuration)
+- Packaging scripts: [`drivers/java/jms/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms)
 - Regression driver configs: [`e2e-tests/compose/drivers/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/e2e-tests/compose/drivers)
 - Related drivers: [Apache ActiveMQ Artemis](artemis.md), [Kafka](kafka.md), [Pulsar](pulsar.md)
 

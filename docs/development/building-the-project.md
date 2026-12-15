@@ -436,7 +436,7 @@ request builds what it changes:
 |                                                     Changed path                                                      |                                      Builds                                      |
 |-----------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
 | `drivers/java/<name>/**`                                                                                              | That driver and the drivers that depend on it (`kop` needs `kafka` and `pulsar`) |
-| `drivers/java/<name>/configuration/*.yaml`, `workloads/`, `payload/`, `local-test/`                                   | Also the framework, whose tests read them                                        |
+| `drivers/java/<name>/configuration/*.yaml`, `drivers/java/<name>/pom.xml`, `workloads/`, `payload/`, `local-test/`    | Also the framework, whose tests read them                                        |
 | `drivers/java/pom.xml`                                                                                                | Every driver, and the distribution                                               |
 | `framework/**`, `bin/**`                                                                                              | The framework and the distribution                                               |
 | `docs/reference/**`                                                                                                   | The SDK and the framework, whose tests read the protocol documents and schemas   |

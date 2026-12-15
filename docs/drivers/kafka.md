@@ -194,7 +194,7 @@ All other properties are passed unchanged to the Kafka client. See the official
 
 ## Shipped configurations
 
-All files in `drivers/java/kafka/` share `replicationFactor: 3`, topic `min.insync.replicas=2`,
+All files in `drivers/java/kafka/configuration/` share `replicationFactor: 3`, topic `min.insync.replicas=2`,
 `bootstrap.servers=localhost:9092`, producer `acks=all`, and consumer `auto.offset.reset=earliest`,
 `enable.auto.commit=false` and `max.partition.fetch.bytes=10485760`. They differ as follows:
 
@@ -338,7 +338,7 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 Source and configuration files:
 
 - Driver source: [`drivers/java/kafka/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kafka/src/main/java/io/github/mihkels/omb/driver/kafka)
-- Shipped configurations: [`drivers/java/kafka/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kafka)
+- Shipped configurations: [`drivers/java/kafka/configuration/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kafka/configuration)
 - Regression driver configs:
   [`kafka.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kafka.yaml),
   [`kafka-lz4.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kafka-lz4.yaml),

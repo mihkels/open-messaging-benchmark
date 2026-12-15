@@ -328,7 +328,7 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 Source and configuration files:
 
 - Driver source: [`drivers/java/kop/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kop/src/main/java/io/github/mihkels/omb/driver/kop)
-- Shipped configurations: [`drivers/java/kop/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kop)
+- Shipped configurations: [`drivers/java/kop/configuration/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kop/configuration)
 - Regression driver configs:
   [`kop-kafka-to-kafka.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kop-kafka-to-kafka.yaml),
   [`kop-kafka-to-pulsar.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kop-kafka-to-pulsar.yaml),

@@ -71,8 +71,9 @@ while IFS= read -r path; do
             else
                 distribution=true drivers=all
             fi
-            # YamlValidationTest reads the sample configurations too
-            if [[ "$path" =~ ^drivers/java/[^/]+/(configuration/)?[^/]+\.yaml$ ]]; then
+            # YamlValidationTest reads the sample configurations too, and finds driver modules by
+            # their pom.xml, so it must also run when a module is added or removed
+            if [[ "$path" =~ ^drivers/java/[^/]+/((configuration/)?[^/]+\.yaml|pom\.xml)$ ]]; then
                 framework=true
             fi
             ;;

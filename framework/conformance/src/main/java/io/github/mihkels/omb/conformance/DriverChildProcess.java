@@ -37,6 +37,9 @@ import org.jspecify.annotations.Nullable;
  */
 final class DriverChildProcess implements AutoCloseable {
     private static final int MAX_PORT_FILE_BYTES = 16;
+    // An absolute path, so a writable PATH entry cannot substitute the binary; present on Linux and
+    // macOS
+    private static final String KILL = "/bin/kill";
 
     private final Process process;
     private final Path workDir;
@@ -104,7 +107,7 @@ final class DriverChildProcess implements AutoCloseable {
         Path logFile =
                 workDir != null
                         ? workDir.resolve("raw.log")
-                        : Files.createTempFile("omb-conformance-raw-", ".log");
+                        : SecureTempFiles.createFile("omb-conformance-raw-", ".log");
         ProcessBuilder builder = buildProcessBuilder(bundle, argv, logFile);
         builder.directory(realBundleDir.toFile());
         Process process = builder.start();
@@ -237,7 +240,7 @@ final class DriverChildProcess implements AutoCloseable {
 
     static void signal(String signalName, long pid) throws IOException, InterruptedException {
         Process kill =
-                new ProcessBuilder("kill", "-" + signalName, Long.toString(pid))
+                new ProcessBuilder(KILL, "-" + signalName, Long.toString(pid))
                         .redirectErrorStream(true)
                         .start();
         if (!kill.waitFor(5, TimeUnit.SECONDS)) {

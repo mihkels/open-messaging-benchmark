@@ -14,8 +14,13 @@
 package io.github.mihkels.omb.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ProtocolResponseValidatorTest {
     private final ProtocolResponseValidator validator = ProtocolResponseValidator.bundled();
@@ -49,5 +54,64 @@ class ProtocolResponseValidatorTest {
         assertThat(validator.validateResponse("/info", "GET", 500, "{}")).isNotEmpty();
         assertThat(validator.validateResponse("/counters-stats", "GET", 200, "{not-json")).isNotEmpty();
         assertThat(validator.validateSchemaJson("UnknownSchema", "{}")).isNotEmpty();
+    }
+
+    @Test
+    void reportsInvalidJsonForNamedSchemas() {
+        assertThat(validator.validateSchemaJson("DriverInfo", "{not-json"))
+                .singleElement()
+                .asString()
+                .startsWith("Invalid JSON for DriverInfo");
+    }
+
+    @Test
+    void validatesInlineResponseSchemasFromASpecificationFile(@TempDir Path tempDir)
+            throws IOException {
+        Path spec = tempDir.resolve("spec.yaml");
+        Files.writeString(
+                spec,
+                """
+                openapi: 3.1.0
+                paths:
+                  /inline:
+                    get:
+                      responses:
+                        '200':
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                                required: [count]
+                                properties:
+                                  count:
+                                    type: integer
+                                  error:
+                                    $ref: '#/components/schemas/Error'
+                components:
+                  schemas:
+                    Error:
+                      type: object
+                      required: [message]
+                      properties:
+                        message:
+                          type: string
+                """);
+        ProtocolResponseValidator custom = ProtocolResponseValidator.fromPath(spec);
+
+        assertThat(custom.validateResponse("/inline", "GET", 200, "{\"count\":1}")).isEmpty();
+        assertThat(custom.validateResponse("/inline", "GET", 200, "{\"count\":\"x\"}"))
+                .singleElement()
+                .asString()
+                .startsWith("GET /inline: ");
+        assertThat(custom.validateResponse("/inline", "GET", 200, "{\"count\":1,\"error\":{}}"))
+                .isNotEmpty();
+        assertThat(custom.validateResponse("/inline", "GET", 200, "{oops")).isNotEmpty();
+    }
+
+    @Test
+    void fromPathFailsForAMissingFile(@TempDir Path tempDir) {
+        assertThatThrownBy(
+                        () -> ProtocolResponseValidator.fromPath(tempDir.resolve("missing.yaml")))
+                .isInstanceOf(IOException.class);
     }
 }

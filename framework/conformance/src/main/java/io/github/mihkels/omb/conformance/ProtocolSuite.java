@@ -14,6 +14,7 @@
 package io.github.mihkels.omb.conformance;
 
 import io.github.mihkels.omb.plugin.PluginBundle;
+import io.github.mihkels.omb.utils.SecureTempFiles;
 import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.utils.payload.MessageHeaders;
 import io.github.mihkels.omb.utils.payload.PayloadTemplates;
@@ -120,7 +121,7 @@ final class ProtocolSuite {
         List<String> clauses = List.of("PROTO-LAUNCH-01");
         Path tempDir = null;
         try {
-            tempDir = Files.createTempDirectory("omb-proto-flags-");
+            tempDir = SecureTempFiles.createDirectory("omb-proto-flags-");
             Path port = tempDir.resolve("port");
             Path token = tempDir.resolve("token");
             Files.writeString(token, "dGVzdC10b2tlbg", StandardCharsets.UTF_8);

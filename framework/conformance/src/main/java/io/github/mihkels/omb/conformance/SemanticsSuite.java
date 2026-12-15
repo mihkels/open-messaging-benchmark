@@ -15,6 +15,7 @@ package io.github.mihkels.omb.conformance;
 
 import io.github.mihkels.omb.Workload;
 import io.github.mihkels.omb.plugin.PluginBundle;
+import io.github.mihkels.omb.utils.SecureTempFiles;
 import io.github.mihkels.omb.utils.distributor.KeyDistribution;
 import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.utils.payload.MessageHeaders;
@@ -202,7 +203,7 @@ final class SemanticsSuite {
                         "SEM-RATE-03", "SEM-RATE-04", "SEM-LAT-01", "SEM-LAT-02", "SEM-LAT-03", "SEM-LAT-04");
         Path tempConfig = null;
         try (ProcessWorker worker = new ProcessWorker(bundle.directory())) {
-            tempConfig = Files.createTempFile("omb-sigstop-driver-", ".yaml");
+            tempConfig = SecureTempFiles.createFile("omb-sigstop-driver-", ".yaml");
             Files.writeString(tempConfig, driverYaml);
             worker.initializeDriver(tempConfig);
             List<String> topics = worker.createTopics(new TopicsInfo(1, 1));

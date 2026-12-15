@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Runs the full conformance kit against {@code sdk/java/loopback/target/omb-plugin} and verifies
@@ -113,6 +115,90 @@ class ConformanceKitTest {
         assertThat(ConformanceMain.execute()).isEqualTo(2);
         assertThat(ConformanceMain.execute("--unknown")).isEqualTo(2);
         assertThat(ConformanceMain.execute("--help")).isZero();
+    }
+
+    @Test
+    void brokerModeReportsAnUnreadableDriverConfig(@TempDir Path tempDir) throws IOException {
+        Path bundle = resolveLoopbackBundle();
+        ConformanceReport report = new ConformanceKit().runBroker(bundle, tempDir.resolve("missing.yaml"));
+        assertThat(report.passed()).isFalse();
+        assertThat(report.failedChecks()).extracting(CheckResult::id).containsExactly("broker-config-read");
+    }
+
+    @Test
+    void bundleThatExitsImmediatelyFailsEveryCheck(@TempDir Path tempDir) throws IOException {
+        Path bundle = scriptBundle(tempDir, "crashing", "echo crashing >&2\nexit 3\n");
+        ConformanceReport report = new ConformanceKit().runLoopback(bundle);
+        assertThat(report.passed()).isFalse();
+        assertThat(report.failedChecks())
+                .extracting(CheckResult::id)
+                .contains("proto-launch-flags", "sem-sigstop-stall");
+        assertThat(report.formatSummary()).contains("FAIL");
+        assertThat(ConformanceMain.execute("--bundle", bundle.toString())).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "not-a-port", "70000", "12345678901234567"})
+    void bundleWithAnInvalidPortFileFailsStartupChecks(String portFileContent, @TempDir Path tempDir)
+            throws IOException {
+        Path bundle =
+                scriptBundle(
+                        tempDir,
+                        "bad-port",
+                        """
+                        ports=0; tokens=0; port_file=""
+                        while [ $# -gt 0 ]; do
+                          case "$1" in
+                            --port-file) ports=$((ports + 1)); port_file="$2"; shift 2 ;;
+                            --token-file) tokens=$((tokens + 1)); shift 2 ;;
+                            *) shift ;;
+                          esac
+                        done
+                        if [ "$ports" -ne 1 ] || [ "$tokens" -ne 1 ]; then exit 2; fi
+                        printf '%s' '"""
+                                + portFileContent
+                                + """
+                        ' > "$port_file.tmp"
+                        mv "$port_file.tmp" "$port_file"
+                        exec cat > /dev/null
+                        """);
+        ConformanceReport report = new ConformanceKit().runBroker(bundle, loopbackConfig(tempDir));
+        assertThat(report.passed()).isFalse();
+        assertThat(report.failedChecks()).extracting(CheckResult::id).doesNotContain("proto-launch-flags");
+    }
+
+    private static Path loopbackConfig(Path tempDir) throws IOException {
+        Path config = tempDir.resolve("loopback.yaml");
+        Files.writeString(
+                config,
+                """
+                driver: loopback
+                driverClass: io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver
+                mode: sync
+                """);
+        return config;
+    }
+
+    private static Path scriptBundle(Path tempDir, String id, String script) throws IOException {
+        Path bundle = tempDir.resolve(id + "-bundle");
+        Path bin = bundle.resolve("bin");
+        Files.createDirectories(bin);
+        Files.writeString(
+                bundle.resolve("plugin.yaml"),
+                """
+                descriptorVersion: 2
+                id: %s
+                version: 0.0.1-test
+                protocolVersion: 1
+                command:
+                  - bin/run.sh
+                description: Faulty fixture
+                """
+                        .formatted(id));
+        Path runSh = bin.resolve("run.sh");
+        Files.writeString(runSh, "#!/usr/bin/env bash\n" + script);
+        Files.setPosixFilePermissions(runSh, PosixFilePermissions.fromString("rwxr-xr-x"));
+        return bundle;
     }
 
     private static Path createFaultyBundle(Path tempDir) throws IOException {

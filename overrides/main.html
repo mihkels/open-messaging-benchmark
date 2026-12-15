@@ -28,6 +28,7 @@
 {% endblock %}
 
 {% block outdated %}
-  You are reading the documentation of a version that is not the latest release.
-  <a href="{{ '../' ~ base_url }}"><strong>Go to the latest release.</strong></a>
+  These docs are for an older or unreleased version.
+  {#- The unversioned path redirects to this page in the latest release. -#}
+  <a href="{{ '../' ~ base_url ~ '/' ~ page.url }}">Read this page in the latest release</a>
 {% endblock %}

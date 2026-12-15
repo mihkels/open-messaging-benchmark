@@ -5,10 +5,12 @@
 #
 # <version> is "dev" (built from main) or a release such as 0.7.0. Layout of <pages-dir>:
 #
-#   versions.json   read by the theme's version selector (mike format)
-#   latest/         the newest release, the only indexed copy
-#   X.Y.Z/          every release
-#   dev/            main, not released yet
+#   versions.json       read by the theme's version selector (mike format)
+#   latest/             the newest release, the only indexed copy of the docs
+#   X.Y.Z/              every release
+#   dev/                main, not released yet
+#   index.html, blog/   the landing page and blog, built from main and not versioned; their
+#                       copies inside the version directories redirect here
 #   everything else redirects to latest/ (dev/ until the first release), so links to the
 #   unversioned site that existed before 0.7.0 keep working
 #
@@ -22,6 +24,24 @@ base=$(sed -n 's/^site_url: *//p' mkdocs.yml)
 base=${base%/}/
 
 trap 'rm -f mkdocs.version.yml' EXIT
+
+# stub <file> <url>: a page that redirects to <url>
+stub() {
+  mkdir -p "$(dirname "$1")"
+  cat > "$1" <<EOF
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Redirecting</title>
+<link rel="canonical" href="$2">
+<meta http-equiv="refresh" content="0; url=$2">
+<script>location.replace("$2" + location.search + location.hash)</script>
+</head>
+<body><a href="$2">$2</a></body>
+</html>
+EOF
+}
 
 # build <directory> <noindex>
 build() {
@@ -41,6 +61,10 @@ EOF
   rm site/llms.txt.bak site/llms-full.txt.bak
   rm -rf "${pages:?}/$1"
   cp -R site "$pages/$1"
+  stub "$pages/$1/index.html" "$base"
+  (cd "$pages/$1" && find blog -name index.html) | while read -r page; do
+    stub "$pages/$1/$page" "${base}${page%index.html}"
+  done
 }
 
 versions="$pages/versions.json"
@@ -49,6 +73,13 @@ versions="$pages/versions.json"
 if [[ $version == dev ]]; then
   # Until the first release dev/ is the only copy, so it stays indexed.
   build dev "$([[ -d $pages/latest ]] && echo true || echo false)"
+  # The landing page and blog at the root come from main and have no version selector.
+  zensical build --clean --strict
+  for path in index.html 404.html blog assets search.json rss.xsl \
+    feed_rss_created.xml feed_rss_updated.xml feed_json_created.json feed_json_updated.json; do
+    rm -rf "${pages:?}/$path"
+    cp -R "site/$path" "$pages/$path"
+  done
 else
   build "$version" true
   newest=$( { jq -r '.[].version | select(. != "dev")' "$versions"; echo "$version"; } | sort -V | tail -1)
@@ -65,26 +96,12 @@ jq --arg v "$version" --argjson dev "$([[ -d $pages/dev ]] && echo true || echo 
 ' "$versions" > "$versions.tmp"
 mv "$versions.tmp" "$versions"
 
-# Redirect the unversioned paths to the default version.
+# Redirect the unversioned docs paths to the default version. The landing page and blog stay.
 target=dev
 [[ -d $pages/latest ]] && target=latest
-cp "$pages/$target/404.html" "$pages/404.html"
 (cd "$pages/$target" && find . -name index.html) | while read -r page; do
   dir=${page#./}
   dir=${dir%index.html}
-  url="${base}${target}/${dir}"
-  mkdir -p "$pages/$dir"
-  cat > "$pages/${dir}index.html" <<EOF
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Redirecting</title>
-<link rel="canonical" href="$url">
-<meta http-equiv="refresh" content="0; url=$url">
-<script>location.replace("$url" + location.search + location.hash)</script>
-</head>
-<body><a href="$url">$url</a></body>
-</html>
-EOF
+  [[ -z $dir || $dir == blog/* ]] && continue
+  stub "$pages/${dir}index.html" "${base}${target}/${dir}"
 done

@@ -19,9 +19,10 @@ import (
 	"testing"
 )
 
-// Find returns the path of rel, relative to the repository root, searching upward from the working
-// directory. Inside the repository checkout a missing file fails the test. Outside it, as in the
-// module cache when a consumer runs go test all, the file is not shipped and the test is skipped.
+// Find returns the path of rel, relative to the repository root. The repository root is two levels
+// above the nearest go.mod when that module sits at sdk/go, as in the checkout. A missing file there
+// fails the test. Any other layout, such as the module cache (sdk/go@vX.Y.Z) when a consumer runs
+// go test all, does not ship the file or its executable bits, so the test is skipped.
 func Find(t *testing.T, rel string) string {
 	t.Helper()
 	dir, err := os.Getwd()
@@ -29,17 +30,21 @@ func Find(t *testing.T, rel string) string {
 		t.Fatal(err)
 	}
 	for {
-		candidate := filepath.Join(dir, rel)
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-		if _, err := os.Stat(filepath.Join(dir, "sdk", "go", "go.mod")); err == nil {
-			t.Fatalf("cannot locate repository file %s", rel)
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			break
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			t.Skipf("repository file %s is not available outside the repository checkout", rel)
+			t.Fatal("cannot locate go.mod")
 		}
 		dir = parent
 	}
+	if filepath.Base(dir) != "go" || filepath.Base(filepath.Dir(dir)) != "sdk" {
+		t.Skipf("repository file %s is not available outside the repository checkout", rel)
+	}
+	candidate := filepath.Join(dir, "..", "..", rel)
+	if _, err := os.Stat(candidate); err != nil {
+		t.Fatalf("cannot locate repository file %s: %v", rel, err)
+	}
+	return filepath.Clean(candidate)
 }

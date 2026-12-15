@@ -66,10 +66,16 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           version="${TAG#v}"
-          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+          body=$(mktemp)
+          status=$(curl -sS -o "$body" -w '%{http_code}' \
             -A "open-messaging-benchmark-ci (https://github.com/mihkels/open-messaging-benchmark)" \
             "https://crates.io/api/v1/crates/omb-sdk/${version}")
           if [[ "$status" == "200" ]]; then
+            # A yanked version still answers 200, but Cargo will not resolve it for new projects.
+            if [[ "$(jq -r '.version.yanked' "$body")" != "false" ]]; then
+              echo "omb-sdk ${version} is yanked on crates.io; restore it with cargo yank --undo --version ${version} omb-sdk" >&2
+              exit 1
+            fi
             echo "omb-sdk ${version} is already published on crates.io; skipping" >> "$GITHUB_STEP_SUMMARY"
             echo "published=true" >> "$GITHUB_OUTPUT"
           elif [[ "$status" == "404" ]]; then

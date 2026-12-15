@@ -94,8 +94,9 @@ hand.
    (the app's App ID or Client ID) and secret `RELEASE_APP_PRIVATE_KEY`. The app token is needed
    because pull requests and tags created with `GITHUB_TOKEN` do not trigger workflows, and
    `Publish SDKs` uses it to push `sdk/go/vX.Y.Z` tags on release tags.
-4. **Rulesets**: protect `main` (pull requests, required checks) and `v*` tags (only maintainers
-   and the release app may create them).
+4. **Rulesets**: protect `main` (pull requests, required checks), and `v*` and `sdk/go/v*` tags
+   (only maintainers and the release app may create, update or delete them). The `sdk/go/v*` rule
+   keeps Go module versions tied to the release workflow.
 5. **Actions settings**: workflow permissions read-only by default, and approval required for
    workflows from fork pull requests.
 6. **Security**: enable code scanning and private vulnerability reporting.

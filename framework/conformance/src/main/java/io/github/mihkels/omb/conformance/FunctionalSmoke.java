@@ -20,6 +20,7 @@ import io.github.mihkels.omb.worker.Worker;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
+import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import java.io.IOException;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.HdrHistogram.Histogram;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.dataformat.yaml.YAMLFactory;
 
@@ -38,6 +40,7 @@ import tools.jackson.dataformat.yaml.YAMLFactory;
 public final class FunctionalSmoke {
     private static final int MESSAGES_PER_TOPIC = 10;
     private static final Duration DELIVERY_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(10);
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -149,19 +152,46 @@ public final class FunctionalSmoke {
 
             long minimumSent = minimumMessages(workload);
             long minimumReceived = minimumSent * workload.subscriptionsPerTopic;
-            CountersStats stats =
-                    awaitMessages(worker, baseline, minimumSent, minimumReceived, deadline, "smoke messages");
-            double latency = worker.getCumulativeLatencies().endToEndLatency.getMean() / 1000.0;
+            awaitMessages(worker, baseline, minimumSent, minimumReceived, deadline, "smoke messages");
+            // Stop new sends and let in-flight ones arrive, so the totals can be compared for loss
+            worker.setPhase(RunPhase.DELIVERY_DRAIN);
+            CountersStats stats = awaitDrain(worker, workload);
+            Histogram endToEnd = worker.getCumulativeLatencies().endToEndLatency;
             return new SmokeResult(
                     stats.messagesSent() - baseline.messagesSent(),
                     stats.messageSendErrors() - baseline.messageSendErrors(),
                     stats.messagesReceived() - baseline.messagesReceived(),
-                    latency,
+                    endToEnd.getMean() / 1000.0,
                     stats.delivered() - baseline.delivered(),
-                    stats.duplicated() - baseline.duplicated());
+                    stats.duplicated() - baseline.duplicated(),
+                    stats.verifiedSent() - baseline.verifiedSent(),
+                    endToEnd.getTotalCount());
         } finally {
             worker.stopAll();
         }
+    }
+
+    // Waits until the counters settle with every send received, or DRAIN_TIMEOUT; never fails, so
+    // callers see what was lost
+    @SuppressWarnings("java:S2925") // polls remote worker counters; no completion signal exists
+    private static CountersStats awaitDrain(Worker worker, Workload workload)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + DRAIN_TIMEOUT.toNanos();
+        CountersStats previous = worker.getCountersStats();
+        while (System.nanoTime() < deadline) {
+            TimeUnit.MILLISECONDS.sleep(100);
+            CountersStats current = worker.getCountersStats();
+            boolean received =
+                    workload.verifyDelivery
+                            ? current.delivered() >= current.verifiedSent() * workload.subscriptionsPerTopic
+                            : current.messagesReceived()
+                                    >= current.messagesSent() * workload.subscriptionsPerTopic;
+            if (received && current.equals(previous)) {
+                return current;
+            }
+            previous = current;
+        }
+        return previous;
     }
 
     @SuppressWarnings("java:S2925") // polls remote worker counters; no completion signal exists

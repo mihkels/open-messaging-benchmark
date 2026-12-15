@@ -22,6 +22,8 @@ package io.github.mihkels.omb.conformance;
  * @param endToEndLatencyMillis mean end-to-end latency
  * @param delivered stamped messages received for the first time; zero unless {@code verifyDelivery}
  * @param duplicated stamped messages received again; zero unless {@code verifyDelivery}
+ * @param verifiedSent stamped messages acknowledged; zero unless {@code verifyDelivery}
+ * @param endToEndSamples end-to-end latency samples behind the mean
  */
 public record SmokeResult(
         long messagesSent,
@@ -29,13 +31,15 @@ public record SmokeResult(
         long messagesReceived,
         double endToEndLatencyMillis,
         long delivered,
-        long duplicated) {
+        long duplicated,
+        long verifiedSent,
+        long endToEndSamples) {
 
     public SmokeResult(
             long messagesSent,
             long messageSendErrors,
             long messagesReceived,
             double endToEndLatencyMillis) {
-        this(messagesSent, messageSendErrors, messagesReceived, endToEndLatencyMillis, 0, 0);
+        this(messagesSent, messageSendErrors, messagesReceived, endToEndLatencyMillis, 0, 0, 0, 0);
     }
 }

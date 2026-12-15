@@ -60,7 +60,9 @@ import tools.jackson.databind.node.ObjectNode;
  *   <li>{@code nth}: {@code 0} for every matching call, otherwise only that call (1-based)
  *   <li>{@code action}: {@code json:/pointer=<json>} replaces a response field, {@code
  *       status:<code>} replaces the status, {@code header:<name>=<value>} replaces a response
- *       header, {@code capture:/field=<json>} rewrites every capture file record
+ *       header, {@code body:<text>} replaces the response body, {@code
+ *       capture:/field=<json>} rewrites every capture file record, and {@code
+ *       capture@<n>:/field=<json>} only the n-th (0-based) load record
  * </ul>
  *
  * <p>{@code --keep-token-file} leaves the token file in place, violating PROTO-LAUNCH-03, and
@@ -245,8 +247,12 @@ public final class FaultProxyDriverMain {
                     } else if (action.startsWith("header:")) {
                         String[] header = action.substring("header:".length()).split("=", 2);
                         headers.put(header[0], header[1]);
-                    } else if (action.startsWith("capture:")) {
-                        rewriteCapture(action.substring("capture:".length()));
+                    } else if (action.startsWith("body:")) {
+                        responseBody = action.substring("body:".length()).getBytes(StandardCharsets.UTF_8);
+                    } else if (action.startsWith("capture")) {
+                        int colon = action.indexOf(':');
+                        int only = colon > 8 ? Integer.parseInt(action.substring(8, colon)) : -1;
+                        rewriteCapture(action.substring(colon + 1), only);
                     }
                 }
                 headers.forEach(exchange.getResponseHeaders()::set);
@@ -259,7 +265,7 @@ public final class FaultProxyDriverMain {
             }
         }
 
-        private void rewriteCapture(String assignment) throws IOException {
+        private void rewriteCapture(String assignment, int only) throws IOException {
             String yaml = initYaml.get();
             Matcher matcher = CAPTURE_FILE.matcher(yaml == null ? "" : yaml);
             if (!matcher.find()) {
@@ -267,14 +273,18 @@ public final class FaultProxyDriverMain {
             }
             Path capture = Path.of(matcher.group(1));
             List<String> lines = new ArrayList<>();
+            int index = 0;
             for (String line : Files.readAllLines(capture)) {
                 // Readiness probe records stay intact so the kit still recognizes and skips them
+                boolean load = !line.isBlank() && !line.contains(PROBE_STAMP);
+                boolean rewrite = load && (only < 0 || only == index);
+                index += load ? 1 : 0;
                 lines.add(
-                        line.isBlank() || line.contains(PROBE_STAMP)
-                                ? line
-                                : new String(
+                        rewrite
+                                ? new String(
                                         setField(line.getBytes(StandardCharsets.UTF_8), assignment),
-                                        StandardCharsets.UTF_8));
+                                        StandardCharsets.UTF_8)
+                                : line);
             }
             Files.write(capture, lines);
         }

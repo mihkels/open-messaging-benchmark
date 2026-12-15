@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 import org.HdrHistogram.Histogram;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -39,6 +40,7 @@ class FaultCaseTest {
     private static final String CUMULATIVE = "*|GET /cumulative-latencies|";
     private static final String AFTER_STOP = "#3|GET /counters-stats|0|";
     private static final String STOP_ALL = "|POST /stop-all|0|capture:";
+    private static final String ASYNC_INIT = "mode: async|POST /initialize-driver|0|";
 
     /** The part of the kit a case runs, and what a detected fault looks like there. */
     enum Target {
@@ -118,6 +120,8 @@ class FaultCaseTest {
                 of(Target.REORDERING, COUNTERS + "0|json:/outOfOrder=99999"),
                 of(Target.DROP_STAMP, COUNTERS + "0|json:/messagesReceived=99999"),
                 of(Target.DROP_STAMP, COUNTERS + "0|json:/delivered=99999"),
+                of(Target.CAPTURE, "roundrobin.ndjson" + STOP_ALL + "/key=\"AAAAAAAAAA\""),
+                of(Target.CAPTURE, "roundrobin.ndjson|POST /stop-all|0|capture@10000:/key=\"AAAAAAAAAA\""),
                 of(Target.CAPTURE, "randomnano.ndjson" + STOP_ALL + "/key=\"not base64!\""),
                 of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/key=\"bad\""),
                 of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/payloadLength=1"),
@@ -125,6 +129,15 @@ class FaultCaseTest {
                 of(
                         Target.CAPTURE,
                         "zipf-headers.ndjson" + STOP_ALL + "/headers={\"a\":\"!\",\"b\":\"x\",\"c\":\"y\"}"),
+                of(
+                        Target.CAPTURE,
+                        "zipf-headers.ndjson"
+                                + STOP_ALL
+                                + "/headers={\"omb_h0\":\"aaaaaa\",\"omb_h1\":\"bbbbbb\",\"omb_h2\":\"cccccc\"}"),
+                of(
+                        Target.CAPTURE,
+                        "zipf-headers.ndjson|POST /stop-all|0|capture@64:/headers/omb_h0=\"zzzzzz\""),
+                of(Target.STATS_ERRORS, ASYNC_INIT + "status:400"),
                 of(Target.STATS_ERRORS, PERIOD + "1|json:/messagesSent=0"),
                 of(Target.STATS_ERRORS, PERIOD + "1|json:/messageSendErrors=0"),
                 of(Target.STATS_ERRORS, PERIOD + "1|json:/messagesSent=99999"),
@@ -176,6 +189,24 @@ class FaultCaseTest {
                             .isInstanceOf(IllegalStateException.class);
             default -> throw new IllegalArgumentException("Unknown target " + target);
         }
+    }
+
+    @Test
+    void statsCheckRunsInSyncModeWhenAsyncIsRejected(@TempDir Path tempDir) throws Exception {
+        PluginBundle bundle =
+                PluginBundle.load(
+                        FaultInjectionConformanceTest.proxyBundle(
+                                tempDir,
+                                List.of(
+                                        "--fault",
+                                        ASYNC_INIT + "status:400",
+                                        "--fault",
+                                        ASYNC_INIT
+                                                + "body:{\"kind\":\"invalid_request\","
+                                                + "\"message\":\"async unsupported\"}")));
+        CheckResult result = new SemanticsSuite(VALIDATOR).checkResetStatsAndAsyncSendErrors(bundle);
+        assertThat(result.passed()).as(result::toString).isTrue();
+        assertThat(result.clauses()).doesNotContain("SEM-STAT-03").contains("SEM-STAT-04");
     }
 
     private static void assertFails(CheckResult result) {

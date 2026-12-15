@@ -182,7 +182,7 @@ final class ProtocolSuite {
             if (!child.isTokenFileDeleted()) {
                 return CheckResult.fail(
                         "proto-handshake",
-                        "Repeated --tag, token deletion, loopback bind, atomic port write",
+                        "Repeated --tag, token deletion, loopback bind, port file",
                         clauses,
                         "Token file was not deleted after startup: " + child.tokenFile());
             }
@@ -192,7 +192,7 @@ final class ProtocolSuite {
             verifyNotBoundOnNonLoopback(child.port());
             return CheckResult.pass(
                     "proto-handshake",
-                    "Repeated --tag, token deletion, loopback bind, atomic port write",
+                    "Repeated --tag, token deletion, loopback bind, port file",
                     clauses,
                     "Bound 127.0.0.1:" + child.port() + ", token file deleted, --tag flags accepted");
         } catch (Exception e) {
@@ -201,7 +201,7 @@ final class ProtocolSuite {
             }
             return CheckResult.fail(
                     "proto-handshake",
-                    "Repeated --tag, token deletion, loopback bind, atomic port write",
+                    "Repeated --tag, token deletion, loopback bind, port file",
                     clauses,
                     describe(e));
         }

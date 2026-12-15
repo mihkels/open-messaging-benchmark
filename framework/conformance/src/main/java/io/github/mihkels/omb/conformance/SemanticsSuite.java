@@ -25,6 +25,7 @@ import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
 import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.ErrorResponse;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunPhase;
@@ -32,6 +33,7 @@ import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -40,7 +42,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -64,6 +65,8 @@ final class SemanticsSuite {
     private static final Pattern BASE64URL_KEY_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{10}$");
     private static final Pattern ZIPF_KEY_PATTERN = Pattern.compile("^zipf-([0-9]|[1-4][0-9])$");
     private static final Pattern ALPHANUMERIC_HEADER_PATTERN = Pattern.compile("^[0-9A-Za-z]{6}$");
+    private static final int KEY_POOL_SIZE = 10_000;
+    private static final int HEADER_MAP_COUNT = 64;
 
     private final ProtocolResponseValidator validator;
 
@@ -427,7 +430,6 @@ final class SemanticsSuite {
                         "SEM-VER-04",
                         "SEM-VER-05",
                         "SEM-VER-06",
-                        "SEM-VER-07",
                         "SEM-VER-08");
         try {
             verifyCleanDeliveryAndStamps(bundle);
@@ -651,7 +653,8 @@ final class SemanticsSuite {
                     runCaptureScenario(
                             bundle,
                             "nokey.ndjson",
-                            new ProducerWorkAssignment(List.of(new byte[32]), 80.0, KeyDistributorType.NO_KEY));
+                            new ProducerWorkAssignment(List.of(new byte[32]), 80.0, KeyDistributorType.NO_KEY),
+                            1);
             if (noKeyRecords.isEmpty() || noKeyRecords.stream().anyMatch(r -> !r.path("key").isNull())) {
                 return CheckResult.fail(
                         "sem-msg-capture",
@@ -665,7 +668,8 @@ final class SemanticsSuite {
                             bundle,
                             "roundrobin.ndjson",
                             new ProducerWorkAssignment(
-                                    List.of(new byte[32]), 80.0, KeyDistributorType.KEY_ROUND_ROBIN));
+                                    List.of(new byte[32]), 20_000.0, KeyDistributorType.KEY_ROUND_ROBIN),
+                            KEY_POOL_SIZE + 1);
             if (roundRobinRecords.isEmpty()
                     || roundRobinRecords.stream()
                             .anyMatch(
@@ -676,13 +680,24 @@ final class SemanticsSuite {
                         clauses,
                         "KEY_ROUND_ROBIN key format mismatch");
             }
+            List<String> keys = roundRobinRecords.stream().map(r -> r.path("key").asString()).toList();
+            if (!cyclesWithPeriod(keys, KEY_POOL_SIZE)) {
+                return CheckResult.fail(
+                        "sem-msg-capture",
+                        "Keys, headers, and weighted payloads verified via captureFile",
+                        clauses,
+                        "KEY_ROUND_ROBIN must cycle through "
+                                + KEY_POOL_SIZE
+                                + " distinct pool keys in send order and wrap around");
+            }
 
             List<JsonNode> randomNanoRecords =
                     runCaptureScenario(
                             bundle,
                             "randomnano.ndjson",
                             new ProducerWorkAssignment(
-                                    List.of(new byte[32]), 80.0, KeyDistributorType.RANDOM_NANO));
+                                    List.of(new byte[32]), 80.0, KeyDistributorType.RANDOM_NANO),
+                            1);
             if (randomNanoRecords.isEmpty()
                     || randomNanoRecords.stream()
                             .anyMatch(
@@ -700,12 +715,13 @@ final class SemanticsSuite {
                             "zipf-headers.ndjson",
                             new ProducerWorkAssignment(
                                     PayloadTemplates.of(List.of(new byte[32], new byte[64]), new int[] {3, 0}),
-                                    100.0,
+                                    2_000.0,
                                     KeyDistributorType.ZIPFIAN,
                                     new KeyDistribution(50, 0.99),
                                     false,
                                     new MessageHeaders(3, 6),
-                                    false));
+                                    false),
+                            2L * HEADER_MAP_COUNT);
             if (zipfHeadersWeights.isEmpty()) {
                 return CheckResult.fail(
                         "sem-msg-capture",
@@ -713,7 +729,7 @@ final class SemanticsSuite {
                         clauses,
                         "Zipfian + headers capture was empty");
             }
-            Set<String> distinctHeaderMaps = new HashSet<>();
+            List<JsonNode> headerMaps = new ArrayList<>();
             for (JsonNode r : zipfHeadersWeights) {
                 String key = r.path("key").asString("");
                 if (!ZIPF_KEY_PATTERN.matcher(key).matches()) {
@@ -748,14 +764,16 @@ final class SemanticsSuite {
                                 "Invalid header omb_h" + h + ": " + val);
                     }
                 }
-                distinctHeaderMaps.add(headers.toString());
+                headerMaps.add(headers);
             }
-            if (distinctHeaderMaps.size() > 64) {
+            if (!cyclesWithPeriod(headerMaps, HEADER_MAP_COUNT)) {
                 return CheckResult.fail(
                         "sem-msg-capture",
                         "Keys, headers, and weighted payloads verified via captureFile",
                         clauses,
-                        "Expected <= 64 pre-generated header maps, saw " + distinctHeaderMaps.size());
+                        "Header maps must cycle through "
+                                + HEADER_MAP_COUNT
+                                + " distinct pre-generated maps in send order (sentIndex mod 64)");
             }
 
             return CheckResult.pass(
@@ -775,8 +793,24 @@ final class SemanticsSuite {
         }
     }
 
+    // One producer's values: the first `period` are distinct, then each repeats the one a period back
+    private static <T> boolean cyclesWithPeriod(List<T> values, int period) {
+        if (values.size() <= period || new HashSet<>(values.subList(0, period)).size() != period) {
+            return false;
+        }
+        for (int i = period; i < values.size(); i++) {
+            if (!values.get(i).equals(values.get(i - period))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private List<JsonNode> runCaptureScenario(
-            PluginBundle bundle, String captureName, ProducerWorkAssignment assignment)
+            PluginBundle bundle,
+            String captureName,
+            ProducerWorkAssignment assignment,
+            long minimumLoadSends)
             throws IOException, InterruptedException {
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {
@@ -789,6 +823,15 @@ final class SemanticsSuite {
             client.resetStats();
             client.startLoad(assignment);
             Thread.sleep(250);
+            // counters-stats messagesSent includes the one readiness probe
+            long deadline = System.nanoTime() + SETTLE_TIMEOUT.toNanos();
+            while (client.countersStats().messagesSent() <= minimumLoadSends) {
+                if (System.nanoTime() >= deadline) {
+                    throw new IllegalStateException(
+                            "Timed out waiting for " + minimumLoadSends + " sends into " + captureName);
+                }
+                TimeUnit.MILLISECONDS.sleep(25);
+            }
             client.setPhase(RunPhase.DELIVERY_DRAIN);
             Thread.sleep(100);
             client.stopAll();
@@ -802,12 +845,17 @@ final class SemanticsSuite {
                 ConformanceDriverClient client = clientFor(child)) {
             client.initializeDriver(driverYaml);
             List<String> topics = client.createTopics(new TopicsInfo(1, 1));
-            setupTopic(client, topics.getFirst(), 1, false);
+            setupTopic(client, topics.getFirst(), 1, true);
             client.resetStats();
 
             client.pauseConsumers();
             client.startLoad(
-                    new ProducerWorkAssignment(List.of(new byte[32]), 40.0, KeyDistributorType.NO_KEY));
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[32]), null),
+                            40.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            true));
             Thread.sleep(350);
             CountersStats paused = client.countersStats();
             Thread.sleep(200);
@@ -835,12 +883,30 @@ final class SemanticsSuite {
                     },
                     SETTLE_TIMEOUT,
                     "resume-consumers delivery flow");
+            // Messages acknowledged while paused must still arrive once the backlog drains
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            CountersStats drained =
+                    awaitQuiescentStats(
+                            client,
+                            s -> s.verifiedSent() > 0 && s.delivered() >= s.verifiedSent(),
+                            "pause/resume delivery drain");
+            if (drained.delivered() != drained.verifiedSent() || drained.duplicated() != 0) {
+                return CheckResult.fail(
+                        "sem-pause-resume",
+                        "Pause/resume consumer backpressure",
+                        clauses,
+                        "Messages lost or duplicated across pause/resume: " + drained);
+            }
             client.stopAll();
             return CheckResult.pass(
                     "sem-pause-resume",
                     "Pause/resume consumer backpressure",
                     clauses,
-                    "Delivery paused (" + stillPaused.messagesReceived() + ") and resumed cleanly");
+                    "Delivery paused ("
+                            + stillPaused.messagesReceived()
+                            + "), resumed, and drained all "
+                            + drained.verifiedSent()
+                            + " verified sends");
         } catch (Exception e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -852,16 +918,17 @@ final class SemanticsSuite {
 
     CheckResult checkResetStatsAndAsyncSendErrors(PluginBundle bundle) {
         List<String> clauses =
-                List.of(
-                        "SEM-STAT-01",
-                        "SEM-STAT-02",
-                        "SEM-STAT-03",
-                        "SEM-STAT-04",
-                        "SEM-STAT-05",
-                        "SEM-LAT-06");
+                new ArrayList<>(
+                        List.of(
+                                "SEM-STAT-01",
+                                "SEM-STAT-02",
+                                "SEM-STAT-03",
+                                "SEM-STAT-04",
+                                "SEM-STAT-05",
+                                "SEM-LAT-06"));
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {
-            client.initializeDriver(
+            String asyncYaml =
                     ConformanceKit.loopbackYaml(
                             bundle,
                             """
@@ -869,7 +936,25 @@ final class SemanticsSuite {
                             queueCapacity: 1
                             threads: 1
                             delayMillis: 40
-                            """));
+                            """);
+            ConformanceDriverClient.HttpResult init =
+                    client.rawPost(
+                            "/initialize-driver",
+                            client.bearer(),
+                            ConformanceDriverClient.YAML_CONTENT_TYPE,
+                            asyncYaml.getBytes(StandardCharsets.UTF_8));
+            // A driver may reject async mode with 400 invalid_request; check the rest in sync mode
+            boolean async = init.statusCode() != 400;
+            if (!async) {
+                ConformanceDriverClient.assertValidErrorResponse(
+                        "POST", "/initialize-driver", init, 400, ErrorResponse.Kind.INVALID_REQUEST);
+                clauses.remove("SEM-STAT-03");
+                client.stopAll();
+                client.initializeDriver(ConformanceKit.loopbackYaml(bundle, "mode: sync\n"));
+            } else if (init.statusCode() != 200) {
+                throw new IllegalStateException(
+                        "POST /initialize-driver failed with status " + init.statusCode() + ": " + init.body());
+            }
             List<String> topics = client.createTopics(new TopicsInfo(1, 1));
             setupTopic(client, topics.getFirst(), 1, false);
             client.resetStats();
@@ -882,8 +967,8 @@ final class SemanticsSuite {
 
             PeriodStats period1 = client.periodStats();
             if (period1.messagesSent() <= 0
-                    || period1.messageSendErrors() <= 0
-                    || period1.sendErrorReasons().isEmpty()) {
+                    || (async
+                            && (period1.messageSendErrors() <= 0 || period1.sendErrorReasons().isEmpty()))) {
                 return CheckResult.fail(
                         "sem-stats-errors",
                         "Async send errors, sendErrorReasons retention, and reset-stats preservation",
@@ -904,7 +989,7 @@ final class SemanticsSuite {
             PeriodStats period2 = client.periodStats();
             if (period2.messagesSent() != 0
                     || period2.messageSendErrors() != 0
-                    || period2.sendErrorReasons().isEmpty()) {
+                    || (async && period2.sendErrorReasons().isEmpty())) {
                 return CheckResult.fail(
                         "sem-stats-errors",
                         "Async send errors, sendErrorReasons retention, and reset-stats preservation",
@@ -965,7 +1050,7 @@ final class SemanticsSuite {
                     "sendErrors="
                             + beforeReset.messageSendErrors()
                             + ", sendErrorReasons retained across period-stats and cleared by reset-stats");
-        } catch (Exception e) {
+        } catch (IOException | InterruptedException | RuntimeException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
@@ -985,7 +1070,6 @@ final class SemanticsSuite {
                         "SEM-VER-03",
                         "SEM-VER-04",
                         "SEM-VER-06",
-                        "SEM-VER-07",
                         "SEM-VER-08",
                         "SEM-LAT-05",
                         "SEM-MSG-07");
@@ -1004,11 +1088,14 @@ final class SemanticsSuite {
 
             SmokeResult result = FunctionalSmoke.run(worker, workload, Duration.ofSeconds(30));
             long min = FunctionalSmoke.minimumMessages(workload);
+            // FunctionalSmoke drains before stop-all, so every verified send must have arrived once
             if (result.messagesSent() < min
                     || result.messagesReceived() < min
                     || result.messageSendErrors() != 0
-                    || result.delivered() < min
+                    || result.verifiedSent() < min
+                    || result.delivered() != result.verifiedSent()
                     || result.duplicated() != 0
+                    || result.endToEndSamples() <= 0
                     || !Double.isFinite(result.endToEndLatencyMillis())
                     || result.endToEndLatencyMillis() < 0.0) {
                 return CheckResult.fail(
@@ -1023,6 +1110,8 @@ final class SemanticsSuite {
                     clauses,
                     "sent="
                             + result.messagesSent()
+                            + " verifiedSent="
+                            + result.verifiedSent()
                             + " delivered="
                             + result.delivered()
                             + " duplicated="
@@ -1057,9 +1146,24 @@ final class SemanticsSuite {
                             KeyDistributorType.NO_KEY,
                             null,
                             true));
-            Thread.sleep(400);
+            Thread.sleep(200);
+            client.periodStats();
+            Thread.sleep(1000);
+            long before = client.periodStats().messagesSent();
             client.adjustPublishRate(80.0);
-            Thread.sleep(400);
+            Thread.sleep(1000);
+            long after = client.periodStats().messagesSent();
+            // ~20 sends in the second before the adjustment and ~80 in the second after it
+            if (before < 5 || before > 30 || after < 50) {
+                return CheckResult.fail(
+                        "sem-broker-rate-reset",
+                        "Broker rate adjustment, DELIVERY_DRAIN, and reset-stats preservation",
+                        clauses,
+                        "Expected ~20 sends/s before and ~80 after adjustPublishRate(80), got "
+                                + before
+                                + " and "
+                                + after);
+            }
             client.setPhase(RunPhase.DELIVERY_DRAIN);
             CountersStats beforeReset =
                     awaitQuiescentStats(

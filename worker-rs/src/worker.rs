@@ -732,7 +732,7 @@ impl Send {
 mod tests {
     use super::*;
 
-    const SYNTHETIC: &[u8] = b"name: s\ndriverClass: io.github.mihkels.omb.performance.SyntheticDriver\n";
+    const SYNTHETIC: &[u8] = b"name: s\ndriverClass: io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver\n";
 
     #[test]
     fn requires_an_initialized_driver_and_a_known_class() {

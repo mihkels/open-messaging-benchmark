@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-//! The loopback driver, the equivalent of `performance-harness`'s `SyntheticDriver`. It is a
+//! The loopback driver, the equivalent of the Java SDK's `LoopbackBenchmarkDriver`. It is a
 //! harness fixture, not a broker: a send is delivered inline on the sending thread, once per
 //! subscription, round-robin within each subscription from a per-producer cursor with a distinct
 //! start. Each consumer sits behind its own lock, as the Java consumer is `synchronized`.
@@ -28,8 +28,12 @@ use serde::Deserialize;
 use crate::stats::{ConsumerSlot, lock};
 
 /// The driver class names that select this driver. The Java class name lets one driver file run
-/// against both workers.
-pub const DRIVER_CLASSES: [&str; 2] = ["io.github.mihkels.omb.performance.SyntheticDriver", "synthetic"];
+/// against both workers; the former `SyntheticDriver` name keeps older driver files working.
+pub const DRIVER_CLASSES: [&str; 3] = [
+    "io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver",
+    "io.github.mihkels.omb.performance.SyntheticDriver",
+    "synthetic",
+];
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase", default)]

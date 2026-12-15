@@ -17,11 +17,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.micrometer.core.instrument.Tags;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -63,6 +68,48 @@ class DriverProcessMainTest {
         try {
             assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
             assertThat(process.exitValue()).isEqualTo(2);
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
+    // PROTO-LAUNCH-05: the port file only ever appears complete (temp file renamed onto it) and the
+    // temp sibling is gone afterwards
+    @Test
+    void publishesThePortFileAtomically(@TempDir Path dir) throws Exception {
+        Path portFile = dir.resolve("port");
+        Path tokenFile = dir.resolve("token");
+        Files.writeString(tokenFile, "test-token\n");
+        Process process =
+                new ProcessBuilder(
+                                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                                "-cp",
+                                System.getProperty(
+                                        "surefire.test.class.path", System.getProperty("java.class.path")),
+                                DriverProcessMain.class.getName(),
+                                "--port-file",
+                                portFile.toString(),
+                                "--token-file",
+                                tokenFile.toString())
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            String content = null;
+            // Polls without pausing so a direct, non-atomic write would be seen empty or partial
+            while (content == null && process.isAlive() && System.nanoTime() < deadline) {
+                try {
+                    content = Files.readString(portFile, StandardCharsets.US_ASCII);
+                } catch (NoSuchFileException _) {
+                    // Not published yet
+                }
+            }
+            assertThat(content).isNotNull().matches("[1-9][0-9]{0,4}");
+            assertThat(Integer.parseInt(content)).isBetween(1, 65535);
+            try (Stream<Path> files = Files.list(dir)) {
+                assertThat(files.map(p -> p.getFileName().toString())).containsExactly("port");
+            }
         } finally {
             process.destroyForcibly();
         }

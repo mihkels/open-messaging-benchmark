@@ -43,9 +43,10 @@ import org.HdrHistogram.Histogram;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Test-only faulty driver executable that skips/re-anchors late rate-limiter slots to {@code
- * nowNs}, causing {@code publishDelayLatency} and {@code publishScheduleLatency} to hide {@code
- * SIGSTOP}/{@code SIGCONT} stalls (violating {@code SEM-RATE-04}).
+ * Test-only faulty driver executable that re-anchors the schedule to {@code nowNs} after a late
+ * slot (violating {@code SEM-RATE-04}). Latencies are measured honestly from the intended, send and
+ * acknowledgement times, so after a {@code SIGSTOP}/{@code SIGCONT} stall the already-acquired slot
+ * still records the full delay while the remaining overdue slots are skipped.
  */
 public final class ReanchoringFaultyDriverMain {
     private static final ObjectMapper JSON = ObjectMappers.DEFAULT.mapper();
@@ -97,11 +98,10 @@ public final class ReanchoringFaultyDriverMain {
         private final Histogram intervalSchedule = new Histogram(60_000_000L, 4);
         private final Histogram intervalE2e = new Histogram(43_200_000_000L, 4);
 
-        synchronized void recordSample(long micros) {
-            intervalPublish.recordValue(Math.max(0, micros));
-            // Faulty behavior: re-anchored schedule claims zero delay
-            intervalDelay.recordValue(1);
-            intervalSchedule.recordValue(Math.max(1, micros));
+        synchronized void recordSample(long intendedNs, long sendNs, long ackNs) {
+            intervalPublish.recordValue((ackNs - sendNs) / 1_000L);
+            intervalDelay.recordValue((sendNs - intendedNs) / 1_000L);
+            intervalSchedule.recordValue((ackNs - intendedNs) / 1_000L);
             intervalE2e.recordValue(10);
         }
 
@@ -183,22 +183,23 @@ public final class ReanchoringFaultyDriverMain {
                         .start(() -> {
                             long nextNs = System.nanoTime();
                             while (state.running.get()) {
+                                long intendedNs = nextNs;
                                 long now = System.nanoTime();
-                                if (now < nextNs) {
+                                if (now < intendedNs) {
                                     try {
-                                        Thread.sleep(Math.max(1L, (nextNs - now) / 1_000_000L));
+                                        Thread.sleep(Math.max(1L, (intendedNs - now) / 1_000_000L));
                                     } catch (InterruptedException _) {
                                         Thread.currentThread().interrupt();
                                         return;
                                     }
-                                } else {
-                                    // BUG: re-anchors late slots to now instead of advancing by intervalNs!
-                                    nextNs = now;
                                 }
-                                nextNs += intervalNs;
+                                long sendNs = Math.max(intendedNs, System.nanoTime());
+                                long ackNs = System.nanoTime();
                                 state.sent.incrementAndGet();
                                 state.periodSent.incrementAndGet();
-                                state.recordSample(5);
+                                state.recordSample(intendedNs, sendNs, Math.max(sendNs, ackNs));
+                                // BUG: re-anchors after a late slot, skipping the overdue ones
+                                nextNs = Math.max(intendedNs + intervalNs, sendNs);
                             }
                         });
                 exchange.sendResponseHeaders(200, -1);

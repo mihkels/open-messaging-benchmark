@@ -96,6 +96,9 @@ class FaultCaseTest {
                 proto("proto-windows-stop", "--fault", AFTER_STOP + "json:/delivered=1"),
                 // SemanticsSuite
                 of(Target.RATE, PERIOD + "1|json:/messagesSent=0"),
+                of(Target.RATE, PERIOD + "1|json:/messagesSent=99"),
+                of(Target.RATE, PERIOD + "2|json:/messagesSent=999"),
+                of(Target.RATE, PERIOD + "4|json:/messagesSent=0"),
                 of(Target.RATE, PERIOD + "4|json:/messagesSent=99"),
                 of(Target.LATENCY, CUMULATIVE + "1|json:/publishLatency=" + twoDigits),
                 of(Target.LATENCY, CUMULATIVE + "1|json:/publishScheduleLatency=" + histogram(4, 30_000)),

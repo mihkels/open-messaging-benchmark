@@ -46,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.LongStream;
 import org.HdrHistogram.Histogram;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -74,7 +75,8 @@ final class SemanticsSuite {
         List<CheckResult> checks = new ArrayList<>();
         checks.add(checkRateControlAndAdjustAndDrain(bundle));
         checks.add(
-                checkExternalSigstopStall(bundle, ConformanceKit.loopbackYaml(bundle, "mode: sync\n")));
+                checkExternalSigstopStall(
+                        bundle, ConformanceKit.loopbackYaml(bundle, "mode: sync\n"), true));
         checks.add(checkInDriverStallAndDelayLatency(bundle));
         checks.add(checkDeliveryVerificationCleanDuplicatesReorderingAndDropStamp(bundle));
         checks.add(checkKeysHeadersAndPayloadWeightsCapture(bundle));
@@ -101,7 +103,7 @@ final class SemanticsSuite {
         checks.add(checkBrokerVerifyDeliverySmoke(bundle.directory(), driverConfigPath));
         checks.add(checkBrokerRateAdjustDrainAndReset(bundle, driverYaml));
         checks.add(checkPauseResumeBackpressure(bundle, driverYaml));
-        checks.add(checkExternalSigstopStall(bundle, driverYaml));
+        checks.add(checkExternalSigstopStall(bundle, driverYaml, false));
         if (capabilities != null && capabilities.partitionTelemetry()) {
             checks.add(checkBrokerPartitionTelemetry(bundle, driverYaml));
         }
@@ -109,19 +111,14 @@ final class SemanticsSuite {
     }
 
     CheckResult checkRateControlAndAdjustAndDrain(PluginBundle bundle) {
-        List<String> clauses =
-                List.of(
-                        "SEM-RATE-01",
-                        "SEM-RATE-02",
-                        "SEM-RATE-03",
-                        "SEM-RATE-05",
-                        "SEM-RATE-06",
-                        "SEM-RATE-07");
+        List<String> clauses = List.of("SEM-RATE-01", "SEM-RATE-05", "SEM-RATE-06", "SEM-RATE-07");
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {
             client.initializeDriver(ConformanceKit.loopbackYaml(bundle, "mode: sync\n"));
             List<String> topics = client.createTopics(new TopicsInfo(1, 1));
             setupTopic(client, topics.getFirst(), 1, false);
+            // SEM-RATE-01: extra producers must share the one aggregate schedule, not add rate
+            client.createProducers(List.of(topics.getFirst(), topics.getFirst(), topics.getFirst()));
             client.resetStats();
 
             client.startLoad(
@@ -133,32 +130,39 @@ final class SemanticsSuite {
                         "sem-rate-control",
                         "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
                         clauses,
-                        "Expected ~24 messages in 600ms at 40 ops/s, got " + p1.messagesSent());
+                        "Expected ~24 messages in 600ms at 40 ops/s aggregate over 4 producers, got "
+                                + p1.messagesSent());
             }
 
             client.adjustPublishRate(200.0);
             Thread.sleep(500);
             PeriodStats p2 = client.periodStats();
-            if (p2.messagesSent() < 55) {
+            if (p2.messagesSent() < 55 || p2.messagesSent() > 160) {
                 return CheckResult.fail(
                         "sem-rate-control",
                         "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
                         clauses,
-                        "Expected increased rate after adjustPublishRate(200), got " + p2.messagesSent());
+                        "Expected ~100 messages in 500ms after adjustPublishRate(200) aggregate over 4"
+                                + " producers, got "
+                                + p2.messagesSent());
             }
 
-            // SEM-RATE-06: adjust-publish-rate clamps requested rate to max(rate, 1.0)
+            // SEM-RATE-06: adjust-publish-rate clamps requested rate to max(rate, 1.0). The new
+            // schedule sends slot 0 now and slot 1 after 1s; unclamped 0.2 ops/s would wait 5s.
             client.adjustPublishRate(0.2);
+            Thread.sleep(300);
             client.periodStats();
-            Thread.sleep(1300);
+            Thread.sleep(1000);
             PeriodStats clamped = client.periodStats();
-            if (clamped.messagesSent() < 1 || clamped.messagesSent() > 4) {
+            if (clamped.messagesSent() < 1 || clamped.messagesSent() > 2) {
                 return CheckResult.fail(
                         "sem-rate-control",
                         "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
                         clauses,
-                        "Expected clamped 1.0 ops/s after adjustPublishRate(0.2), got "
-                                + clamped.messagesSent());
+                        "Expected slot 1 of the clamped 1.0 ops/s schedule 0.3-1.3s after"
+                                + " adjustPublishRate(0.2), got "
+                                + clamped.messagesSent()
+                                + " messages");
             }
 
             client.setPhase(RunPhase.DELIVERY_DRAIN);
@@ -197,10 +201,10 @@ final class SemanticsSuite {
         }
     }
 
-    private CheckResult checkExternalSigstopStall(PluginBundle bundle, String driverYaml) {
+    private CheckResult checkExternalSigstopStall(
+            PluginBundle bundle, String driverYaml, boolean loopback) {
         List<String> clauses =
-                List.of(
-                        "SEM-RATE-03", "SEM-RATE-04", "SEM-LAT-01", "SEM-LAT-02", "SEM-LAT-03", "SEM-LAT-04");
+                List.of("SEM-RATE-04", "SEM-LAT-01", "SEM-LAT-02", "SEM-LAT-03", "SEM-LAT-04");
         Path tempConfig = null;
         try (ProcessWorker worker = new ProcessWorker(bundle.directory())) {
             tempConfig = SecureTempFiles.createFile("omb-sigstop-driver-", ".yaml");
@@ -236,22 +240,33 @@ final class SemanticsSuite {
                             .pid()
                             .orElseThrow(
                                     () -> new IllegalStateException("ProcessWorker.pid() missing for driver"));
-            boolean stopped = false;
+            // The descriptor command may be a wrapper around the process serving HTTP, so stop the tree
+            long[] pids =
+                    LongStream.concat(
+                                    LongStream.of(pid),
+                                    ProcessHandle.of(pid).stream()
+                                            .flatMap(ProcessHandle::descendants)
+                                            .mapToLong(ProcessHandle::pid))
+                            .toArray();
             try {
-                DriverChildProcess.signal("STOP", pid);
-                stopped = true;
+                DriverChildProcess.signal("STOP", pids);
                 Thread.sleep(400);
             } finally {
-                if (stopped) {
-                    DriverChildProcess.signal("CONT", pid);
-                }
+                // Resume even after a partial STOP; SIGCONT on a running process is harmless
+                DriverChildProcess.signal("CONT", pids);
             }
 
-            Thread.sleep(300);
+            // A broker with slow sync acknowledgements needs longer to send the overdue slots
+            Thread.sleep(loopback ? 300 : 1000);
             PeriodStats afterStall = worker.getPeriodStats();
             long maxDelay = afterStall.publishDelayLatency().getMaxValue();
             long maxSchedule = afterStall.publishScheduleLatency().getMaxValue();
             long p50Publish = afterStall.publishLatency().getValueAtPercentile(50);
+            // 50 ops/s over a 400ms stall leaves ~15 slots overdue by >= 100ms; all must still be sent
+            long delayedSamples =
+                    afterStall
+                            .publishDelayLatency()
+                            .getCountBetweenValues(100_000L, Math.max(100_000L, maxDelay));
 
             if (maxDelay < 250_000L || maxSchedule < 250_000L) {
                 return CheckResult.fail(
@@ -263,7 +278,17 @@ final class SemanticsSuite {
                                 + " scheduleMax="
                                 + maxSchedule);
             }
-            if (p50Publish >= 100_000L) {
+            if (delayedSamples < 5) {
+                return CheckResult.fail(
+                        "sem-sigstop-stall",
+                        "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
+                        clauses,
+                        "Expected >= 5 catch-up sends delayed >= 100000 us after 400ms SIGSTOP, got "
+                                + delayedSamples
+                                + " (late slots skipped or re-anchored)");
+            }
+            // Broker acknowledgement latency has no absolute bound (SEM-LAT-02); loopback acks at once
+            if (loopback && p50Publish >= 100_000L) {
                 return CheckResult.fail(
                         "sem-sigstop-stall",
                         "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
@@ -279,7 +304,9 @@ final class SemanticsSuite {
                             + maxDelay
                             + "us scheduleMax="
                             + maxSchedule
-                            + "us while publishP50="
+                            + "us delayedSamples="
+                            + delayedSamples
+                            + " publishP50="
                             + p50Publish
                             + "us");
         } catch (InterruptedException e) {

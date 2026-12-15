@@ -90,9 +90,13 @@ class ConformanceKitTest {
 
         ConformanceReport report = new ConformanceKit().runBroker(bundle, faultyConfig);
         assertThat(report.passed()).isFalse();
+        // The smoke run itself must complete and report the loss, not fail on startup or decoding
         assertThat(report.failedChecks())
-                .extracting(CheckResult::id)
-                .contains("sem-broker-smoke");
+                .filteredOn(check -> check.id().equals("sem-broker-smoke"))
+                .singleElement()
+                .extracting(CheckResult::detail)
+                .asString()
+                .startsWith("Unexpected smoke result");
         assertThat(
                         ConformanceMain.execute(
                                 "--bundle", bundle.toString(), "--driver-config", faultyConfig.toString()))
@@ -105,9 +109,13 @@ class ConformanceKitTest {
         Path faultyBundle = createFaultyBundle(tempDir);
         ConformanceReport report = new ConformanceKit().runLoopback(faultyBundle);
         assertThat(report.passed()).as(report::formatSummary).isFalse();
+        // The stall is reported for the skipped catch-up sends, not for startup or signal errors
         assertThat(report.failedChecks())
-                .extracting(CheckResult::id)
-                .contains("sem-sigstop-stall");
+                .filteredOn(check -> check.id().equals("sem-sigstop-stall"))
+                .singleElement()
+                .extracting(CheckResult::detail)
+                .asString()
+                .startsWith("Expected >= 5 catch-up sends");
     }
 
     @Test

@@ -177,8 +177,7 @@ final class ProtocolSuite {
     }
 
     private CheckResult checkHandshakeAndBind(DriverChildProcess child) {
-        List<String> clauses =
-                List.of("PROTO-LAUNCH-02", "PROTO-LAUNCH-03", "PROTO-LAUNCH-04", "PROTO-LAUNCH-05");
+        List<String> clauses = List.of("PROTO-LAUNCH-02", "PROTO-LAUNCH-03", "PROTO-LAUNCH-04");
         try {
             if (!child.isTokenFileDeleted()) {
                 return CheckResult.fail(

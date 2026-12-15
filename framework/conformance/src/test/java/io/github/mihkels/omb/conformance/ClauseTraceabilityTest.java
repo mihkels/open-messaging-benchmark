@@ -46,7 +46,16 @@ class ClauseTraceabilityTest {
                             + " exercised in broker mode when supported and unit-tested in all 3 SDKs",
                     "SEM-STAT-06",
                     "Unhandled callback/producer exception latching is verified by unit tests"
-                            + " in sdk/java, sdk/rust, and sdk/go");
+                            + " in sdk/java, sdk/rust, and sdk/go",
+                    "SEM-RATE-02",
+                    "Half-up nanosecond interval rounding is below the resolution of observable send"
+                            + " rates; verified by unit tests in sdk/java, sdk/rust, and sdk/go",
+                    "SEM-RATE-03",
+                    "Lazy compare-and-set schedule anchoring is internal to the limiter; verified by"
+                            + " unit tests in sdk/java, sdk/rust, and sdk/go",
+                    "PROTO-LAUNCH-05",
+                    "A port file written directly is indistinguishable from a rename once polled;"
+                            + " atomic temp+rename is verified by unit tests in sdk/java, sdk/rust, and sdk/go");
 
     private static Path resolveRepoFile(String relativePath) throws IOException {
         Path dir = Path.of("").toAbsolutePath();

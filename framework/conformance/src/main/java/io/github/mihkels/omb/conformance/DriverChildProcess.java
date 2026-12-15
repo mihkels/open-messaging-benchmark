@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -238,14 +239,16 @@ final class DriverChildProcess implements AutoCloseable {
         signal("CONT", pid());
     }
 
-    static void signal(String signalName, long pid) throws IOException, InterruptedException {
-        Process kill =
-                new ProcessBuilder(KILL, "-" + signalName, Long.toString(pid))
-                        .redirectErrorStream(true)
-                        .start();
+    static void signal(String signalName, long... pids) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(List.of(KILL, "-" + signalName));
+        for (long pid : pids) {
+            command.add(Long.toString(pid));
+        }
+        Process kill = new ProcessBuilder(command).redirectErrorStream(true).start();
         if (!kill.waitFor(5, TimeUnit.SECONDS)) {
             kill.destroyForcibly();
-            throw new IllegalStateException("kill -" + signalName + " timed out for pid " + pid);
+            throw new IllegalStateException(
+                    "kill -" + signalName + " timed out for pids " + Arrays.toString(pids));
         }
         if (kill.exitValue() != 0) {
             String err = new String(kill.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

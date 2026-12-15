@@ -190,6 +190,9 @@ nav:
         - Architecture: development/architecture.md
         - Building the project: development/building-the-project.md
         - Implementing a driver: development/implementing-a-driver.md
+        - Implementing a Java driver: development/implementing-a-java-driver.md
+        - Implementing a Rust driver: development/implementing-a-rust-driver.md
+        - Implementing a Go driver: development/implementing-a-go-driver.md
         - Packaging a plugin: development/packaging-a-plugin.md
         - Testing a driver: development/testing-a-driver.md
         - Framework resource efficiency: development/framework-performance.md

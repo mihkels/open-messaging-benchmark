@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.github.mihkels.omb.e2e;
+package io.github.mihkels.omb.conformance;
 
 import io.github.mihkels.omb.Workload;
 import io.github.mihkels.omb.utils.payload.PayloadTemplates;
@@ -43,6 +43,12 @@ public final class FunctionalSmoke {
 
     private FunctionalSmoke() {}
 
+    /**
+     * Runs a functional smoke test from the command line.
+     *
+     * @param args {@code <driverConfig> <workloadConfig> <outputJson>}
+     * @throws Exception if setup, execution, or output writing fails
+     */
     public static void main(String[] args) throws Exception {
         if (args.length != 3) {
             throw new IllegalArgumentException("Expected driver config, workload and output paths");
@@ -56,11 +62,32 @@ public final class FunctionalSmoke {
         Files.writeString(Path.of(args[2]), JSON.writeValueAsString(result));
     }
 
-    static SmokeResult run(Worker worker, Workload workload) throws Exception {
+    /**
+     * Executes a smoke run against an initialized worker with the default 30-second timeout.
+     *
+     * @param worker initialized worker
+     * @param workload smoke workload definition
+     * @return smoke totals
+     * @throws IOException if any worker communication fails
+     * @throws InterruptedException if interrupted while waiting
+     */
+    public static SmokeResult run(Worker worker, Workload workload)
+            throws IOException, InterruptedException {
         return run(worker, workload, DELIVERY_TIMEOUT);
     }
 
-    static SmokeResult run(Worker worker, Workload workload, Duration timeout) throws Exception {
+    /**
+     * Executes a smoke run against an initialized worker.
+     *
+     * @param worker initialized worker
+     * @param workload smoke workload definition
+     * @param timeout maximum wait for probes and message delivery
+     * @return smoke totals
+     * @throws IOException if any worker communication fails
+     * @throws InterruptedException if interrupted while waiting
+     */
+    public static SmokeResult run(Worker worker, Workload workload, Duration timeout)
+            throws IOException, InterruptedException {
         if (workload.topics <= 0
                 || workload.partitionsPerTopic <= 0
                 || workload.producersPerTopic <= 0
@@ -171,7 +198,13 @@ public final class FunctionalSmoke {
                         + stats);
     }
 
-    static long minimumMessages(Workload workload) {
+    /**
+     * Minimum published message count expected by {@link #run(Worker, Workload)}.
+     *
+     * @param workload smoke workload
+     * @return minimum sent count
+     */
+    public static long minimumMessages(Workload workload) {
         return (long) MESSAGES_PER_TOPIC * workload.topics;
     }
 

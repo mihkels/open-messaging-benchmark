@@ -14,6 +14,8 @@
 package io.github.mihkels.omb.e2e;
 
 import io.github.mihkels.omb.Workload;
+import io.github.mihkels.omb.conformance.FunctionalSmoke;
+import io.github.mihkels.omb.conformance.SmokeResult;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -85,7 +87,11 @@ final class NetworkBenchmark implements AutoCloseable {
         String workloadFile = "/tmp/workload-" + runId + ".yaml";
         String outputFile = "/tmp/result-" + runId + ".json";
         Container.ExecResult mkdir =
-                container.execInContainer("mkdir", "-p", root + "/io/github/mihkels/omb/e2e");
+                container.execInContainer(
+                        "mkdir",
+                        "-p",
+                        root + "/io/github/mihkels/omb/e2e",
+                        root + "/io/github/mihkels/omb/conformance");
         requireSuccessfulRun(mkdir.getExitCode(), mkdir.getStdout() + mkdir.getStderr());
         copyClass(FunctionalSmoke.class, root);
         copyClass(SmokeResult.class, root);

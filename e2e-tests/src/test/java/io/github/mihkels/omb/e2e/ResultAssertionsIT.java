@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mihkels.omb.Workload;
+import io.github.mihkels.omb.conformance.SmokeResult;
 import org.junit.jupiter.api.Test;
 
 class ResultAssertionsIT extends BaseE2eIT {

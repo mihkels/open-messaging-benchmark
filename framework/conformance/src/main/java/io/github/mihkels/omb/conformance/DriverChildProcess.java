@@ -1,0 +1,330 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.mihkels.omb.conformance;
+
+import io.github.mihkels.omb.plugin.PluginBundle;
+import io.github.mihkels.omb.utils.Failures;
+import io.github.mihkels.omb.utils.SecureTempFiles;
+import io.github.mihkels.omb.worker.BearerTokenAuth;
+import io.github.mihkels.omb.worker.ProcessWorker;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Manages direct child-process launches of a {@code descriptorVersion: 2} driver bundle for
+ * handshake, HTTP transport, and POSIX signal conformance tests.
+ */
+final class DriverChildProcess implements AutoCloseable {
+    private static final int MAX_PORT_FILE_BYTES = 16;
+
+    private final Process process;
+    private final Path workDir;
+    private final Path portFile;
+    private final Path tokenFile;
+    private final String token;
+    private final int port;
+    private final Path outputLog;
+    private boolean closed;
+
+    private DriverChildProcess(
+            Process process,
+            Path workDir,
+            Path portFile,
+            Path tokenFile,
+            String token,
+            int port,
+            Path outputLog) {
+        this.process = process;
+        this.workDir = workDir;
+        this.portFile = portFile;
+        this.tokenFile = tokenFile;
+        this.token = token;
+        this.port = port;
+        this.outputLog = outputLog;
+    }
+
+    static DriverChildProcess start(PluginBundle bundle, List<String> tags, Duration startupTimeout)
+            throws IOException, InterruptedException {
+        Path workDir = SecureTempFiles.createDirectory("omb-conformance-").toAbsolutePath();
+        Path portFile = workDir.resolve("port");
+        Path tokenFile = SecureTempFiles.createFile(workDir.resolve("token"));
+        String token = BearerTokenAuth.newToken();
+        Files.writeString(tokenFile, token, StandardCharsets.UTF_8);
+        Path outputLog = workDir.resolve("driver.log");
+
+        List<String> argv = buildCommand(bundle, portFile, tokenFile, tags);
+        ProcessBuilder builder = buildProcessBuilder(bundle, argv, outputLog);
+        Process process = builder.start();
+        try {
+            int port = awaitPortFile(process, portFile, startupTimeout, outputLog);
+            return new DriverChildProcess(process, workDir, portFile, tokenFile, token, port, outputLog);
+        } catch (Exception e) {
+            terminateProcess(process);
+            deleteDirectoryQuietly(workDir);
+            throw e;
+        }
+    }
+
+    /*
+     * Runs the bundle command with arbitrary launch flags and returns its exit code without awaiting
+     * a port file.
+     */
+    static int runRaw(
+            PluginBundle bundle, List<String> extraArgs, @Nullable Path workDir, Duration timeout)
+            throws IOException, InterruptedException {
+        Path realBundleDir = bundle.directory().toRealPath();
+        List<String> argv = new ArrayList<>();
+        argv.add(bundle.executable().toString());
+        List<String> declared = bundle.descriptor().command();
+        for (int i = 1; i < declared.size(); i++) {
+            argv.add(declared.get(i));
+        }
+        argv.addAll(extraArgs);
+        Path logFile =
+                workDir != null
+                        ? workDir.resolve("raw.log")
+                        : Files.createTempFile("omb-conformance-raw-", ".log");
+        ProcessBuilder builder = buildProcessBuilder(bundle, argv, logFile);
+        builder.directory(realBundleDir.toFile());
+        Process process = builder.start();
+        try {
+            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
+                throw new IllegalStateException(
+                        "Raw driver launch did not exit within " + timeout + ": " + argv);
+            }
+            return process.exitValue();
+        } finally {
+            if (workDir == null) {
+                Files.deleteIfExists(logFile);
+            }
+        }
+    }
+
+    private static List<String> buildCommand(
+            PluginBundle bundle, Path portFile, Path tokenFile, List<String> tags) {
+        List<String> declared = bundle.descriptor().command();
+        List<String> argv = new ArrayList<>(declared.size() + 4 + tags.size() * 2);
+        argv.add(bundle.executable().toString());
+        for (int i = 1; i < declared.size(); i++) {
+            argv.add(declared.get(i));
+        }
+        argv.add("--port-file");
+        argv.add(portFile.toString());
+        argv.add("--token-file");
+        argv.add(tokenFile.toString());
+        for (String tag : tags) {
+            argv.add("--tag");
+            argv.add(tag);
+        }
+        return argv;
+    }
+
+    private static ProcessBuilder buildProcessBuilder(
+            PluginBundle bundle, List<String> argv, Path outputLog) throws IOException {
+        Path realBundleDir = bundle.directory().toRealPath();
+        ProcessBuilder builder =
+                new ProcessBuilder(argv)
+                        .directory(realBundleDir.toFile())
+                        .redirectOutput(outputLog.toFile())
+                        .redirectErrorStream(true)
+                        .redirectInput(ProcessBuilder.Redirect.PIPE);
+        Map<String, String> env = builder.environment();
+        env.remove("CLASSPATH");
+        env.remove(BearerTokenAuth.TOKEN_ENV);
+        if (env.get("OMB_JAVA_HOME") == null || env.get("OMB_JAVA_HOME").isBlank()) {
+            String javaHome = System.getProperty("java.home");
+            if (javaHome != null && !javaHome.isBlank()) {
+                env.put("OMB_JAVA_HOME", javaHome);
+            }
+        }
+        Path logParent = outputLog.toAbsolutePath().normalize().getParent();
+        if (logParent != null) {
+            env.put("OMB_LOG_DIR", logParent.toString());
+        }
+        String jvmOpts = System.getProperty(ProcessWorker.JVM_OPTS_PROPERTY);
+        if (jvmOpts != null && !jvmOpts.isBlank()) {
+            env.put(ProcessWorker.JVM_OPTS_ENV, jvmOpts);
+        }
+        return builder;
+    }
+
+    private static int awaitPortFile(Process process, Path portFile, Duration timeout, Path outputLog)
+            throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (!Files.isRegularFile(portFile)) {
+            if (!process.isAlive()) {
+                String logText = Files.exists(outputLog) ? Files.readString(outputLog) : "";
+                throw new IllegalStateException(
+                        "Driver exited during startup with code " + process.exitValue() + ": " + logText);
+            }
+            if (System.nanoTime() > deadline) {
+                throw new IllegalStateException(
+                        "Driver did not write port file within " + timeout + ": " + portFile);
+            }
+            Thread.sleep(25);
+        }
+        byte[] content = Files.readAllBytes(portFile);
+        if (content.length == 0 || content.length > MAX_PORT_FILE_BYTES) {
+            throw new IllegalStateException(
+                    "Port file must contain 1.." + MAX_PORT_FILE_BYTES + " bytes, got " + content.length);
+        }
+        String text = new String(content, StandardCharsets.US_ASCII).trim();
+        int port = Integer.parseInt(text);
+        if (port < 1 || port > 65_535) {
+            throw new IllegalStateException("Invalid bound port: " + port);
+        }
+        return port;
+    }
+
+    int port() {
+        return port;
+    }
+
+    String token() {
+        return token;
+    }
+
+    long pid() {
+        return process.pid();
+    }
+
+    Path workDir() {
+        return workDir;
+    }
+
+    Path portFile() {
+        return portFile;
+    }
+
+    Path tokenFile() {
+        return tokenFile;
+    }
+
+    boolean isTokenFileDeleted() {
+        return !Files.exists(tokenFile);
+    }
+
+    void sendSigStop() throws IOException, InterruptedException {
+        signal("STOP", pid());
+    }
+
+    void sendSigCont() throws IOException, InterruptedException {
+        signal("CONT", pid());
+    }
+
+    static void signal(String signalName, long pid) throws IOException, InterruptedException {
+        Process kill =
+                new ProcessBuilder("kill", "-" + signalName, Long.toString(pid))
+                        .redirectErrorStream(true)
+                        .start();
+        if (!kill.waitFor(5, TimeUnit.SECONDS)) {
+            kill.destroyForcibly();
+            throw new IllegalStateException("kill -" + signalName + " timed out for pid " + pid);
+        }
+        if (kill.exitValue() != 0) {
+            String err = new String(kill.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            throw new IllegalStateException(
+                    "kill -" + signalName + " failed with " + kill.exitValue() + ": " + err);
+        }
+    }
+
+    int closeStdinAndAwaitExit(Duration timeout) throws IOException, InterruptedException {
+        process.getOutputStream().close();
+        if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+            throw new IllegalStateException("Driver process did not exit on stdin EOF within " + timeout);
+        }
+        return process.exitValue();
+    }
+
+    String readLog() {
+        try {
+            return Files.exists(outputLog) ? Files.readString(outputLog) : "";
+        } catch (IOException _) {
+            return "";
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        Failures failures = new Failures();
+        try {
+            terminateProcess(process);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            failures.add(e);
+        } finally {
+            try {
+                deleteDirectory(workDir);
+            } catch (IOException e) {
+                failures.add(e);
+            }
+        }
+        failures.throwIfAny(IOException.class);
+    }
+
+    private static void terminateProcess(Process process) throws InterruptedException {
+        if (!process.isAlive()) {
+            return;
+        }
+        try {
+            process.getOutputStream().close();
+        } catch (IOException _) {
+            // Best-effort EOF signal before wait
+        }
+        if (process.waitFor(5, TimeUnit.SECONDS)) {
+            return;
+        }
+        process.destroy();
+        if (process.waitFor(3, TimeUnit.SECONDS)) {
+            return;
+        }
+        process.destroyForcibly();
+        process.waitFor(5, TimeUnit.SECONDS);
+    }
+
+    private static void deleteDirectory(Path directory) throws IOException {
+        if (!Files.exists(directory)) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(directory)) {
+            for (Path path : walk.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        }
+    }
+
+    private static void deleteDirectoryQuietly(Path directory) {
+        try {
+            deleteDirectory(directory);
+        } catch (IOException _) {
+            // Cleanup during failed startup
+        }
+    }
+}

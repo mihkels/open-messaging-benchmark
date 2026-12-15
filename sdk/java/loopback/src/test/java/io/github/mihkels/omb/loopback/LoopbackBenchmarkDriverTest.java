@@ -11,8 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.github.mihkels.omb.performance;
+package io.github.mihkels.omb.loopback;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -26,10 +27,14 @@ import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -43,13 +48,18 @@ import java.util.function.BiConsumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Timeout(15)
-class SyntheticDriverTest {
+class LoopbackBenchmarkDriverTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final AtomicInteger FILE_IDS = new AtomicInteger();
-    private final SyntheticDriver driver = new SyntheticDriver();
+
+    private final LoopbackBenchmarkDriver driver = new LoopbackBenchmarkDriver();
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private Path configFile;
 
@@ -74,7 +84,7 @@ class SyntheticDriverTest {
     }
 
     private void initialize(String yaml) throws Exception {
-        Path directory = Path.of("target", "synthetic-driver-tests");
+        Path directory = Path.of("target", "loopback-driver-tests");
         Files.createDirectories(directory);
         configFile = directory.resolve("config-" + FILE_IDS.incrementAndGet() + ".yaml");
         Files.writeString(configFile, yaml);
@@ -93,6 +103,16 @@ class SyntheticDriverTest {
         }
     }
 
+    @Test
+    void reportsExpectedCapabilitiesAndMetadata() {
+        assertEquals("synthetic", driver.getTopicNamePrefix());
+        assertTrue(driver.supportsHeaders());
+        assertFalse(driver.supportsPartitionTelemetry());
+        assertTrue(driver.supportsSharedSubscriptions());
+        assertThat(driver.clientLibrary()).isPresent();
+        assertThat(driver.clientLibrary().orElseThrow()).startsWith("omb-sdk-java");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"sync", "async"})
     void loopbackFansOutAndRoundRobinsWithoutCopyingPayload(String mode) throws Exception {
@@ -101,7 +121,7 @@ class SyntheticDriverTest {
                 mode: %s
                 queueCapacity: 32
                 threads: 1
-                name: synthetic
+                name: loopback
                 driverClass: ignored
                 """
                         .formatted(mode));
@@ -168,7 +188,6 @@ class SyntheticDriverTest {
             max = Math.max(max, count.get());
         }
         assertEquals(threads * sends, total);
-        // Each producer round-robins on its own cursor, so the spread is at most one per producer.
         int spread = max - min;
         assertTrue(spread <= threads, () -> "uneven spread " + spread);
     }
@@ -422,18 +441,170 @@ class SyntheticDriverTest {
         assertEquals(1, registry.get("host.still.open").counter().count());
     }
 
+    @Test
+    void captureFileRecordsNdjsonWithHeadersKeysAndStampHex(@TempDir Path tempDir) throws Exception {
+        Path capture = tempDir.resolve("capture.ndjson");
+        initialize("mode: sync\ncaptureFile: " + capture.toAbsolutePath() + "\n");
+        driver.createTopic("t1", 1).join();
+        BenchmarkProducer producer = driver.createProducer("t1").join();
+
+        byte[] p1 = new byte[24];
+        p1[0] = 0x4f;
+        p1[1] = 0x4d;
+        p1[2] = 0x42;
+        p1[3] = 0x56;
+        p1[23] = 0x7f;
+        producer
+                .sendAsync(Optional.of("k1"), p1, Map.of("omb_h0", "aB3d".getBytes(StandardCharsets.UTF_8)))
+                .join();
+
+        byte[] p2 = new byte[] {0x01, 0x02, 0x03};
+        producer.sendAsync(Optional.empty(), p2).join();
+        driver.close();
+
+        List<String> lines = Files.readAllLines(capture);
+        assertThat(lines).hasSize(2);
+        JsonNode first = JSON.readTree(lines.get(0));
+        assertThat(first.get("topic").asString()).isEqualTo("t1");
+        assertThat(first.get("key").asString()).isEqualTo("k1");
+        assertThat(first.get("headers").get("omb_h0").asString()).isEqualTo("aB3d");
+        assertThat(first.get("payloadLength").asInt()).isEqualTo(24);
+        assertThat(first.get("stampHex").asString())
+                .isEqualTo("4f4d425600000000000000000000000000000000");
+
+        JsonNode second = JSON.readTree(lines.get(1));
+        assertThat(second.get("key").isNull()).isTrue();
+        assertThat(second.get("headers").isEmpty()).isTrue();
+        assertThat(second.get("payloadLength").asInt()).isEqualTo(3);
+        assertThat(second.get("stampHex").asString()).isEqualTo("010203");
+    }
+
+    @Test
+    void duplicateEveryAndDropStampEveryAndDelayAndStallBehaveDeterministically() throws Exception {
+        initialize(
+                """
+                mode: sync
+                delayMillis: 5
+                duplicateEvery: 2
+                dropStampEvery: 3
+                stallAfterMessages: 2
+                stallDurationMillis: 60
+                """);
+        List<byte[]> received = Collections.synchronizedList(new ArrayList<>());
+        createConsumer("t", "sub", (data, ts) -> received.add(data)).join();
+        BenchmarkProducer producer = driver.createProducer("t").join();
+
+        // Readiness probe must bypass fault counters and faults
+        long probeStart = System.nanoTime();
+        producer.sendAsync(Optional.of("key"), new byte[10]).join();
+        assertThat(received).hasSize(1);
+        received.clear();
+
+        long start = System.nanoTime();
+        for (int n = 1; n <= 4; n++) {
+            byte[] payload = stampedPayload(42L, n);
+            producer.sendAsync(Optional.empty(), payload).join();
+            // Caller's original payload must never be mutated by dropStampEvery
+            assertThat(ByteBuffer.wrap(payload, 0, 4).getInt()).isEqualTo(0x4F4D4256);
+        }
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        // 4 messages * 5ms delay + 60ms stall once
+        assertThat(elapsedMs).isGreaterThanOrEqualTo(70L);
+        assertThat(probeStart).isLessThan(start);
+        // n=1 (1x), n=2 (2x), n=3 (1x, zeroed), n=4 (2x) => 6 deliveries
+        assertThat(received).hasSize(6);
+        assertThat(ByteBuffer.wrap(received.get(0), 12, 8).getLong()).isEqualTo(1L);
+        assertThat(ByteBuffer.wrap(received.get(1), 12, 8).getLong()).isEqualTo(2L);
+        assertThat(ByteBuffer.wrap(received.get(2), 12, 8).getLong()).isEqualTo(2L);
+        assertThat(received.get(3)).containsOnly(0);
+        assertThat(ByteBuffer.wrap(received.get(4), 12, 8).getLong()).isEqualTo(4L);
+        assertThat(ByteBuffer.wrap(received.get(5), 12, 8).getLong()).isEqualTo(4L);
+    }
+
+    @Test
+    void reorderWindowReversesFullWindowsIdlePartialWindowsAndDrainsOnClose() throws Exception {
+        initialize("mode: sync\nreorderWindow: 4\n");
+        List<Long> sequences = Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch firstBatch = new CountDownLatch(4);
+        CountDownLatch idleBatch = new CountDownLatch(6);
+        createConsumer(
+                        "t",
+                        "sub",
+                        (data, ts) -> {
+                            sequences.add(ByteBuffer.wrap(data, 12, 8).getLong());
+                            firstBatch.countDown();
+                            idleBatch.countDown();
+                        })
+                .join();
+        BenchmarkProducer producer = driver.createProducer("t").join();
+        // Readiness probe must bypass reorderWindow immediately
+        CountDownLatch probeLatch = new CountDownLatch(1);
+        createConsumer("probe-t", "sub", (data, ts) -> probeLatch.countDown()).join();
+        driver.createProducer("probe-t").join().sendAsync(Optional.of("key"), new byte[10]).join();
+        assertTrue(probeLatch.await(2, TimeUnit.SECONDS));
+
+        for (long seq = 0; seq < 4; seq++) {
+            producer.sendAsync(Optional.empty(), stampedPayload(1L, seq)).join();
+        }
+        assertTrue(firstBatch.await(2, TimeUnit.SECONDS));
+        assertThat(sequences.subList(0, 4)).containsExactly(3L, 2L, 1L, 0L);
+
+        // Partial window of 2 messages flushes after ~100ms idle
+        producer.sendAsync(Optional.empty(), stampedPayload(1L, 4L)).join();
+        producer.sendAsync(Optional.empty(), stampedPayload(1L, 5L)).join();
+        assertTrue(idleBatch.await(2, TimeUnit.SECONDS));
+        assertThat(sequences.subList(4, 6)).containsExactly(5L, 4L);
+
+        // Remaining partial window drains on close()
+        producer.sendAsync(Optional.empty(), stampedPayload(1L, 6L)).join();
+        producer.sendAsync(Optional.empty(), stampedPayload(1L, 7L)).join();
+        driver.close();
+        assertThat(sequences.subList(6, 8)).containsExactly(7L, 6L);
+    }
+
+    @Test
+    void reorderWindowSplitsWhenProducerSequenceSpanExceeds65536() throws Exception {
+        initialize("mode: sync\nreorderWindow: 4\n");
+        List<Long> sequences = Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch delivered = new CountDownLatch(2);
+        createConsumer(
+                        "t",
+                        "sub",
+                        (data, ts) -> {
+                            sequences.add(ByteBuffer.wrap(data, 12, 8).getLong());
+                            delivered.countDown();
+                        })
+                .join();
+        BenchmarkProducer producer = driver.createProducer("t").join();
+        producer.sendAsync(Optional.empty(), stampedPayload(7L, 0L)).join();
+        // Span 0..65536 is 65_537 > 65_536, so seq 0 must flush before seq 65536 joins
+        producer.sendAsync(Optional.empty(), stampedPayload(7L, 65_536L)).join();
+        driver.close();
+        assertTrue(delivered.await(2, TimeUnit.SECONDS));
+        assertThat(sequences).containsExactly(0L, 65_536L);
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
                 "mode: unknown",
-                "mode: null",
+                "mode: \"\"",
                 "queueCapacity: 0",
                 "queueCapacity: -1",
                 "threads: 0",
                 "receiveRate: -1",
                 "receiveRate: .inf",
                 "receivePayloadSize: 0",
-                "closeTimeoutMillis: 0"
+                "closeTimeoutMillis: 0",
+                "captureFile: relative/path.ndjson",
+                "captureFile: \"   \"",
+                "delayMillis: -1",
+                "duplicateEvery: -1",
+                "reorderWindow: -1",
+                "reorderWindow: 65537",
+                "dropStampEvery: -1",
+                "stallAfterMessages: -1",
+                "stallDurationMillis: -1"
             })
     void rejectsInvalidConfiguration(String yaml) {
         assertThrows(IllegalArgumentException.class, () -> initialize(yaml + "\n"));
@@ -445,6 +616,15 @@ class SyntheticDriverTest {
         initialize("mode: sync\n");
         assertThrows(CompletionException.class, () -> driver.createTopic("topic", 0).join());
         assertThrows(IllegalStateException.class, () -> driver.initialize(configFile, registry));
+    }
+
+    private static byte[] stampedPayload(long producerId, long sequence) {
+        byte[] payload = new byte[32];
+        ByteBuffer buf = ByteBuffer.wrap(payload).order(ByteOrder.BIG_ENDIAN);
+        buf.putInt(0x4F4D4256);
+        buf.putLong(producerId);
+        buf.putLong(sequence);
+        return payload;
     }
 
     private static void await(CountDownLatch latch) {

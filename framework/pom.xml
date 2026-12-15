@@ -29,6 +29,7 @@
     <description>Build root of the coordinator, the worker supervisor and the tools. Builds against the installed Java SDK.</description>
     <modules>
         <module>benchmark-framework</module>
+        <module>conformance</module>
         <module>tool</module>
     </modules>
     <properties>

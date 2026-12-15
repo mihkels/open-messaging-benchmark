@@ -14,6 +14,7 @@
 package io.github.mihkels.omb.e2e;
 
 import io.github.mihkels.omb.Workload;
+import io.github.mihkels.omb.conformance.SmokeResult;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.RebalanceEvent;
 import io.github.mihkels.omb.driver.SendResult;

@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mihkels.omb.Workload;
+import io.github.mihkels.omb.conformance.FunctionalSmoke;
+import io.github.mihkels.omb.conformance.SmokeResult;
 import io.github.mihkels.omb.worker.Worker;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;

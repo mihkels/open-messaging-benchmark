@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.github.mihkels.omb.e2e;
+package io.github.mihkels.omb.conformance;
 
 /**
  * Totals of one smoke run.

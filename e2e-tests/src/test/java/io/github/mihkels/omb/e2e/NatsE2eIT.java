@@ -16,6 +16,7 @@ package io.github.mihkels.omb.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mihkels.omb.Workload;
+import io.github.mihkels.omb.conformance.SmokeResult;
 import io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver;
 import io.nats.client.Nats;
 import io.nats.client.api.StorageType;

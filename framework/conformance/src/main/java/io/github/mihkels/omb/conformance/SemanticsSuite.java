@@ -1,0 +1,1194 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.mihkels.omb.conformance;
+
+import io.github.mihkels.omb.Workload;
+import io.github.mihkels.omb.plugin.PluginBundle;
+import io.github.mihkels.omb.utils.distributor.KeyDistribution;
+import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
+import io.github.mihkels.omb.utils.payload.MessageHeaders;
+import io.github.mihkels.omb.utils.payload.PayloadTemplates;
+import io.github.mihkels.omb.worker.ProcessWorker;
+import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
+import io.github.mihkels.omb.worker.commands.CountersStats;
+import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
+import io.github.mihkels.omb.worker.commands.DriverCapabilities;
+import io.github.mihkels.omb.worker.commands.PeriodStats;
+import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
+import io.github.mihkels.omb.worker.commands.RunPhase;
+import io.github.mihkels.omb.worker.commands.TopicSubscription;
+import io.github.mihkels.omb.worker.commands.TopicsInfo;
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+import org.HdrHistogram.Histogram;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Verifies driver protocol semantics: rate control, coordinated-omission resistance under {@code
+ * SIGSTOP}/{@code SIGCONT}, latency histograms, delivery stamps/windows, keys/headers/weights,
+ * pause/resume backpressure, stats resets, and error counters.
+ */
+final class SemanticsSuite {
+    private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration SETTLE_TIMEOUT = Duration.ofSeconds(10);
+    private static final ObjectMapper JSON = ObjectMappers.DEFAULT.mapper();
+    private static final Pattern BASE64URL_KEY_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{10}$");
+    private static final Pattern ZIPF_KEY_PATTERN = Pattern.compile("^zipf-([0-9]|[1-4][0-9])$");
+    private static final Pattern ALPHANUMERIC_HEADER_PATTERN = Pattern.compile("^[0-9A-Za-z]{6}$");
+
+    private final ProtocolResponseValidator validator;
+
+    SemanticsSuite(ProtocolResponseValidator validator) {
+        this.validator = validator;
+    }
+
+    List<CheckResult> runLoopback(PluginBundle bundle) {
+        List<CheckResult> checks = new ArrayList<>();
+        checks.add(checkRateControlAndAdjustAndDrain(bundle));
+        checks.add(
+                checkExternalSigstopStall(bundle, ConformanceKit.loopbackYaml(bundle, "mode: sync\n")));
+        checks.add(checkInDriverStallAndDelayLatency(bundle));
+        checks.add(checkDeliveryVerificationCleanDuplicatesReorderingAndDropStamp(bundle));
+        checks.add(checkKeysHeadersAndPayloadWeightsCapture(bundle));
+        checks.add(
+                checkPauseResumeBackpressure(bundle, ConformanceKit.loopbackYaml(bundle, "mode: sync\n")));
+        checks.add(checkResetStatsAndAsyncSendErrors(bundle));
+        return checks;
+    }
+
+    List<CheckResult> runBroker(
+            PluginBundle bundle, Path driverConfigPath, @Nullable DriverCapabilities capabilities) {
+        List<CheckResult> checks = new ArrayList<>();
+        String driverYaml;
+        try {
+            driverYaml = Files.readString(driverConfigPath);
+        } catch (IOException e) {
+            return List.of(
+                    CheckResult.fail(
+                            "sem-broker-config",
+                            "Read broker driver configuration",
+                            List.of("PROTO-HTTP-04"),
+                            describe(e)));
+        }
+        checks.add(checkBrokerVerifyDeliverySmoke(bundle.directory(), driverConfigPath));
+        checks.add(checkBrokerRateAdjustDrainAndReset(bundle, driverYaml));
+        checks.add(checkPauseResumeBackpressure(bundle, driverYaml));
+        checks.add(checkExternalSigstopStall(bundle, driverYaml));
+        if (capabilities != null && capabilities.partitionTelemetry()) {
+            checks.add(checkBrokerPartitionTelemetry(bundle, driverYaml));
+        }
+        return checks;
+    }
+
+    private CheckResult checkRateControlAndAdjustAndDrain(PluginBundle bundle) {
+        List<String> clauses =
+                List.of(
+                        "SEM-RATE-01",
+                        "SEM-RATE-02",
+                        "SEM-RATE-03",
+                        "SEM-RATE-05",
+                        "SEM-RATE-06",
+                        "SEM-RATE-07");
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(ConformanceKit.loopbackYaml(bundle, "mode: sync\n"));
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, false);
+            client.resetStats();
+
+            client.startLoad(
+                    new ProducerWorkAssignment(List.of(new byte[32]), 40.0, KeyDistributorType.NO_KEY));
+            Thread.sleep(600);
+            PeriodStats p1 = client.periodStats();
+            if (p1.messagesSent() < 12 || p1.messagesSent() > 45) {
+                return CheckResult.fail(
+                        "sem-rate-control",
+                        "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
+                        clauses,
+                        "Expected ~24 messages in 600ms at 40 ops/s, got " + p1.messagesSent());
+            }
+
+            client.adjustPublishRate(200.0);
+            Thread.sleep(500);
+            PeriodStats p2 = client.periodStats();
+            if (p2.messagesSent() < 55) {
+                return CheckResult.fail(
+                        "sem-rate-control",
+                        "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
+                        clauses,
+                        "Expected increased rate after adjustPublishRate(200), got " + p2.messagesSent());
+            }
+
+            // SEM-RATE-06: adjust-publish-rate clamps requested rate to max(rate, 1.0)
+            client.adjustPublishRate(0.2);
+            client.periodStats();
+            Thread.sleep(1300);
+            PeriodStats clamped = client.periodStats();
+            if (clamped.messagesSent() < 1 || clamped.messagesSent() > 4) {
+                return CheckResult.fail(
+                        "sem-rate-control",
+                        "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
+                        clauses,
+                        "Expected clamped 1.0 ops/s after adjustPublishRate(0.2), got "
+                                + clamped.messagesSent());
+            }
+
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            // At the clamped 1.0 ops/s rate, an already-parked slot may finish up to 1s later.
+            Thread.sleep(1150);
+            CountersStats drain1 =
+                    awaitQuiescentStats(
+                            client,
+                            s -> s.messagesSent() > 0 && s.messagesReceived() >= s.messagesSent(),
+                            "DELIVERY_DRAIN quiescent");
+            Thread.sleep(250);
+            CountersStats drain2 = client.countersStats();
+            if (drain1.messagesSent() != drain2.messagesSent()
+                    || drain2.messagesReceived() < drain2.messagesSent()) {
+                return CheckResult.fail(
+                        "sem-rate-control",
+                        "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
+                        clauses,
+                        "DELIVERY_DRAIN did not stop sends cleanly: " + drain1 + " -> " + drain2);
+            }
+            client.stopAll();
+            return CheckResult.pass(
+                    "sem-rate-control",
+                    "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
+                    clauses,
+                    "40->200->clamped(1.0) ops/s and DELIVERY_DRAIN verified");
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-rate-control",
+                    "Rate schedule, adjust-publish-rate clamping, and DELIVERY_DRAIN",
+                    clauses,
+                    describe(e));
+        }
+    }
+
+    private CheckResult checkExternalSigstopStall(PluginBundle bundle, String driverYaml) {
+        List<String> clauses =
+                List.of(
+                        "SEM-RATE-03", "SEM-RATE-04", "SEM-LAT-01", "SEM-LAT-02", "SEM-LAT-03", "SEM-LAT-04");
+        Path tempConfig = null;
+        try (ProcessWorker worker = new ProcessWorker(bundle.directory())) {
+            tempConfig = Files.createTempFile("omb-sigstop-driver-", ".yaml");
+            Files.writeString(tempConfig, driverYaml);
+            worker.initializeDriver(tempConfig);
+            List<String> topics = worker.createTopics(new TopicsInfo(1, 1));
+            ConsumerAssignment consumers = new ConsumerAssignment();
+            consumers.topicsSubscriptions = List.of(new TopicSubscription(topics.getFirst(), "sub-sig"));
+            worker.createConsumers(consumers);
+            worker.createProducers(List.of(topics.getFirst()));
+            worker.probeProducers();
+            worker.resetStats();
+            worker.startLoad(
+                    new ProducerWorkAssignment(List.of(new byte[64]), 50.0, KeyDistributorType.NO_KEY));
+
+            awaitCondition(
+                    () -> {
+                        try {
+                            return worker.getCountersStats().messagesSent() >= 6;
+                        } catch (Exception e) {
+                            if (e instanceof InterruptedException) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return false;
+                        }
+                    },
+                    Duration.ofSeconds(10),
+                    "baseline sends before SIGSTOP");
+            worker.getPeriodStats();
+
+            long pid =
+                    worker
+                            .pid()
+                            .orElseThrow(
+                                    () -> new IllegalStateException("ProcessWorker.pid() missing for driver"));
+            boolean stopped = false;
+            try {
+                DriverChildProcess.signal("STOP", pid);
+                stopped = true;
+                Thread.sleep(400);
+            } finally {
+                if (stopped) {
+                    DriverChildProcess.signal("CONT", pid);
+                }
+            }
+
+            Thread.sleep(300);
+            PeriodStats afterStall = worker.getPeriodStats();
+            long maxDelay = afterStall.publishDelayLatency().getMaxValue();
+            long maxSchedule = afterStall.publishScheduleLatency().getMaxValue();
+            long p50Publish = afterStall.publishLatency().getValueAtPercentile(50);
+
+            if (maxDelay < 250_000L || maxSchedule < 250_000L) {
+                return CheckResult.fail(
+                        "sem-sigstop-stall",
+                        "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
+                        clauses,
+                        "Expected delay/schedule max >= 250000 us after 400ms SIGSTOP, got delayMax="
+                                + maxDelay
+                                + " scheduleMax="
+                                + maxSchedule);
+            }
+            if (p50Publish >= 100_000L) {
+                return CheckResult.fail(
+                        "sem-sigstop-stall",
+                        "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
+                        clauses,
+                        "Expected publishLatency p50 < 100000 us (measuring ack-send only), got " + p50Publish);
+            }
+            worker.stopAll();
+            return CheckResult.pass(
+                    "sem-sigstop-stall",
+                    "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
+                    clauses,
+                    "SIGSTOP 400ms reflected in delayMax="
+                            + maxDelay
+                            + "us scheduleMax="
+                            + maxSchedule
+                            + "us while publishP50="
+                            + p50Publish
+                            + "us");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return CheckResult.fail(
+                    "sem-sigstop-stall",
+                    "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
+                    clauses,
+                    describe(e));
+        } catch (IOException | RuntimeException e) {
+            return CheckResult.fail(
+                    "sem-sigstop-stall",
+                    "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
+                    clauses,
+                    describe(e));
+        } finally {
+            if (tempConfig != null) {
+                try {
+                    Files.deleteIfExists(tempConfig);
+                } catch (IOException _) {
+                    // Best effort cleanup
+                }
+            }
+        }
+    }
+
+    private CheckResult checkInDriverStallAndDelayLatency(PluginBundle bundle) {
+        List<String> clauses =
+                List.of(
+                        "SEM-RATE-04",
+                        "SEM-LAT-01",
+                        "SEM-LAT-02",
+                        "SEM-LAT-03",
+                        "SEM-LAT-04",
+                        "SEM-LAT-05",
+                        "SEM-LAT-06");
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(
+                    ConformanceKit.loopbackYaml(
+                            bundle,
+                            """
+                            mode: sync
+                            delayMillis: 25
+                            stallAfterMessages: 3
+                            stallDurationMillis: 250
+                            """));
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, false);
+            client.resetStats();
+
+            client.startLoad(
+                    new ProducerWorkAssignment(List.of(new byte[32]), 40.0, KeyDistributorType.NO_KEY));
+            Thread.sleep(600);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            Thread.sleep(150);
+
+            CumulativeLatencies latencies = client.cumulativeLatencies();
+            for (Histogram h :
+                    List.of(
+                            latencies.publishLatency,
+                            latencies.publishDelayLatency,
+                            latencies.publishScheduleLatency,
+                            latencies.endToEndLatency)) {
+                if (h.getNumberOfSignificantValueDigits() != 4) {
+                    return CheckResult.fail(
+                            "sem-fault-latency",
+                            "In-driver delay and stall latency accounting and 4-digit precision",
+                            clauses,
+                            "Expected 4 significant digits, got " + h.getNumberOfSignificantValueDigits());
+                }
+            }
+            if (latencies.publishLatency.getMinValue() < 20_000L
+                    || latencies.publishScheduleLatency.getMaxValue() < 200_000L
+                    || latencies.publishDelayLatency.getMaxValue() < 150_000L
+                    || latencies.endToEndLatency.getTotalCount() <= 0
+                    || latencies.endToEndLatency.getMinValue() < 0) {
+                return CheckResult.fail(
+                        "sem-fault-latency",
+                        "In-driver delay and stall latency accounting and 4-digit precision",
+                        clauses,
+                        "Latency metrics did not reflect 25ms delay + 250ms stall: publishMin="
+                                + latencies.publishLatency.getMinValue()
+                                + " scheduleMax="
+                                + latencies.publishScheduleLatency.getMaxValue()
+                                + " delayMax="
+                                + latencies.publishDelayLatency.getMaxValue());
+            }
+            client.stopAll();
+            return CheckResult.pass(
+                    "sem-fault-latency",
+                    "In-driver delay and stall latency accounting and 4-digit precision",
+                    clauses,
+                    "publishMin="
+                            + latencies.publishLatency.getMinValue()
+                            + "us scheduleMax="
+                            + latencies.publishScheduleLatency.getMaxValue()
+                            + "us");
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-fault-latency",
+                    "In-driver delay and stall latency accounting and 4-digit precision",
+                    clauses,
+                    describe(e));
+        }
+    }
+
+    private CheckResult checkDeliveryVerificationCleanDuplicatesReorderingAndDropStamp(
+            PluginBundle bundle) {
+        List<String> clauses =
+                List.of(
+                        "SEM-VER-01",
+                        "SEM-VER-02",
+                        "SEM-VER-03",
+                        "SEM-VER-04",
+                        "SEM-VER-05",
+                        "SEM-VER-06",
+                        "SEM-VER-07",
+                        "SEM-VER-08");
+        try {
+            verifyCleanDeliveryAndStamps(bundle);
+            verifyDuplicateFaultDelivery(bundle);
+            verifyReorderWindowDelivery(bundle);
+            verifyDropStampDelivery(bundle);
+            return CheckResult.pass(
+                    "sem-delivery-verification",
+                    "Delivery stamps, sliding window, duplicates, reordering, and drop-stamp skip",
+                    clauses,
+                    "Clean, duplicateEvery=3, reorderWindow=5, and dropStampEvery=2 verified");
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-delivery-verification",
+                    "Delivery stamps, sliding window, duplicates, reordering, and drop-stamp skip",
+                    clauses,
+                    describe(e));
+        }
+    }
+
+    private void verifyCleanDeliveryAndStamps(PluginBundle bundle)
+            throws IOException, InterruptedException {
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            Path capture = child.workDir().resolve("clean-capture.ndjson");
+            client.initializeDriver(
+                    ConformanceKit.loopbackYaml(
+                            bundle, "mode: sync\ncaptureFile: " + capture.toAbsolutePath() + "\n"));
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            String topic = topics.getFirst();
+
+            ConsumerAssignment consumers = new ConsumerAssignment();
+            consumers.verifyDelivery = true;
+            consumers.sharedSubscriptions = true;
+            consumers.topicsSubscriptions =
+                    List.of(
+                            new TopicSubscription(topic, "sub-a"),
+                            new TopicSubscription(topic, "sub-a"),
+                            new TopicSubscription(topic, "sub-b"),
+                            new TopicSubscription(topic, "sub-b"));
+            client.createConsumers(consumers);
+            client.createProducers(List.of(topic, topic));
+            client.probeProducers();
+            client.resetStats();
+
+            client.startLoad(
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[64]), null),
+                            60.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            true));
+            Thread.sleep(450);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            CountersStats stats =
+                    awaitQuiescentStats(
+                            client,
+                            s -> s.verifiedSent() > 0 && s.delivered() >= s.verifiedSent() * 2,
+                            "clean verifyDelivery drain");
+            long expectedVerified = stats.messagesSent() - 2;
+            if (stats.verifiedSent() != expectedVerified
+                    || stats.delivered() != stats.verifiedSent() * 2
+                    || stats.duplicated() != 0
+                    || stats.outOfOrder() != 0) {
+                throw new IllegalStateException("Unexpected clean delivery counters: " + stats);
+            }
+            client.stopAll();
+
+            List<JsonNode> records = readLoadCapture(capture);
+            if (records.size() != stats.verifiedSent()) {
+                throw new IllegalStateException(
+                        "Capture count " + records.size() + " != verifiedSent " + stats.verifiedSent());
+            }
+            Map<String, Long> nextSeqByProducer = new HashMap<>();
+            for (JsonNode entry : records) {
+                if (entry.path("payloadLength").asInt() != 64) {
+                    throw new IllegalStateException("Unexpected payloadLength: " + entry);
+                }
+                String stampHex = entry.path("stampHex").asString();
+                if (stampHex.length() != 40 || !stampHex.startsWith("4f4d4256")) {
+                    throw new IllegalStateException("Invalid OMBV stampHex: " + stampHex);
+                }
+                String producerHex = stampHex.substring(8, 24);
+                long seq = Long.parseUnsignedLong(stampHex.substring(24, 40), 16);
+                long expectedSeq = nextSeqByProducer.getOrDefault(producerHex, 0L);
+                if (seq != expectedSeq) {
+                    throw new IllegalStateException(
+                            "Expected sequence " + expectedSeq + " for producer " + producerHex + ", got " + seq);
+                }
+                nextSeqByProducer.put(producerHex, expectedSeq + 1);
+            }
+            if (nextSeqByProducer.size() != 2) {
+                throw new IllegalStateException(
+                        "Expected 2 distinct producerIds, found " + nextSeqByProducer.size());
+            }
+        }
+    }
+
+    private void verifyDuplicateFaultDelivery(PluginBundle bundle)
+            throws IOException, InterruptedException {
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(
+                    ConformanceKit.loopbackYaml(bundle, "mode: sync\nduplicateEvery: 3\n"));
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, true);
+            client.resetStats();
+
+            client.startLoad(
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[32]), null),
+                            100.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            true));
+            Thread.sleep(350);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            CountersStats stats =
+                    awaitQuiescentStats(
+                            client,
+                            s -> s.verifiedSent() >= 6 && s.delivered() >= s.verifiedSent(),
+                            "duplicateEvery drain");
+            long expectedDuplicates = stats.verifiedSent() / 3;
+            if (stats.delivered() != stats.verifiedSent()
+                    || stats.duplicated() != expectedDuplicates
+                    || stats.duplicated() <= 0
+                    || stats.outOfOrder() != 0) {
+                throw new IllegalStateException(
+                        "duplicateEvery=3 mismatch: expected duplicated="
+                                + expectedDuplicates
+                                + ", stats="
+                                + stats);
+            }
+            client.stopAll();
+        }
+    }
+
+    private void verifyReorderWindowDelivery(PluginBundle bundle)
+            throws IOException, InterruptedException {
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(
+                    ConformanceKit.loopbackYaml(bundle, "mode: sync\nreorderWindow: 5\n"));
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, true);
+            client.resetStats();
+
+            client.startLoad(
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[32]), null),
+                            100.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            true));
+            Thread.sleep(350);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            CountersStats stats =
+                    awaitQuiescentStats(
+                            client,
+                            s -> s.verifiedSent() >= 10 && s.delivered() >= s.verifiedSent(),
+                            "reorderWindow drain");
+            long n = stats.verifiedSent();
+            long expectedOutOfOrder = (n / 5) * 4 + Math.max(0, (n % 5) - 1);
+            if (stats.delivered() != n
+                    || stats.duplicated() != 0
+                    || stats.outOfOrder() != expectedOutOfOrder
+                    || stats.outOfOrder() <= 0) {
+                throw new IllegalStateException(
+                        "reorderWindow=5 mismatch: expected outOfOrder="
+                                + expectedOutOfOrder
+                                + ", stats="
+                                + stats);
+            }
+            client.stopAll();
+        }
+    }
+
+    private void verifyDropStampDelivery(PluginBundle bundle)
+            throws IOException, InterruptedException {
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(
+                    ConformanceKit.loopbackYaml(bundle, "mode: sync\ndropStampEvery: 2\n"));
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, true);
+            client.resetStats();
+
+            client.startLoad(
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[32]), null),
+                            100.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            true));
+            Thread.sleep(350);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            CountersStats stats =
+                    awaitQuiescentStats(
+                            client,
+                            s -> s.verifiedSent() >= 6 && s.messagesReceived() >= s.verifiedSent() + 1,
+                            "dropStampEvery drain");
+            long n = stats.verifiedSent();
+            long expectedDelivered = n - (n / 2);
+            if (stats.messagesReceived() != n + 1 || stats.delivered() != expectedDelivered) {
+                throw new IllegalStateException(
+                        "dropStampEvery=2 mismatch: expected delivered="
+                                + expectedDelivered
+                                + ", messagesReceived="
+                                + (n + 1)
+                                + ", stats="
+                                + stats);
+            }
+            client.stopAll();
+        }
+    }
+
+    private CheckResult checkKeysHeadersAndPayloadWeightsCapture(PluginBundle bundle) {
+        List<String> clauses =
+                List.of("SEM-MSG-01", "SEM-MSG-02", "SEM-MSG-03", "SEM-MSG-04", "SEM-MSG-05");
+        try {
+            List<JsonNode> noKeyRecords =
+                    runCaptureScenario(
+                            bundle,
+                            "nokey.ndjson",
+                            new ProducerWorkAssignment(List.of(new byte[32]), 80.0, KeyDistributorType.NO_KEY));
+            if (noKeyRecords.isEmpty() || noKeyRecords.stream().anyMatch(r -> !r.path("key").isNull())) {
+                return CheckResult.fail(
+                        "sem-msg-capture",
+                        "Keys, headers, and weighted payloads verified via captureFile",
+                        clauses,
+                        "NO_KEY produced non-null keys or empty capture");
+            }
+
+            List<JsonNode> roundRobinRecords =
+                    runCaptureScenario(
+                            bundle,
+                            "roundrobin.ndjson",
+                            new ProducerWorkAssignment(
+                                    List.of(new byte[32]), 80.0, KeyDistributorType.KEY_ROUND_ROBIN));
+            if (roundRobinRecords.isEmpty()
+                    || roundRobinRecords.stream()
+                            .anyMatch(
+                                    r -> !BASE64URL_KEY_PATTERN.matcher(r.path("key").asString("")).matches())) {
+                return CheckResult.fail(
+                        "sem-msg-capture",
+                        "Keys, headers, and weighted payloads verified via captureFile",
+                        clauses,
+                        "KEY_ROUND_ROBIN key format mismatch");
+            }
+
+            List<JsonNode> randomNanoRecords =
+                    runCaptureScenario(
+                            bundle,
+                            "randomnano.ndjson",
+                            new ProducerWorkAssignment(
+                                    List.of(new byte[32]), 80.0, KeyDistributorType.RANDOM_NANO));
+            if (randomNanoRecords.isEmpty()
+                    || randomNanoRecords.stream()
+                            .anyMatch(
+                                    r -> !BASE64URL_KEY_PATTERN.matcher(r.path("key").asString("")).matches())) {
+                return CheckResult.fail(
+                        "sem-msg-capture",
+                        "Keys, headers, and weighted payloads verified via captureFile",
+                        clauses,
+                        "RANDOM_NANO key format mismatch");
+            }
+
+            List<JsonNode> zipfHeadersWeights =
+                    runCaptureScenario(
+                            bundle,
+                            "zipf-headers.ndjson",
+                            new ProducerWorkAssignment(
+                                    PayloadTemplates.of(List.of(new byte[32], new byte[64]), new int[] {3, 0}),
+                                    100.0,
+                                    KeyDistributorType.ZIPFIAN,
+                                    new KeyDistribution(50, 0.99),
+                                    false,
+                                    new MessageHeaders(3, 6),
+                                    false));
+            if (zipfHeadersWeights.isEmpty()) {
+                return CheckResult.fail(
+                        "sem-msg-capture",
+                        "Keys, headers, and weighted payloads verified via captureFile",
+                        clauses,
+                        "Zipfian + headers capture was empty");
+            }
+            Set<String> distinctHeaderMaps = new HashSet<>();
+            for (JsonNode r : zipfHeadersWeights) {
+                String key = r.path("key").asString("");
+                if (!ZIPF_KEY_PATTERN.matcher(key).matches()) {
+                    return CheckResult.fail(
+                            "sem-msg-capture",
+                            "Keys, headers, and weighted payloads verified via captureFile",
+                            clauses,
+                            "Invalid ZIPFIAN key: " + key);
+                }
+                if (r.path("payloadLength").asInt() != 32) {
+                    return CheckResult.fail(
+                            "sem-msg-capture",
+                            "Keys, headers, and weighted payloads verified via captureFile",
+                            clauses,
+                            "Zero-weight payload bucket (64 bytes) was selected");
+                }
+                JsonNode headers = r.path("headers");
+                if (headers.size() != 3) {
+                    return CheckResult.fail(
+                            "sem-msg-capture",
+                            "Keys, headers, and weighted payloads verified via captureFile",
+                            clauses,
+                            "Expected 3 headers, got " + headers);
+                }
+                for (int h = 0; h < 3; h++) {
+                    String val = headers.path("omb_h" + h).asString("");
+                    if (!ALPHANUMERIC_HEADER_PATTERN.matcher(val).matches()) {
+                        return CheckResult.fail(
+                                "sem-msg-capture",
+                                "Keys, headers, and weighted payloads verified via captureFile",
+                                clauses,
+                                "Invalid header omb_h" + h + ": " + val);
+                    }
+                }
+                distinctHeaderMaps.add(headers.toString());
+            }
+            if (distinctHeaderMaps.size() > 64) {
+                return CheckResult.fail(
+                        "sem-msg-capture",
+                        "Keys, headers, and weighted payloads verified via captureFile",
+                        clauses,
+                        "Expected <= 64 pre-generated header maps, saw " + distinctHeaderMaps.size());
+            }
+
+            return CheckResult.pass(
+                    "sem-msg-capture",
+                    "Keys, headers, and weighted payloads verified via captureFile",
+                    clauses,
+                    "Verified NO_KEY, KEY_ROUND_ROBIN, RANDOM_NANO, ZIPFIAN, headers, and zero-weight skip");
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-msg-capture",
+                    "Keys, headers, and weighted payloads verified via captureFile",
+                    clauses,
+                    describe(e));
+        }
+    }
+
+    private List<JsonNode> runCaptureScenario(
+            PluginBundle bundle, String captureName, ProducerWorkAssignment assignment)
+            throws IOException, InterruptedException {
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            Path capture = child.workDir().resolve(captureName);
+            client.initializeDriver(
+                    ConformanceKit.loopbackYaml(
+                            bundle, "mode: sync\ncaptureFile: " + capture.toAbsolutePath() + "\n"));
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, false);
+            client.resetStats();
+            client.startLoad(assignment);
+            Thread.sleep(250);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            Thread.sleep(100);
+            client.stopAll();
+            return readLoadCapture(capture);
+        }
+    }
+
+    private CheckResult checkPauseResumeBackpressure(PluginBundle bundle, String driverYaml) {
+        List<String> clauses = List.of("SEM-MSG-08");
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(driverYaml);
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, false);
+            client.resetStats();
+
+            client.pauseConsumers();
+            client.startLoad(
+                    new ProducerWorkAssignment(List.of(new byte[32]), 40.0, KeyDistributorType.NO_KEY));
+            Thread.sleep(350);
+            CountersStats paused = client.countersStats();
+            Thread.sleep(200);
+            CountersStats stillPaused = client.countersStats();
+            if (stillPaused.messagesReceived() > paused.messagesReceived() + 1) {
+                return CheckResult.fail(
+                        "sem-pause-resume",
+                        "Pause/resume consumer backpressure",
+                        clauses,
+                        "Consumer received messages while paused: " + paused + " -> " + stillPaused);
+            }
+
+            client.resumeConsumers();
+            awaitCondition(
+                    () -> {
+                        try {
+                            return client.countersStats().messagesReceived()
+                                    >= stillPaused.messagesReceived() + 5;
+                        } catch (Exception e) {
+                            if (e instanceof InterruptedException) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return false;
+                        }
+                    },
+                    SETTLE_TIMEOUT,
+                    "resume-consumers delivery flow");
+            client.stopAll();
+            return CheckResult.pass(
+                    "sem-pause-resume",
+                    "Pause/resume consumer backpressure",
+                    clauses,
+                    "Delivery paused (" + stillPaused.messagesReceived() + ") and resumed cleanly");
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-pause-resume", "Pause/resume consumer backpressure", clauses, describe(e));
+        }
+    }
+
+    private CheckResult checkResetStatsAndAsyncSendErrors(PluginBundle bundle) {
+        List<String> clauses =
+                List.of(
+                        "SEM-STAT-01",
+                        "SEM-STAT-02",
+                        "SEM-STAT-03",
+                        "SEM-STAT-04",
+                        "SEM-STAT-05",
+                        "SEM-LAT-06");
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(
+                    ConformanceKit.loopbackYaml(
+                            bundle,
+                            """
+                            mode: async
+                            queueCapacity: 1
+                            threads: 1
+                            delayMillis: 40
+                            """));
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, false);
+            client.resetStats();
+
+            client.startLoad(
+                    new ProducerWorkAssignment(List.of(new byte[32]), 500.0, KeyDistributorType.NO_KEY));
+            Thread.sleep(400);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            Thread.sleep(200);
+
+            PeriodStats period1 = client.periodStats();
+            if (period1.messagesSent() <= 0
+                    || period1.messageSendErrors() <= 0
+                    || period1.sendErrorReasons().isEmpty()) {
+                return CheckResult.fail(
+                        "sem-stats-errors",
+                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                        clauses,
+                        "Expected both sent and rejected async sends, got " + period1);
+            }
+            if (period1.publishLatency().getTotalCount() != period1.messagesSent()) {
+                return CheckResult.fail(
+                        "sem-stats-errors",
+                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                        clauses,
+                        "Failed sends must not record latency samples: samples="
+                                + period1.publishLatency().getTotalCount()
+                                + " sent="
+                                + period1.messagesSent());
+            }
+
+            PeriodStats period2 = client.periodStats();
+            if (period2.messagesSent() != 0
+                    || period2.messageSendErrors() != 0
+                    || period2.sendErrorReasons().isEmpty()) {
+                return CheckResult.fail(
+                        "sem-stats-errors",
+                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                        clauses,
+                        "Second period should reset counters while keeping sendErrorReasons: " + period2);
+            }
+
+            CountersStats beforeReset = client.countersStats();
+            client.resetStats();
+            CountersStats afterReset = client.countersStats();
+            if (!afterReset.equals(beforeReset)) {
+                return CheckResult.fail(
+                        "sem-stats-errors",
+                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                        clauses,
+                        "reset-stats altered CountersStats: before=" + beforeReset + " after=" + afterReset);
+            }
+
+            CumulativeLatencies afterResetLat = client.cumulativeLatencies();
+            if (afterResetLat.publishLatency.getTotalCount() != 0
+                    || afterResetLat.endToEndLatency.getTotalCount() != 0) {
+                return CheckResult.fail(
+                        "sem-stats-errors",
+                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                        clauses,
+                        "reset-stats did not clear cumulative histograms");
+            }
+            PeriodStats afterResetPeriod = client.periodStats();
+            if (!afterResetPeriod.sendErrorReasons().isEmpty()) {
+                return CheckResult.fail(
+                        "sem-stats-errors",
+                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                        clauses,
+                        "reset-stats did not clear sendErrorReasons: " + afterResetPeriod.sendErrorReasons());
+            }
+
+            client.stopAll();
+            client.initializeDriver(ConformanceKit.loopbackYaml(bundle, "mode: sync\n"));
+            CountersStats afterStop = client.countersStats();
+            PeriodStats afterStopPeriod = client.periodStats();
+            CumulativeLatencies afterStopLat = client.cumulativeLatencies();
+            if (afterStop.messagesSent() != 0
+                    || afterStop.messageSendErrors() != 0
+                    || !afterStopPeriod.sendErrorReasons().isEmpty()
+                    || afterStopLat.publishLatency.getTotalCount() != 0) {
+                return CheckResult.fail(
+                        "sem-stats-errors",
+                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                        clauses,
+                        "stop-all did not reset stats cleanly: " + afterStop);
+            }
+            client.stopAll();
+
+            return CheckResult.pass(
+                    "sem-stats-errors",
+                    "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                    clauses,
+                    "sendErrors="
+                            + beforeReset.messageSendErrors()
+                            + ", sendErrorReasons retained across period-stats and cleared by reset-stats");
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-stats-errors",
+                    "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                    clauses,
+                    describe(e));
+        }
+    }
+
+    private CheckResult checkBrokerVerifyDeliverySmoke(Path bundleDir, Path driverConfigPath) {
+        List<String> clauses =
+                List.of(
+                        "SEM-VER-01",
+                        "SEM-VER-02",
+                        "SEM-VER-03",
+                        "SEM-VER-04",
+                        "SEM-VER-06",
+                        "SEM-VER-07",
+                        "SEM-VER-08",
+                        "SEM-LAT-05",
+                        "SEM-MSG-07");
+        try (ProcessWorker worker = new ProcessWorker(bundleDir)) {
+            worker.initializeDriver(driverConfigPath);
+            Workload workload = new Workload();
+            workload.name = "conformance-broker-smoke";
+            workload.topics = 1;
+            workload.partitionsPerTopic = 1;
+            workload.messageSize = 128;
+            workload.producersPerTopic = 1;
+            workload.subscriptionsPerTopic = 1;
+            workload.consumerPerSubscription = 1;
+            workload.producerRate = 50;
+            workload.verifyDelivery = true;
+
+            SmokeResult result = FunctionalSmoke.run(worker, workload, Duration.ofSeconds(30));
+            long min = FunctionalSmoke.minimumMessages(workload);
+            if (result.messagesSent() < min
+                    || result.messagesReceived() < min
+                    || result.messageSendErrors() != 0
+                    || result.delivered() < min
+                    || result.duplicated() != 0
+                    || !Double.isFinite(result.endToEndLatencyMillis())
+                    || result.endToEndLatencyMillis() < 0.0) {
+                return CheckResult.fail(
+                        "sem-broker-smoke",
+                        "Broker verifyDelivery zero-loss/zero-duplicate and end-to-end latency sanity",
+                        clauses,
+                        "Unexpected smoke result: " + result);
+            }
+            return CheckResult.pass(
+                    "sem-broker-smoke",
+                    "Broker verifyDelivery zero-loss/zero-duplicate and end-to-end latency sanity",
+                    clauses,
+                    "sent="
+                            + result.messagesSent()
+                            + " delivered="
+                            + result.delivered()
+                            + " duplicated="
+                            + result.duplicated()
+                            + " e2eMs="
+                            + result.endToEndLatencyMillis());
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-broker-smoke",
+                    "Broker verifyDelivery zero-loss/zero-duplicate and end-to-end latency sanity",
+                    clauses,
+                    describe(e));
+        }
+    }
+
+    private CheckResult checkBrokerRateAdjustDrainAndReset(PluginBundle bundle, String driverYaml) {
+        List<String> clauses = List.of("SEM-RATE-06", "SEM-RATE-07", "SEM-STAT-02", "SEM-STAT-04");
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(driverYaml);
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            setupTopic(client, topics.getFirst(), 1, true);
+            client.resetStats();
+
+            client.startLoad(
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[64]), null),
+                            20.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            true));
+            Thread.sleep(400);
+            client.adjustPublishRate(80.0);
+            Thread.sleep(400);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            CountersStats beforeReset =
+                    awaitQuiescentStats(
+                            client,
+                            s -> s.verifiedSent() > 0 && s.delivered() >= s.verifiedSent(),
+                            "broker DELIVERY_DRAIN");
+            client.resetStats();
+            CountersStats afterReset = client.countersStats();
+            if (!afterReset.equals(beforeReset)) {
+                return CheckResult.fail(
+                        "sem-broker-rate-reset",
+                        "Broker rate adjustment, DELIVERY_DRAIN, and reset-stats preservation",
+                        clauses,
+                        "reset-stats changed CountersStats: " + beforeReset + " -> " + afterReset);
+            }
+            client.stopAll();
+            return CheckResult.pass(
+                    "sem-broker-rate-reset",
+                    "Broker rate adjustment, DELIVERY_DRAIN, and reset-stats preservation",
+                    clauses,
+                    "sent=" + beforeReset.messagesSent() + " delivered=" + beforeReset.delivered());
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-broker-rate-reset",
+                    "Broker rate adjustment, DELIVERY_DRAIN, and reset-stats preservation",
+                    clauses,
+                    describe(e));
+        }
+    }
+
+    private CheckResult checkBrokerPartitionTelemetry(PluginBundle bundle, String driverYaml) {
+        List<String> clauses = List.of("SEM-LAT-10");
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(driverYaml);
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+            String topic = topics.getFirst();
+            ConsumerAssignment consumers = new ConsumerAssignment();
+            consumers.partitionTelemetry = true;
+            consumers.topicsSubscriptions =
+                    List.of(new TopicSubscription(topic, "pt-" + UUID.randomUUID()));
+            client.createConsumers(consumers);
+            client.createProducers(List.of(topic));
+            client.probeProducers();
+            client.resetStats();
+            client.startLoad(
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[64]), null),
+                            40.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            false,
+                            null,
+                            true));
+            Thread.sleep(400);
+            client.setPhase(RunPhase.DELIVERY_DRAIN);
+            Thread.sleep(150);
+            PeriodStats stats = client.periodStats();
+            if (stats.partitions().isEmpty()) {
+                return CheckResult.fail(
+                        "sem-broker-partition-telemetry",
+                        "Partition telemetry period emissions",
+                        clauses,
+                        "Expected non-empty partitions telemetry for active topic");
+            }
+            client.stopAll();
+            return CheckResult.pass(
+                    "sem-broker-partition-telemetry",
+                    "Partition telemetry period emissions",
+                    clauses,
+                    "Reported " + stats.partitions().size() + " active partition period(s)");
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return CheckResult.fail(
+                    "sem-broker-partition-telemetry",
+                    "Partition telemetry period emissions",
+                    clauses,
+                    describe(e));
+        }
+    }
+
+    private ConformanceDriverClient clientFor(DriverChildProcess child) {
+        return new ConformanceDriverClient(
+                "http://127.0.0.1:" + child.port(), child.token(), validator);
+    }
+
+    private static void setupTopic(
+            ConformanceDriverClient client, String topic, int consumersCount, boolean verifyDelivery)
+            throws IOException, InterruptedException {
+        ConsumerAssignment consumers = new ConsumerAssignment();
+        consumers.verifyDelivery = verifyDelivery;
+        consumers.sharedSubscriptions = consumersCount > 1;
+        String subscription = "conf-sub-" + UUID.randomUUID();
+        for (int i = 0; i < consumersCount; i++) {
+            consumers.topicsSubscriptions.add(new TopicSubscription(topic, subscription));
+        }
+        client.createConsumers(consumers);
+        client.createProducers(List.of(topic));
+        client.probeProducers();
+    }
+
+    private static List<JsonNode> readLoadCapture(Path capture) throws IOException {
+        List<JsonNode> records = new ArrayList<>();
+        for (String line : Files.readAllLines(capture)) {
+            if (line.isBlank()) {
+                continue;
+            }
+            JsonNode node = JSON.readTree(line);
+            boolean isProbe =
+                    "key".equals(node.path("key").asString(null))
+                            && node.path("payloadLength").asInt() == 10
+                            && "00000000000000000000".equals(node.path("stampHex").asString());
+            if (!isProbe) {
+                records.add(node);
+            }
+        }
+        return records;
+    }
+
+    private static CountersStats awaitQuiescentStats(
+            ConformanceDriverClient client, Predicate<CountersStats> settled, String description)
+            throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + SETTLE_TIMEOUT.toNanos();
+        CountersStats previous = null;
+        while (System.nanoTime() < deadline) {
+            CountersStats current = client.countersStats();
+            if (settled.test(current) && current.equals(previous)) {
+                return current;
+            }
+            previous = current;
+            TimeUnit.MILLISECONDS.sleep(100);
+        }
+        throw new IllegalStateException("Timed out waiting for " + description);
+    }
+
+    private static void awaitCondition(
+            BooleanSupplier condition, Duration timeout, String description) throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() >= deadline) {
+                throw new IllegalStateException("Timed out waiting for " + description);
+            }
+            TimeUnit.MILLISECONDS.sleep(25);
+        }
+    }
+
+    private static String describe(Throwable error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.toString() : message;
+    }
+}

@@ -201,6 +201,8 @@ class FaultCaseTest {
                                         "--fault",
                                         ASYNC_INIT + "status:400",
                                         "--fault",
+                                        ASYNC_INIT + "header:Content-Type=application/json",
+                                        "--fault",
                                         ASYNC_INIT
                                                 + "body:{\"kind\":\"invalid_request\","
                                                 + "\"message\":\"async unsupported\"}")));

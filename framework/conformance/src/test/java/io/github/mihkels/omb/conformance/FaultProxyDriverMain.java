@@ -60,9 +60,9 @@ import tools.jackson.databind.node.ObjectNode;
  *   <li>{@code nth}: {@code 0} for every matching call, otherwise only that call (1-based)
  *   <li>{@code action}: {@code json:/pointer=<json>} replaces a response field, {@code
  *       status:<code>} replaces the status, {@code header:<name>=<value>} replaces a response
- *       header, {@code body:<text>} replaces the response body, {@code
- *       capture:/field=<json>} rewrites every capture file record, and {@code
- *       capture@<n>:/field=<json>} only the n-th (0-based) load record
+ *       header, {@code body:<text>} replaces the response body, {@code capture:/field=<json>}
+ *       rewrites every capture file record, and {@code capture@<n>:/field=<json>} only the n-th
+ *       (0-based) load record
  * </ul>
  *
  * <p>{@code --keep-token-file} leaves the token file in place, violating PROTO-LAUNCH-03, and

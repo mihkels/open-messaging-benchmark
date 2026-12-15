@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Builds the documentation of one version into a checkout of the gh-pages branch.
+#
+#   publish-docs.sh <pages-dir> <version>
+#
+# <version> is "dev" (built from main) or a release such as 0.7.0. Layout of <pages-dir>:
+#
+#   versions.json   read by the theme's version selector (mike format)
+#   latest/         the newest release, the only indexed copy
+#   X.Y.Z/          every release
+#   dev/            main, not released yet
+#   everything else redirects to latest/ (dev/ until the first release), so links to the
+#   unversioned site that existed before 0.7.0 keep working
+#
+# Run from the repository root with zensical, llmstxt-standalone and jq on the PATH.
+set -euo pipefail
+
+pages=$(cd "$1" && pwd)
+version=$2
+[[ $version == dev || $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad version: $version" >&2; exit 1; }
+base=$(sed -n 's/^site_url: *//p' mkdocs.yml)
+base=${base%/}/
+
+trap 'rm -f mkdocs.version.yml' EXIT
+
+# build <directory> <noindex>
+build() {
+  cat > mkdocs.version.yml <<EOF
+INHERIT: mkdocs.yml
+site_url: ${base}$1/
+extra:
+  version:
+    provider: mike
+    default: latest
+  noindex: $2
+EOF
+  zensical build -f mkdocs.version.yml --clean --strict
+  # llmstxt-standalone does not read INHERIT, so it runs on mkdocs.yml and its links are moved here.
+  llmstxt-standalone build --quiet
+  sed -i.bak "s#${base}#${base}$1/#g" site/llms.txt site/llms-full.txt
+  rm site/llms.txt.bak site/llms-full.txt.bak
+  rm -rf "${pages:?}/$1"
+  cp -R site "$pages/$1"
+}
+
+versions="$pages/versions.json"
+[[ -f $versions ]] || echo '[]' > "$versions"
+
+if [[ $version == dev ]]; then
+  # Until the first release dev/ is the only copy, so it stays indexed.
+  build dev "$([[ -d $pages/latest ]] && echo true || echo false)"
+else
+  build "$version" true
+  newest=$( { jq -r '.[].version | select(. != "dev")' "$versions"; echo "$version"; } | sort -V | tail -1)
+  [[ $newest == "$version" ]] && build latest false
+fi
+
+# Releases newest first with "latest" on the newest, dev on top while it is published.
+jq --arg v "$version" --argjson dev "$([[ -d $pages/dev ]] && echo true || echo false)" '
+  [.[] | select(.version != "dev" and .version != $v)]
+  + (if $v == "dev" then [] else [{version: $v}] end)
+  | sort_by(.version | split(".") | map(tonumber)) | reverse
+  | to_entries | map(.value + {title: .value.version, aliases: (if .key == 0 then ["latest"] else [] end)})
+  | (if $dev then [{version: "dev", title: "dev (unreleased)", aliases: []}] else [] end) + .
+' "$versions" > "$versions.tmp"
+mv "$versions.tmp" "$versions"
+
+# Redirect the unversioned paths to the default version.
+target=dev
+[[ -d $pages/latest ]] && target=latest
+cp "$pages/$target/404.html" "$pages/404.html"
+(cd "$pages/$target" && find . -name index.html) | while read -r page; do
+  dir=${page#./}
+  dir=${dir%index.html}
+  url="${base}${target}/${dir}"
+  mkdir -p "$pages/$dir"
+  cat > "$pages/${dir}index.html" <<EOF
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Redirecting</title>
+<link rel="canonical" href="$url">
+<meta http-equiv="refresh" content="0; url=$url">
+<script>location.replace("$url" + location.search + location.hash)</script>
+</head>
+<body><a href="$url">$url</a></body>
+</html>
+EOF
+done

@@ -42,6 +42,8 @@ changes it.
      and cannot be removed;
    - `Helm chart`: the chart `X.Y.Z` pushed to `oci://registry-1.docker.io/mihkels/open-messaging-benchmark-chart`
      and signed;
+   - `Documentation`: the docs of this release at `/X.Y.Z/` and, for the newest release, `/latest/`, which
+     the site root redirects to, see [Publishing](documentation.md#publishing);
    - `Maven Central`: the parent POM and `sdk-java` (with `worker-protocol` and `metrics-otlp`) as `io.github.mihkels.omb`, only when
      `sdk/java/` changed since the previous tag, see [Maven Central](#maven-central).
 

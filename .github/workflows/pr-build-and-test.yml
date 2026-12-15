@@ -194,17 +194,34 @@ jobs:
           # The checks job writes this cache
           cache_save: false
           cache_key_prefix: mise-v1-jvm
-      # The drivers have most of the dependencies
+      # Written here on pushes to main. It holds the dependencies of every root, unlike the caches of the
+      # roots, so "Docker image" and "End-to-end tests", which also build everything, restore it too
       - name: Restore Maven repository
+        id: maven-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-drivers-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-drivers-
+          key: maven-${{ runner.os }}-distribution-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-distribution-
+            maven-${{ runner.os }}-drivers-
       - name: Build the distribution
         run: package/build-dist.sh
       - name: Verify the end-to-end test module
         run: mvn -f e2e-tests verify
+
+      # Their version does not change between commits, so a pull request that restored them could
+      # compile against an SDK that is not its own
+      - name: Keep this project's artifacts out of the cache
+        run: rm -rf ~/.m2/repository/io/github/mihkels
+      - name: Save Maven repository
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main'
+          && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
 
   coverage-badge:
     # Publishes the overall coverage badges shown in README.md to the orphan `badges` branch

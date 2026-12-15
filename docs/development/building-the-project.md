@@ -457,7 +457,8 @@ artifacts, and on `main` the `coverage-badge` job turns them into the README bad
 the Surefire reports are uploaded as `test-results-<root>`. CI does not run the
 Testcontainers or Compose end-to-end suites. See [Testing a driver](testing-a-driver.md).
 
-Each root has its own Maven cache, which only `main` writes. This project's own artifacts are removed
+Each root has its own Maven cache, and so do the jobs that build the whole distribution. Only `main` writes
+them. This project's own artifacts are removed
 before saving, so a job cannot compile against the SDK of another commit.
 
 ### SonarCloud

@@ -14,12 +14,18 @@
 
 [package]
 name = "omb-sdk"
-version = "0.1.0"
+version = "0.6.0" # x-release-please-version
 edition = "2024"
 rust-version = "1.97"
 license = "Apache-2.0"
 description = "OpenMessaging Benchmark Rust driver SDK and loopback driver"
-publish = false
+repository = "https://github.com/mihkels/open-messaging-benchmark"
+homepage = "https://mihkels.github.io/open-messaging-benchmark/"
+documentation = "https://docs.rs/omb-sdk"
+readme = "README.md"
+keywords = ["benchmark", "messaging", "sdk"]
+categories = ["development-tools::profiling", "network-programming"]
+exclude = ["loopback/", "tests/"]
 
 [lib]
 name = "omb_sdk"

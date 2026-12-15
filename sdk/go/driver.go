@@ -20,7 +20,7 @@ import (
 
 const (
 	// SDKVersion is reported in GET /info.
-	SDKVersion = "0.1.0-dev"
+	SDKVersion = "0.6.0" // x-release-please-version
 
 	// NoPublishTimestamp marks a received message that carries no publish timestamp.
 	// End-to-end latency becomes negative and is skipped while counters still increment (SEM-LAT-05).

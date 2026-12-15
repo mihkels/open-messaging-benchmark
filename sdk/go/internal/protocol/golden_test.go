@@ -21,26 +21,13 @@ import (
 
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/hdr"
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/protocol"
+	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/repofile"
 )
 
 func resolveGoldenFile(t *testing.T, name string) string {
 	t.Helper()
 	rel := filepath.Join("sdk", "java", "worker-protocol", "src", "test", "resources", "golden", "driver-protocol", name)
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		candidate := filepath.Join(dir, rel)
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatalf("cannot locate golden file %s", rel)
-		}
-		dir = parent
-	}
+	return repofile.Find(t, rel)
 }
 
 func assertGoldenRoundTrip[T any](t *testing.T, file string, validate func(T)) T {

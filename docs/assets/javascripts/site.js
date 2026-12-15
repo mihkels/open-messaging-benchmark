@@ -81,7 +81,7 @@
 })();
 
 // The version banner links to this page in the latest release; a page added after that release is not
-// there, so open the latest release's start page instead of a 404.
+// there, so open the first Docs page of the latest release instead of a 404.
 (function () {
   "use strict";
 

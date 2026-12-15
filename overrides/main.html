@@ -29,6 +29,7 @@
 
 {% block outdated %}
   These docs are for an older or unreleased version.
-  {# site.js falls back to the latest release's start page when this page is not in it. #}
-  <a href="{{ '../' ~ base_url ~ '/latest/' ~ page.url }}" data-omb-latest="{{ '../' ~ base_url ~ '/latest/' }}">Read this page in the latest release</a>
+  {# site.js falls back to the first Docs page of the latest release when this page is not in it;
+     latest/ itself redirects to the landing page. #}
+  <a href="{{ '../' ~ base_url ~ '/latest/' ~ page.url }}" data-omb-latest="{{ '../' ~ base_url ~ '/latest/getting-started/quickstart/' }}">Read this page in the latest release</a>
 {% endblock %}

@@ -79,3 +79,31 @@
     }
   });
 })();
+
+// The version banner links to this page in the latest release; a page added after that release is not
+// there, so open the first Docs page of the latest release instead of a 404.
+(function () {
+  "use strict";
+
+  var link = document.querySelector("[data-omb-latest]");
+  if (!link) {
+    return;
+  }
+  link.addEventListener("click", function (event) {
+    // Leave new-tab and new-window clicks to the browser.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    fetch(link.href, { method: "HEAD" })
+      .then(function (response) {
+        return response.ok;
+      })
+      .catch(function () {
+        return false;
+      })
+      .then(function (found) {
+        location.href = found ? link.href : link.dataset.ombLatest;
+      });
+  });
+})();

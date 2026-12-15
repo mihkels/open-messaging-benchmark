@@ -91,6 +91,8 @@ theme:
 # Google Analytics loads only after the visitor accepts the cookie banner. Custom events
 # (code copies, landing page clicks) are sent from assets/javascripts/site.js.
 extra:
+  # Cookie consent and colour scheme are stored for the whole site, not per docs version.
+  scope: /open-messaging-benchmark/
   analytics:
     provider: google
     property: G-3SRRECC5F8

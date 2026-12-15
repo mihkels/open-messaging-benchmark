@@ -1,0 +1,187 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.mihkels.omb.conformance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.mihkels.omb.plugin.PluginBundle;
+import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
+import org.HdrHistogram.Histogram;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * Breaks one value the driver reports, behind {@link FaultProxyDriverMain}, and runs only the check
+ * that reads it. Each case covers one condition of a check, so a check that stops asserting that
+ * condition fails here.
+ */
+class FaultCaseTest {
+    private static final ProtocolResponseValidator VALIDATOR = ProtocolResponseValidator.bundled();
+    private static final String PERIOD = "*|GET /period-stats|";
+    private static final String COUNTERS = "*|GET /counters-stats|";
+    private static final String CUMULATIVE = "*|GET /cumulative-latencies|";
+    private static final String STOP_ALL = "|POST /stop-all|0|capture:";
+
+    /** The part of the kit a case runs, and what a detected fault looks like there. */
+    enum Target {
+        PROTOCOL,
+        RATE,
+        LATENCY,
+        CLEAN_DELIVERY,
+        DUPLICATES,
+        REORDERING,
+        DROP_STAMP,
+        CAPTURE,
+        STATS_ERRORS
+    }
+
+    static Stream<Arguments> faults() {
+        String empty = histogram(4);
+        String tiny = histogram(4, 5);
+        String twoDigits = histogram(2, 30_000);
+        return Stream.of(
+                // ProtocolSuite: one independent fault per check, then one per windows condition
+                proto(
+                        "proto-http-auth-media",
+                        "--exit-code",
+                        "3",
+                        "--fault",
+                        "*|POST /set-phase|3|status:200",
+                        "--fault",
+                        "*|GET /metrics|0|status:500"),
+                proto("proto-pre-init", "--fault", "*|GET /metrics|0|json:/x=1"),
+                proto("proto-windows-stop", "--fault", "*|POST /create-topics|0|json:/1=\"bad-topic\""),
+                proto("proto-windows-stop", "--fault", COUNTERS + "1|json:/verifiedSent=1"),
+                proto("proto-windows-stop", "--fault", PERIOD + "1|json:/messagesSent=1"),
+                proto("proto-windows-stop", "--fault", PERIOD + "1|json:/bytesSent=1"),
+                proto("proto-windows-stop", "--fault", PERIOD + "1|json:/publishLatency=" + tiny),
+                proto("proto-windows-stop", "--fault", PERIOD + "2|json:/messagesSent=0"),
+                proto("proto-windows-stop", "--fault", PERIOD + "2|json:/load={\"cpu\":2.0}"),
+                proto("proto-windows-stop", "--fault", PERIOD + "2|json:/load={\"cpu\":0.5,\"gc\":2.0}"),
+                proto("proto-windows-stop", "--fault", PERIOD + "2|json:/publishLatency=" + twoDigits),
+                proto("proto-windows-stop", "--fault", PERIOD + "3|json:/messagesSent=1"),
+                proto("proto-windows-stop", "--fault", CUMULATIVE + "1|json:/publishLatency=" + empty),
+                proto("proto-windows-stop", "--fault", CUMULATIVE + "2|json:/publishLatency=" + tiny),
+                proto("proto-windows-stop", "--fault", COUNTERS + "2|json:/messagesSent=1"),
+                proto("proto-windows-stop", "--fault", COUNTERS + "2|json:/messagesReceived=1"),
+                proto("proto-windows-stop", "--fault", COUNTERS + "2|json:/verifiedSent=1"),
+                proto("proto-windows-stop", "--fault", COUNTERS + "2|json:/delivered=1"),
+                // SemanticsSuite
+                of(Target.RATE, PERIOD + "1|json:/messagesSent=0"),
+                of(Target.RATE, PERIOD + "4|json:/messagesSent=99"),
+                of(Target.LATENCY, CUMULATIVE + "1|json:/publishLatency=" + twoDigits),
+                of(Target.LATENCY, CUMULATIVE + "1|json:/publishScheduleLatency=" + histogram(4, 30_000)),
+                of(Target.LATENCY, CUMULATIVE + "1|json:/publishDelayLatency=" + histogram(4, 30_000)),
+                of(Target.LATENCY, CUMULATIVE + "1|json:/endToEndLatency=" + empty),
+                of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/verifiedSent=1"),
+                of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/delivered=99999"),
+                of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/duplicated=1"),
+                of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/outOfOrder=1"),
+                of(Target.CLEAN_DELIVERY, "*" + STOP_ALL + "/payloadLength=1"),
+                of(Target.CLEAN_DELIVERY, "*" + STOP_ALL + "/stampHex=\"00\""),
+                of(Target.DUPLICATES, COUNTERS + "0|json:/delivered=99999"),
+                of(Target.DUPLICATES, COUNTERS + "0|json:/duplicated=99999"),
+                of(Target.DUPLICATES, COUNTERS + "0|json:/outOfOrder=1"),
+                of(Target.REORDERING, COUNTERS + "0|json:/delivered=99999"),
+                of(Target.REORDERING, COUNTERS + "0|json:/duplicated=1"),
+                of(Target.REORDERING, COUNTERS + "0|json:/outOfOrder=99999"),
+                of(Target.DROP_STAMP, COUNTERS + "0|json:/messagesReceived=99999"),
+                of(Target.DROP_STAMP, COUNTERS + "0|json:/delivered=99999"),
+                of(Target.CAPTURE, "randomnano.ndjson" + STOP_ALL + "/key=\"not base64!\""),
+                of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/key=\"bad\""),
+                of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/payloadLength=1"),
+                of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/headers={}"),
+                of(
+                        Target.CAPTURE,
+                        "zipf-headers.ndjson" + STOP_ALL + "/headers={\"a\":\"!\",\"b\":\"x\",\"c\":\"y\"}"),
+                of(Target.STATS_ERRORS, PERIOD + "1|json:/messagesSent=0"),
+                of(Target.STATS_ERRORS, PERIOD + "1|json:/messageSendErrors=0"),
+                of(Target.STATS_ERRORS, PERIOD + "1|json:/messagesSent=99999"),
+                of(Target.STATS_ERRORS, PERIOD + "2|json:/messageSendErrors=1"),
+                of(Target.STATS_ERRORS, PERIOD + "2|json:/sendErrorReasons={}"),
+                of(Target.STATS_ERRORS, COUNTERS + "2|json:/messagesSent=12345"),
+                of(Target.STATS_ERRORS, CUMULATIVE + "1|json:/publishLatency=" + tiny),
+                of(Target.STATS_ERRORS, CUMULATIVE + "1|json:/endToEndLatency=" + tiny),
+                of(Target.STATS_ERRORS, PERIOD + "3|json:/sendErrorReasons={\"QUEUE_FULL\":1}"),
+                of(Target.STATS_ERRORS, COUNTERS + "3|json:/messagesSent=1"),
+                of(Target.STATS_ERRORS, COUNTERS + "3|json:/messageSendErrors=1"),
+                of(Target.STATS_ERRORS, PERIOD + "4|json:/sendErrorReasons={\"QUEUE_FULL\":1}"),
+                of(Target.STATS_ERRORS, CUMULATIVE + "2|json:/publishLatency=" + tiny));
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2}")
+    @MethodSource("faults")
+    void detectsTheFault(
+            Target target, String expectedCheck, List<String> args, @TempDir Path tempDir)
+            throws Exception {
+        PluginBundle bundle =
+                PluginBundle.load(FaultInjectionConformanceTest.proxyBundle(tempDir, args));
+        SemanticsSuite semantics = new SemanticsSuite(VALIDATOR);
+        switch (target) {
+            case PROTOCOL -> {
+                ProtocolSuite.ProtocolOutcome outcome =
+                        new ProtocolSuite(VALIDATOR)
+                                .run(bundle, ConformanceKit.loopbackYaml(bundle, "mode: sync\n"), true);
+                assertThat(outcome.checks())
+                        .filteredOn(check -> !check.passed())
+                        .extracting(CheckResult::id)
+                        .contains(expectedCheck);
+            }
+            case RATE -> assertFails(semantics.checkRateControlAndAdjustAndDrain(bundle));
+            case LATENCY -> assertFails(semantics.checkInDriverStallAndDelayLatency(bundle));
+            case CAPTURE -> assertFails(semantics.checkKeysHeadersAndPayloadWeightsCapture(bundle));
+            case STATS_ERRORS -> assertFails(semantics.checkResetStatsAndAsyncSendErrors(bundle));
+            case CLEAN_DELIVERY ->
+                    assertThatThrownBy(() -> semantics.verifyCleanDeliveryAndStamps(bundle))
+                            .isInstanceOf(IllegalStateException.class);
+            case DUPLICATES ->
+                    assertThatThrownBy(() -> semantics.verifyDuplicateFaultDelivery(bundle))
+                            .isInstanceOf(IllegalStateException.class);
+            case REORDERING ->
+                    assertThatThrownBy(() -> semantics.verifyReorderWindowDelivery(bundle))
+                            .isInstanceOf(IllegalStateException.class);
+            case DROP_STAMP ->
+                    assertThatThrownBy(() -> semantics.verifyDropStampDelivery(bundle))
+                            .isInstanceOf(IllegalStateException.class);
+            default -> throw new IllegalArgumentException("Unknown target " + target);
+        }
+    }
+
+    private static void assertFails(CheckResult result) {
+        assertThat(result.passed()).as(result::toString).isFalse();
+    }
+
+    private static Arguments proto(String expectedCheck, String... args) {
+        return Arguments.of(Target.PROTOCOL, expectedCheck, List.of(args));
+    }
+
+    private static Arguments of(Target target, String fault) {
+        return Arguments.of(target, "", List.of("--fault", fault));
+    }
+
+    // A histogram as the protocol serializes it, as a JSON string
+    private static String histogram(int significantDigits, long... values) {
+        Histogram histogram = new Histogram(60_000_000L, significantDigits);
+        for (long value : values) {
+            histogram.recordValue(value);
+        }
+        return ObjectMappers.DEFAULT.mapper().writeValueAsString(histogram);
+    }
+}

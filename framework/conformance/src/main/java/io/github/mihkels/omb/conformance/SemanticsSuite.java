@@ -108,7 +108,7 @@ final class SemanticsSuite {
         return checks;
     }
 
-    private CheckResult checkRateControlAndAdjustAndDrain(PluginBundle bundle) {
+    CheckResult checkRateControlAndAdjustAndDrain(PluginBundle bundle) {
         List<String> clauses =
                 List.of(
                         "SEM-RATE-01",
@@ -306,7 +306,7 @@ final class SemanticsSuite {
         }
     }
 
-    private CheckResult checkInDriverStallAndDelayLatency(PluginBundle bundle) {
+    CheckResult checkInDriverStallAndDelayLatency(PluginBundle bundle) {
         List<String> clauses =
                 List.of(
                         "SEM-RATE-04",
@@ -424,8 +424,7 @@ final class SemanticsSuite {
         }
     }
 
-    private void verifyCleanDeliveryAndStamps(PluginBundle bundle)
-            throws IOException, InterruptedException {
+    void verifyCleanDeliveryAndStamps(PluginBundle bundle) throws IOException, InterruptedException {
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {
             Path capture = child.workDir().resolve("clean-capture.ndjson");
@@ -502,8 +501,7 @@ final class SemanticsSuite {
         }
     }
 
-    private void verifyDuplicateFaultDelivery(PluginBundle bundle)
-            throws IOException, InterruptedException {
+    void verifyDuplicateFaultDelivery(PluginBundle bundle) throws IOException, InterruptedException {
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {
             client.initializeDriver(
@@ -541,8 +539,7 @@ final class SemanticsSuite {
         }
     }
 
-    private void verifyReorderWindowDelivery(PluginBundle bundle)
-            throws IOException, InterruptedException {
+    void verifyReorderWindowDelivery(PluginBundle bundle) throws IOException, InterruptedException {
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {
             client.initializeDriver(
@@ -581,8 +578,7 @@ final class SemanticsSuite {
         }
     }
 
-    private void verifyDropStampDelivery(PluginBundle bundle)
-            throws IOException, InterruptedException {
+    void verifyDropStampDelivery(PluginBundle bundle) throws IOException, InterruptedException {
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {
             client.initializeDriver(
@@ -620,7 +616,7 @@ final class SemanticsSuite {
         }
     }
 
-    private CheckResult checkKeysHeadersAndPayloadWeightsCapture(PluginBundle bundle) {
+    CheckResult checkKeysHeadersAndPayloadWeightsCapture(PluginBundle bundle) {
         List<String> clauses =
                 List.of("SEM-MSG-01", "SEM-MSG-02", "SEM-MSG-03", "SEM-MSG-04", "SEM-MSG-05");
         try {
@@ -827,7 +823,7 @@ final class SemanticsSuite {
         }
     }
 
-    private CheckResult checkResetStatsAndAsyncSendErrors(PluginBundle bundle) {
+    CheckResult checkResetStatsAndAsyncSendErrors(PluginBundle bundle) {
         List<String> clauses =
                 List.of(
                         "SEM-STAT-01",

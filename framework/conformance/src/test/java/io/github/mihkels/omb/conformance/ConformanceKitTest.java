@@ -30,7 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class ConformanceKitTest {
 
-    private static Path resolveLoopbackBundle() throws IOException {
+    static Path resolveLoopbackBundle() throws IOException {
         Path dir = Path.of("").toAbsolutePath();
         while (dir != null) {
             Path candidate = dir.resolve("sdk/java/loopback/target/omb-plugin");

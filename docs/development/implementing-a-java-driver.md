@@ -394,7 +394,7 @@ See [Packaging a plugin](packaging-a-plugin.md) for the complete `plugin.yaml` s
 [`examples/external-driver-plugin`](https://github.com/mihkels/open-messaging-benchmark/tree/main/examples/external-driver-plugin)
 for a working standalone Maven build.
 
-## Running tests and conformance
+## Running tests
 
 For in-tree Java drivers, install the SDK and run unit tests and static analysis (`Checkstyle`,
 `Error Prone` + `NullAway`, `SpotBugs`, `ArchUnit`, `JaCoCo`):
@@ -414,12 +414,10 @@ OMB_PLUGIN_PATH="$PWD/examples/external-driver-plugin/target/omb-plugin" \
   -o loopback-result.json e2e-tests/compose/workloads/contract.yaml
 ```
 
-To verify protocol and semantics compliance using the conformance runner (`framework/conformance` /
-`io.github.mihkels.omb.conformance.ConformanceMain`, introduced by
-[#633](https://github.com/mihkels/open-messaging-benchmark/issues/633)):
-
-- Loopback mode (no broker required): `--bundle <bundleDir>`
-- Broker mode (against a running broker): `--bundle <bundleDir> --driver-config <driver.yaml>`
+The language-neutral conformance kit that checks a bundle against the protocol and semantics
+is not available yet; it is tracked in
+[#633](https://github.com/mihkels/open-messaging-benchmark/issues/633). Until it lands, the tests
+above and the `contract` workload are the checks a driver must pass.
 
 For Testcontainers contracts and the Compose regression suite, see
 [Testing a driver](testing-a-driver.md).

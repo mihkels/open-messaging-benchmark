@@ -214,7 +214,7 @@ driver: mybroker
 The Go SDK ignores `driverClass` if present. See [Packaging a plugin](packaging-a-plugin.md) for
 discovery paths (`$OMB_HOME/drivers/*`, `OMB_PLUGIN_PATH`, `--driver-location`).
 
-## Running tests and conformance
+## Running tests
 
 Run the Go SDK tests and static checks inside `sdk/go` (see
 [Rust and Go SDK checks](https://github.com/mihkels/open-messaging-benchmark/blob/main/CONTRIBUTING.md#rust-and-go-sdk-checks)):
@@ -239,12 +239,8 @@ OMB_PLUGIN_PATH="$PWD/sdk/go/loopback" \
   bin/benchmark -d <driver.yaml> -o result.json e2e-tests/compose/workloads/contract.yaml
 ```
 
-To verify your bundle against the language-neutral conformance runner (`framework/conformance` /
-`io.github.mihkels.omb.conformance.ConformanceMain`, introduced by
-[#633](https://github.com/mihkels/open-messaging-benchmark/issues/633)):
-
-- Loopback mode (fault injection, capture verification, rate/latency checks):
-  `--bundle <bundleDir>`
-- Broker mode (against a real broker):
-  `--bundle <bundleDir> --driver-config <driver.yaml>`
+The language-neutral conformance kit that checks a bundle against the protocol and semantics
+is not available yet; it is tracked in
+[#633](https://github.com/mihkels/open-messaging-benchmark/issues/633). Until it lands, the tests
+above and the `contract` workload are the checks a driver must pass.
 

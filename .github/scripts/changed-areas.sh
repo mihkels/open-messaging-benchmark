@@ -54,6 +54,8 @@ while IFS= read -r path; do
         # Checked by the root pom.xml, linted or built by another workflow
         *.md | docs/* | mkdocs.yml | overrides/* | examples/* | LICENSE) ;;
         deployment/* | docker/* | docker-bake.hcl | .dockerignore) ;;
+        # The conformance ClauseTraceabilityTest scans the Rust and Go SDK tests for clause IDs
+        sdk/rust/tests/*.rs | sdk/go/*_test.go) framework=true ;;
         worker-rs/* | sdk/rust/* | sdk/go/*) ;;
         .github/workflows/pr-build-and-test.yml | .github/scripts/*changed-areas.sh) build_everything ;;
         .github/*) ;;

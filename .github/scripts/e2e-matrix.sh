@@ -569,25 +569,39 @@ else
     fi
 fi
 
-# Build final Testcontainers matrix items.
+# During a full PR run, share Maven and artifact downloads between shorter
+# contracts. This offsets the six additional Compose jobs. Keep the longest
+# suites (JMS, KoP and Pulsar) and any new drivers on their own runners.
 tc_items=()
 if [[ "$suite" != "compose" ]]; then
-    if [[ "$select_all_tc" == "true" ]]; then
-        for d in "${known_drivers[@]}"; do
-            tc_items+=("{\"name\":\"$d\",\"tests\":\"$(tests_for_driver "$d")\"}")
-        done
-        if [[ -n "$harness_tests" ]]; then
-            tc_items+=("{\"name\":\"harness\",\"tests\":\"$harness_tests\"}")
+    paired=""
+    for d in "${known_drivers[@]}"; do
+        if [[ "$select_all_tc" != true ]] && ! contains_item "$selected_tc_drivers" "$d"; then
+            continue
         fi
-    else
-        for d in "${known_drivers[@]}"; do
-            if contains_item "$selected_tc_drivers" "$d"; then
-                tc_items+=("{\"name\":\"$d\",\"tests\":\"$(tests_for_driver "$d")\"}")
-            fi
-        done
-        if [[ "$select_harness_tc" == "true" && -n "$harness_tests" ]]; then
-            tc_items+=("{\"name\":\"harness\",\"tests\":\"$harness_tests\"}")
+        contains_item "$paired" "$d" && continue
+        partner=""
+        if [[ "$event" == pull_request && "$select_all_tc" == true && "$select_all_compose" == true ]]; then
+            case "$d" in
+                artemis) partner=kafka ;;
+                bookkeeper) partner=rabbitmq ;;
+                mqtt5) partner=redis ;;
+                nats) partner=nats-streaming ;;
+                nsq) partner=rocketmq5 ;;
+                pravega) partner=rocketmq ;;
+            esac
         fi
+        name=$d
+        tests=$(tests_for_driver "$d")
+        if [[ -n "$partner" ]] && is_known_driver "$partner"; then
+            paired=$(append_unique "$paired" "$partner")
+            name="$d-$partner"
+            tests="$tests,$(tests_for_driver "$partner")"
+        fi
+        tc_items+=("{\"name\":\"$name\",\"tests\":\"$tests\"}")
+    done
+    if [[ -n "$harness_tests" && ( "$select_all_tc" == true || "$select_harness_tc" == true ) ]]; then
+        tc_items+=("{\"name\":\"harness\",\"tests\":\"$harness_tests\"}")
     fi
 fi
 

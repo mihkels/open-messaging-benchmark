@@ -353,6 +353,9 @@ runs both the Testcontainers and Docker Compose end-to-end suites in GitHub Acti
   `Compose (jms-pulsar-2)` runs transactions on a separate broker. Jobs share the same distribution,
   keep the full workload duration and upload separate reports. Nightly and manual runs keep all
   cases for a stack together.
+  When both full matrices run on a PR, six pairs of shorter Testcontainers suites share runners
+  and Maven downloads. The matrix self-test compares all test classes and stack/case pairs
+  against the nightly selection.
 - **Manual dispatch (`workflow_dispatch`):** Accepts `suite` (`all`, `testcontainers`, or `compose`)
   and an optional `driver` filter to run a single driver on demand.
 

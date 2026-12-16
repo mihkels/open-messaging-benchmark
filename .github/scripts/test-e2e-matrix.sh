@@ -101,6 +101,7 @@ assert_eq "schedule compose stacks" "$expected_compose_stacks" "$(json_names "$c
 
 scheduled_compose=$compose_json
 scheduled_tc=$tc_json
+expected_pr_tc="artemis-kafka,bookkeeper-rabbitmq,jms,kop,mqtt5-redis,nats-nats-streaming,nsq-rocketmq5,pravega-rocketmq,pulsar,harness"
 expected_pr_compose="contract-kafka,kafka,kafka-2,kafka-rs,pulsar,pulsar-2,rabbitmq,rabbitmq-2,redis,redis-2,artemis,nats,nats-streaming,nsq,rocketmq,rocketmq5,mqtt5,bookkeeper,pravega,kop,kop-2,jms-artemis,jms-pulsar,jms-pulsar-2"
 
 # Verify every *E2eIT.java file in the repository appears in the schedule matrix.
@@ -204,32 +205,37 @@ check_pr "pr Java unit tests" false "" false "" \
 check_pr "pr tests and runtime" true "redis" true "contract-redis,redis" \
     drivers/java/kafka/src/test/java/Test.java drivers/java/redis/src/main/java/Driver.java
 check_pr "pr contract only" true "mqtt5" true "mqtt5" drivers/java/mqtt5/src/main/java/Driver.java
-check_pr "pr deleted driver" true "$expected_tc_drivers" true "$expected_pr_compose" \
+check_pr "pr deleted driver" true "$expected_pr_tc" true "$expected_pr_compose" \
     drivers/java/removed/src/test/java/Test.java
-check_pr "pr shared fixtures" true "$expected_tc_drivers" true "$expected_pr_compose" \
+check_pr "pr shared fixtures" true "$expected_pr_tc" true "$expected_pr_compose" \
     sdk/java/worker-protocol/src/test/resources/golden/driver-protocol/vectors/test.json
 
 # SDK / framework / root pom -> full matrices
 check_pr "pr sdk" \
-    true "$expected_tc_drivers" \
+    true "$expected_pr_tc" \
     true "$expected_pr_compose" \
     sdk/java/sdk-java/src/main/java/Driver.java
 
 check_pr "pr framework" \
-    true "$expected_tc_drivers" \
+    true "$expected_pr_tc" \
     true "$expected_pr_compose" \
     framework/benchmark-framework/src/main/java/Worker.java
 
 check_pr "pr root pom" \
-    true "$expected_tc_drivers" \
+    true "$expected_pr_tc" \
     true "$expected_pr_compose" \
     pom.xml
 
 # Compare actual cases, including duplicates and stack assignments, not just lane names.
-assert_eq "full PR Testcontainers coverage" "$scheduled_tc" "$tc_json"
-python3 - "$scheduled_compose" "$compose_json" <<'PYTHON'
+python3 - "$scheduled_compose" "$compose_json" "$scheduled_tc" "$tc_json" <<'PYTHON'
 import json
 import sys
+
+def tests(matrix):
+    return sorted(test for lane in json.loads(matrix)["include"] for test in lane["tests"].split(","))
+
+if tests(sys.argv[3]) != tests(sys.argv[4]):
+    sys.exit("Full PR and scheduled Testcontainers classes differ")
 
 def cases(matrix):
     lanes = json.loads(matrix)["include"]
@@ -251,12 +257,12 @@ assert_eq "jms second shard stack" jms-pulsar "$(json_field_for "$compose_json" 
 assert_eq "jms second shard cases" jms-pulsar-transactions "$(json_field_for "$compose_json" jms-pulsar-2 cases)"
 
 check_pr "pr driver selection of the distribution" \
-    true "$expected_tc_drivers" \
+    true "$expected_pr_tc" \
     true "$expected_pr_compose" \
     docker/select-drivers.sh
 
 check_pr "pr driver list of the distribution" \
-    true "$expected_tc_drivers" \
+    true "$expected_pr_tc" \
     true "$expected_pr_compose" \
     docker/drivers.txt
 
@@ -302,12 +308,12 @@ check_pr "pr worker-rs" \
     worker-rs/src/main.rs
 
 check_pr "pr e2e workflow" \
-    true "$expected_tc_drivers" \
+    true "$expected_pr_tc" \
     true "$expected_pr_compose" \
     .github/workflows/e2e.yml
 
 check_pr "pr e2e-matrix script" \
-    true "$expected_tc_drivers" \
+    true "$expected_pr_tc" \
     true "$expected_pr_compose" \
     .github/scripts/e2e-matrix.sh
 

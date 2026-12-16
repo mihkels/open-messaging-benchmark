@@ -269,6 +269,7 @@ prop "$RUN_PROPS" case_timeout_seconds "$CASE_TIMEOUT"
 
 CURRENT_PROJECT=""
 CURRENT_CHILD=""
+RUNNER_BUILD_PID=""
 INTERRUPTED=0
 COMPOSE_FILES=()
 
@@ -306,6 +307,9 @@ on_interrupt() {
     INTERRUPTED=1
     log "Interrupted, cleaning up"
     prop "$RUN_PROPS" interrupted true
+    if [ -n "$RUNNER_BUILD_PID" ]; then
+        kill -TERM "$RUNNER_BUILD_PID" 2>/dev/null
+    fi
     if [ -n "$CURRENT_CHILD" ]; then
         kill -TERM "$CURRENT_CHILD" 2>/dev/null
     fi
@@ -514,19 +518,30 @@ cp "$SUITE_DIR/runner/Dockerfile" "$IMAGE_CONTEXT/Dockerfile"
 # The non-root user in the build must be able to read the mounted archive.
 install -m 644 "$TARBALL" "$IMAGE_CONTEXT/openmessaging-benchmark-bin.tar.gz" \
     || preflight_fail "Could not stage the runner distribution"
-# In the dedicated Kafka Rust job, compile the worker while building the Java
-# coordinator. Multi-stack runs still build on demand when they reach kafka-rs.
-if [ "$STACK_FILTER" = kafka-rs ]; then
+# Keep the timeout loop in this shell so on_interrupt can signal both Docker
+# processes directly. Multi-stack runs build the Rust image on demand.
+docker build -t "$IMAGE" "$IMAGE_CONTEXT" > "$REPORT_DIR/image-build.log" 2>&1 &
+RUNNER_BUILD_PID=$!
+worker_rc=0
+if [ "$INTERRUPTED" = 1 ]; then
+    # A signal may have arrived before the PID assignment.
+    kill -TERM "$RUNNER_BUILD_PID" 2>/dev/null
+elif [ "$STACK_FILTER" = kafka-rs ]; then
     log "Building the Kafka Rust worker image"
     run_with_timeout "$STARTUP_TIMEOUT" "$REPORT_DIR/worker-build.log" \
-        docker compose --project-directory "$SUITE_DIR" -f "$SUITE_DIR/stacks/kafka-rs.yaml" build worker-1 &
-    worker_build=$!
+        docker compose --project-directory "$SUITE_DIR" -f "$SUITE_DIR/stacks/kafka-rs.yaml" build worker-1
+    worker_rc=$?
 fi
-runner_rc=0
-docker build -t "$IMAGE" "$IMAGE_CONTEXT" > "$REPORT_DIR/image-build.log" 2>&1 || runner_rc=$?
-if [ "$STACK_FILTER" = kafka-rs ]; then
-    wait "$worker_build" || preflight_fail "Building the Rust worker image failed, see worker-build.log"
+wait "$RUNNER_BUILD_PID"
+runner_rc=$?
+# A trapped signal interrupts Bash's wait before the child has necessarily exited.
+if [ "$INTERRUPTED" = 1 ]; then
+    wait "$RUNNER_BUILD_PID" 2>/dev/null
+    RUNNER_BUILD_PID=""
+    preflight_fail "Image build interrupted"
 fi
+RUNNER_BUILD_PID=""
+[ "$worker_rc" = 0 ] || preflight_fail "Building the Rust worker image failed, see worker-build.log"
 [ "$runner_rc" = 0 ] || preflight_fail "Building the runner image failed, see image-build.log"
 rm -rf "$IMAGE_CONTEXT"
 prop "$RUN_PROPS" runner_image "$IMAGE $(docker image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null)"

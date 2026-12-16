@@ -1,0 +1,5100 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Usage, driver, methodology and development documentation for OpenMessaging Benchmark, a benchmark framework for messaging systems derived from the original OMB.">
+      
+      
+      
+        <link rel="canonical" href="https://mihkels.github.io/open-messaging-benchmark/dev/development/building-the-project/">
+      
+      
+        
+          
+            <link rel="alternate" type="application/rss+xml" title="RSS feed" href="../../feed_rss_created.xml">
+            <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="../../feed_rss_updated.xml">
+          
+          
+            <link rel="alternate" type="application/feed+json" title="JSON feed" href="../../feed_json_created.json">
+            <link rel="alternate" type="application/feed+json" title="JSON feed of updated content" href="../../feed_json_updated.json">
+          
+        
+      
+      
+      
+        <link rel="prev" href="../architecture/">
+      
+      
+        <link rel="next" href="../implementing-a-driver/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/logo.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Building the project - OpenMessaging Benchmark</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"IBM Plex Sans";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("/open-messaging-benchmark/",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-3SRRECC5F8"),document.addEventListener("DOMContentLoaded",function(){document.forms.search&&document.forms.search.query.addEventListener("blur",function(){this.value&&e("event","search",{search_term:this.value})});document$.subscribe(function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)}),t.hidden=!1}),location$.subscribe(function(t){e("config","G-3SRRECC5F8",{page_path:t.pathname})})});var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-3SRRECC5F8",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>if("undefined"!=typeof __md_analytics){var consent=__md_get("__consent");consent&&consent.analytics&&__md_analytics()}</script>
+  
+
+    
+    
+  
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  These docs are for an older or unreleased version.
+  
+  <a href="../../../latest/development/building-the-project/" data-omb-latest="../../../latest/getting-started/quickstart/">Read this page in the latest release</a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../..",location),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="OpenMessaging Benchmark" class="md-header__button md-logo" aria-label="OpenMessaging Benchmark" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="OpenMessaging Benchmark">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OpenMessaging Benchmark
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Building the project
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/mihkels/open-messaging-benchmark" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mihkels/open-messaging-benchmark
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+  
+  
+  
+    
+  
+  
+    
+      
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../getting-started/quickstart/" class="md-tabs__link">
+          
+  
+  Docs
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../blog/" class="md-tabs__link">
+          
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="OpenMessaging Benchmark" class="md-nav__button md-logo" aria-label="OpenMessaging Benchmark" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="OpenMessaging Benchmark">
+
+    </a>
+    OpenMessaging Benchmark
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mihkels/open-messaging-benchmark" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mihkels/open-messaging-benchmark
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Docs
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Docs
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/using-your-broker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Using your broker
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/understanding-your-first-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Understanding your first run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/distributed-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Distributed runs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/coming-from-original-omb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coming from the original OMB
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running benchmarks
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Running benchmarks
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/workloads/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workloads
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/rate-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Rate profiles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/payloads-and-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Payloads and keys
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/workload-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workload generation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/html-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  HTML report
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/ci-gating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CI performance gates
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/comparing-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparing runs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Monitoring
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/containers-and-kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Containers and Kubernetes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/kubernetes-local/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Local Kubernetes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Troubleshooting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../drivers/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Drivers
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Drivers
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/artemis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache ActiveMQ Artemis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/bookkeeper/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache BookKeeper (DistributedLog)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/kafka/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Kafka
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/kafka-rs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Kafka (Rust, librdkafka)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/kop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Kafka-on-Pulsar (KoP)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/mqtt5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MQTT 5
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/jms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  JMS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/nats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS JetStream
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/nats-go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS JetStream (Go, nats.go)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/nats-streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS Streaming (legacy)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/nsq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NSQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/pravega/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Pravega
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/pulsar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Pulsar
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  RabbitMQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Redis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/rocketmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache RocketMQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../drivers/rocketmq5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache RocketMQ 5 (gRPC)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Methodology
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Methodology
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../methodology/benchmark-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Benchmark design
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../methodology/fair-comparisons/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fair comparisons
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../methodology/reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reproducibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../methodology/latency-and-backlog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Latency and backlog
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_5" id="__nav_2_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CLI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/driver-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver protocol
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/driver-protocol-semantics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver protocol semantics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/loopback-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Loopback driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/workload-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workload schema
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/runtime-and-plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Runtime and plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/results-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Results schema
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2_6" id="__nav_2_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver development
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_2_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Driver development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Building the project
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Building the project
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tools
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repository-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Repository layout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#maven-roots" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Maven roots
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#static-analysis-and-null-safety" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Static analysis and null safety
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#coverage-thresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Coverage thresholds
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#parallel-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Parallel tests
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#measurement-accuracy-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Measurement accuracy test
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mutation-testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Mutation testing
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#formatting-and-license-headers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Formatting and license headers
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Formatting and license headers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#license-check-in-linked-git-worktrees" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        License check in linked Git worktrees
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#distribution-tarball" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Distribution tarball
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Distribution tarball">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#older-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Older versions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#building-selected-drivers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Building selected drivers
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#docker-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Docker images
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#continuous-integration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Continuous integration
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Continuous integration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sonarcloud" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        SonarCloud
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementing-a-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementing-a-java-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Java driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementing-a-rust-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Rust driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementing-a-go-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Go driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packaging-a-plugin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Packaging a plugin
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing-a-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing a driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../framework-performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Framework resource efficiency
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releasing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../documentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Documentation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6_12" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../adr/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Design decisions
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_6_12" id="__nav_2_6_12_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_2_6_12_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_6_12">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Design decisions
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0001-partition-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0001: Partition telemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0002-docker-hub-only/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0002: Docker Hub only
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0003-zensical-docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0003: Zensical
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0004-driver-plugin-bundles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0004: Driver plugin bundles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0005-frozen-legacy-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0005: Frozen legacy clients
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0006-remove-deploy-assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0006: Deploy assets removed
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0007-static-analysis-gates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0007: Static analysis gates
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0008-e2e-test-suites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0008: e2e test suites
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0009-schedule-corrected-latency/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0009: Schedule-corrected latency
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0010-run-validity-verdict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0010: Run validity verdict
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0011-versioned-result-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0011: Versioned result format
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0012-worker-api-secure-by-default/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0012: Worker API security
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0013-project-owned-namespace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0013: Project namespace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0014-strict-yaml-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0014: Strict YAML validation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0015-images-on-release-tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0015: Images on release tags
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0016-latest-only-tarball/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0016: Latest-only tarball
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0017-corretto-runtime-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0017: Corretto runtime image
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0018-supply-chain-attestations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0018: Supply chain attestations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0019-accepted-issue-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0019: Accepted-issue gate
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0020-java-html-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0020: Java HTML report
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0021-rust-worker-behind-worker-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0021: Rust worker
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0022-invalid-on-schedule-lag/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0022: Invalid on schedule lag
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0023-language-neutral-driver-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0023: Driver protocol and SDKs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0024-separate-drivers-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0024: Drivers repository
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0025-monorepo-build-roots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0025: Monorepo build roots
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../blog/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Blog
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Blog
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Archive
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Archive
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../blog/archive/2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  2026
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Categories
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Categories
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../blog/category/project-news/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Project news
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tools
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repository-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Repository layout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#maven-roots" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Maven roots
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#static-analysis-and-null-safety" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Static analysis and null safety
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#coverage-thresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Coverage thresholds
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#parallel-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Parallel tests
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#measurement-accuracy-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Measurement accuracy test
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mutation-testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Mutation testing
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#formatting-and-license-headers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Formatting and license headers
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Formatting and license headers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#license-check-in-linked-git-worktrees" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        License check in linked Git worktrees
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#distribution-tarball" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Distribution tarball
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Distribution tarball">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#older-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Older versions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#building-selected-drivers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Building selected drivers
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#docker-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Docker images
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#continuous-integration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Continuous integration
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Continuous integration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sonarcloud" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        SonarCloud
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/mihkels/open-messaging-benchmark/edit/main/docs/development/building-the-project.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<!--
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
+<h1 id="building-the-project">Building the project<a class="headerlink" href="#building-the-project" title="Permanent link">&para;</a></h1>
+<p>This page is for contributors, and for anyone who needs to build a runtime: a source-tree build, the
+binary distribution tarball, or a container image. If you only want to run a benchmark, follow the
+<a href="../../getting-started/quickstart/">Quickstart</a> instead.</p>
+<p>All commands run from the repository root.</p>
+<h2 id="tools">Tools<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h2>
+<p>The tool versions are pinned in
+<a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/mise.toml"><code>mise.toml</code></a>:</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Version</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Java</td>
+<td>27</td>
+<td>building and running</td>
+</tr>
+<tr>
+<td>Maven</td>
+<td>3.10.0</td>
+<td>the build</td>
+</tr>
+<tr>
+<td>Python</td>
+<td>3.15</td>
+<td>the documentation site</td>
+</tr>
+<tr>
+<td>Rust</td>
+<td>1.97</td>
+<td><code>sdk/rust</code> and <code>drivers/rust/*</code></td>
+</tr>
+<tr>
+<td>Go</td>
+<td>1.27.5</td>
+<td><code>sdk/go</code></td>
+</tr>
+</tbody>
+</table>
+<p>CI builds the documentation site with Python 3.13 (<code>docs.yml</code>); any Python 3 that installs
+<code>docs/requirements.txt</code> works locally.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>mise<span class="w"> </span>install
+</code></pre></div>
+<p>Activate mise in your shell, or prefix commands with <code>mise exec --</code> so they use these versions. The
+Maven Enforcer plugin in the shared parent POM requires Maven 3.9.0 or newer (3.10.0 recommended) and Java 27
+or newer.</p>
+<p>Docker is optional. You need it only to build images, run containers and run the end-to-end suites.
+The launch and helper scripts (<code>bin/*</code>, <code>setup.sh</code>, <code>deployment/kubernetes/local/omb-k8s.sh</code>, <code>e2e-tests/compose/run-e2e.sh</code>) need bash.</p>
+<h2 id="repository-layout">Repository layout<a class="headerlink" href="#repository-layout" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sdk/java/architecture-rules/</code></td>
+<td>Internal reusable ArchUnit rules (not published)</td>
+</tr>
+<tr>
+<td><code>framework/benchmark-framework/</code></td>
+<td>Coordinator, worker and plugin runtime</td>
+</tr>
+<tr>
+<td><code>sdk/java/worker-protocol/</code></td>
+<td>Driver process protocol DTOs, Jackson codecs, and wire config types</td>
+</tr>
+<tr>
+<td><code>sdk/java/sdk-java/</code></td>
+<td>Java driver SPI and child worker runtime</td>
+</tr>
+<tr>
+<td><code>drivers/java/*/</code></td>
+<td>One driver plugin per messaging system, with example driver YAML files</td>
+</tr>
+<tr>
+<td><code>workloads/</code>, <code>payload/</code></td>
+<td>Example workloads and message payloads</td>
+</tr>
+<tr>
+<td><code>bin/</code></td>
+<td>Launch scripts used by the distribution and for in-repo runs</td>
+</tr>
+<tr>
+<td><code>package/</code></td>
+<td>Build script and binary distribution (<code>tar.gz</code>) with all plugin bundles</td>
+</tr>
+<tr>
+<td><code>docker/</code></td>
+<td>Dockerfiles for runnable images</td>
+</tr>
+<tr>
+<td><code>deployment/</code></td>
+<td>Kubernetes manifests and Helm chart</td>
+</tr>
+<tr>
+<td><code>e2e-tests/</code></td>
+<td>Testcontainers contracts and the Docker Compose regression suite</td>
+</tr>
+<tr>
+<td><code>examples/external-driver-plugin/</code></td>
+<td>A driver plugin built outside this repository</td>
+</tr>
+<tr>
+<td><code>framework/tool/</code></td>
+<td>Workload generator and other utilities</td>
+</tr>
+<tr>
+<td><code>framework/performance-harness/</code></td>
+<td>Framework resource-efficiency harness; built only with <code>-Pperformance</code></td>
+</tr>
+<tr>
+<td><code>examples/quickstart/</code></td>
+<td>Docker Compose setup used by the Quickstart</td>
+</tr>
+<tr>
+<td><code>docs/</code>, <code>mkdocs.yml</code>, <code>overrides/</code></td>
+<td>Documentation site</td>
+</tr>
+</tbody>
+</table>
+<h2 id="maven-roots">Maven roots<a class="headerlink" href="#maven-roots" title="Permanent link">&para;</a></h2>
+<p>There is no single Maven build of the repository
+(<a href="../adr/0025-monorepo-build-roots/">ADR 0025</a>). Three roots build on their own, and two modules sit on
+top of them:</p>
+<table>
+<thead>
+<tr>
+<th>Directory</th>
+<th>Contains</th>
+<th>Needs installed first</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pom.xml</code></td>
+<td>Shared parent: checks, plugin versions, test libraries and the version number. It has no modules; its own build checks Markdown and license headers of the whole repository</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td><code>sdk/java</code></td>
+<td><code>sdk-java</code>, <code>worker-protocol</code>, <code>metrics-otlp</code>, <code>architecture-rules</code></td>
+<td>the shared parent</td>
+</tr>
+<tr>
+<td><code>framework</code></td>
+<td><code>benchmark-framework</code>, <code>tool</code>, <code>performance-harness</code></td>
+<td><code>sdk/java</code></td>
+</tr>
+<tr>
+<td><code>drivers/java</code></td>
+<td>One module per driver</td>
+<td><code>sdk/java</code></td>
+</tr>
+<tr>
+<td><code>package</code></td>
+<td>Distribution tarball</td>
+<td><code>framework</code>, and the driver bundles</td>
+</tr>
+<tr>
+<td><code>e2e-tests</code></td>
+<td>Testcontainers tests</td>
+<td><code>framework</code> and <code>drivers/java</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each root resolves the ones it needs from the local Maven repository. <code>package/build-dist.sh</code> builds
+them in the right order:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>package/build-dist.sh<span class="w">             </span><span class="c1"># everything up to the tarball, without tests and checks</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>package/build-dist.sh<span class="w"> </span>--sdk-only<span class="w">  </span><span class="c1"># only the shared parent and the Java SDK</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>mise<span class="w"> </span>run<span class="w"> </span>build<span class="w">                    </span><span class="c1"># everything, with tests and checks, like CI on main</span>
+</code></pre></div>
+<p>Then work on one root:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>package/build-dist.sh<span class="w"> </span>--sdk-only
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>mvn<span class="w"> </span>-f<span class="w"> </span>framework<span class="w"> </span>verify
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>mvn<span class="w"> </span>-f<span class="w"> </span>drivers/java<span class="w"> </span>-pl<span class="w"> </span>kafka<span class="w"> </span>-am<span class="w"> </span>verify
+</code></pre></div>
+<blockquote>
+<p><strong>Warning:</strong> Run <code>package/build-dist.sh --sdk-only</code> again after you change <code>sdk/java</code> or switch
+branches. The version number is the same on every commit, so Maven uses a stale installed SDK without
+a message.</p>
+</blockquote>
+<p>The drivers build their plugin bundles in <code>drivers/java/*/target/omb-plugin</code>, and the distribution is in
+<code>package/target</code>. Pass Maven options to the script through <code>MAVEN_ARGS</code>.</p>
+<p>The SDK root owns the versions of libraries all roots use, such as Jackson, Micrometer and Log4j. The
+framework and the drivers import it as a BOM and add their own. Netty, zstd and Commons Lang are declared
+in both; keep them equal.</p>
+<p>During the build, the Maven Enforcer and Checkstyle run in the <code>validate</code> phase, the license header
+check runs in <code>process-sources</code>, Error Prone and NullAway run inside <code>javac</code> (see
+<a href="#static-analysis-and-null-safety">Static analysis and null safety</a>), and Spotless, SpotBugs (with
+<code>etc/findbugsExclude.xml</code>) and JaCoCo check in <code>verify</code>. Tests use JUnit 6 (Jupiter) and Mockito; metrics use Micrometer and the
+Prometheus client libraries.</p>
+<p><code>performance-harness</code> is not in the default module list of <code>framework</code>. It is built only with <code>-Pperformance</code>; see
+<a href="../framework-performance/">Framework resource efficiency</a>.</p>
+<p>Common variations, for any root (<code>-f &lt;root&gt;</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-DskipTests</code></td>
+<td>Skip unit tests</td>
+</tr>
+<tr>
+<td><code>-Dmaven.test.skip</code></td>
+<td>Skip compiling and running tests</td>
+</tr>
+<tr>
+<td><code>-Djacoco.skip</code></td>
+<td>Skip JaCoCo coverage</td>
+</tr>
+<tr>
+<td><code>-Dcheckstyle.skip</code></td>
+<td>Skip Checkstyle</td>
+</tr>
+<tr>
+<td><code>-Dspotless.check.skip</code></td>
+<td>Skip the Spotless format check</td>
+</tr>
+<tr>
+<td><code>-Dlicense.skip</code></td>
+<td>Skip the license header check</td>
+</tr>
+<tr>
+<td><code>-Dspotbugs.skip</code></td>
+<td>Skip SpotBugs</td>
+</tr>
+<tr>
+<td><code>-Derrorprone.skip</code></td>
+<td>Compile without Error Prone and NullAway</td>
+</tr>
+<tr>
+<td><code>-pl &lt;module&gt; -am</code></td>
+<td>Build one module and the modules of the same root it depends on</td>
+</tr>
+<tr>
+<td><code>-Pmutation verify</code></td>
+<td>Also run PIT mutation testing, see <a href="#mutation-testing">Mutation testing</a></td>
+</tr>
+</tbody>
+</table>
+<p>After a source-tree build, the <code>bin/</code> scripts run straight from the checkout. They find the bundles in
+<code>drivers/java/*/target/omb-plugin</code> (see <a href="../../reference/runtime-and-plugins/">Runtime and plugins</a>).</p>
+<h2 id="static-analysis-and-null-safety">Static analysis and null safety<a class="headerlink" href="#static-analysis-and-null-safety" title="Permanent link">&para;</a></h2>
+<p><a href="https://errorprone.info">Error Prone</a> runs as a <code>javac</code> plugin on every module, main and test code,
+and <a href="https://github.com/uber/NullAway">NullAway</a> runs inside it. Both fail the compile, so their
+findings surface in <code>mvn compile</code> instead of later in the SonarCloud scan. The configuration is the
+<code>errorprone.args</code> property in the root <code>pom.xml</code>, applied by the <code>errorprone</code> profile. The profile is
+active unless <code>-Derrorprone.skip</code> is set; CI sets it only in the performance smoke
+job, which rebuilds code the <code>build</code> jobs check. Maven does not recompile unchanged classes when you turn
+the checks back on, so run <code>mvn clean</code> in that root first.</p>
+<ul>
+<li><strong>Error Prone</strong> runs its default checks plus a set promoted to errors. Some of them match Sonar
+  rules that used to fail pull requests: <code>UnnamedVariable</code> (S7467), <code>UnusedVariable</code> and
+  <code>UnusedMethod</code> (S1481, S1068), <code>StreamResourceLeak</code> (S2095) and <code>FieldCanBeLocal</code> (S1450). The rest
+  are cheap to keep at zero, such as <code>MissingOverride</code>, <code>DefaultCharset</code>, <code>StringCaseLocaleUsage</code>,
+  <code>UndefinedEquals</code> and <code>EqualsGetClass</code>. Production code also gets <code>InterruptedExceptionSwallowed</code>:
+  declare the exceptions a method throws instead of <code>throws Exception</code>, and restore the interrupt flag
+  when you catch an <code>InterruptedException</code>. Other Error Prone warnings are printed but don't fail the
+  build.</li>
+<li><strong>NullAway</strong> checks the packages marked <code>@NullMarked</code> in their <code>package-info.java</code>, which is every
+  production package, drivers and <code>performance-harness</code> included. A new package needs its own
+  <code>package-info.java</code>, since <code>@NullMarked</code> doesn't carry over to subpackages. In those packages every
+  type is non-null unless it is annotated with JSpecify <code>@Nullable</code> (<code>org.jspecify.annotations.Nullable</code>).
+  NullAway runs in JSpecify mode, so it also checks type arguments such as
+  <code>CompletableFuture&lt;@Nullable Void&gt;</code>. It treats <code>BenchmarkDriver.initialize</code> like a constructor:
+  fields that method assigns on every path need no annotation. The YAML readers for workloads, worker
+  lists and driver configs skip explicit nulls (<code>key: null</code>), so a field default survives them.</li>
+</ul>
+<p>Common fixes for NullAway errors:</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A field, parameter or return value can be <code>null</code></td>
+<td>Annotate it <code>@Nullable</code>; callers then have to check it</td>
+</tr>
+<tr>
+<td>A driver field is set in <code>initialize()</code></td>
+<td>Nothing, as long as every path through <code>initialize()</code> assigns it</td>
+</tr>
+<tr>
+<td>A lifecycle field is set later or cleared on close</td>
+<td>Annotate it <code>@Nullable</code>, copy it to a local variable and check that before use</td>
+</tr>
+<tr>
+<td>A YAML/JSON field is optional</td>
+<td>Give it a default value, such as <code>List.of()</code>; <code>@Nullable</code> only if absence matters</td>
+</tr>
+<tr>
+<td>A YAML/JSON field is required</td>
+<td>Check it where the file is loaded and throw an error that names the key</td>
+</tr>
+<tr>
+<td>Jackson or JCommander sets the field</td>
+<td><code>@SuppressWarnings("NullAway.Init")</code> on the field or no-arg constructor</td>
+</tr>
+<tr>
+<td>A generic helper passes <code>null</code> through</td>
+<td>Declare the type variable <code>&lt;T extends @Nullable Object&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p>Suppress a false positive with <code>@SuppressWarnings("&lt;CheckName&gt;")</code> on the smallest enclosing element,
+with a comment that says why.</p>
+<p>Error Prone needs access to <code>javac</code> internals. <code>.mvn/jvm.config</code> holds the <code>--add-exports</code> and
+<code>--add-opens</code> flags, and Maven reads it automatically, so plain <code>mvn</code> commands work. Keep the file
+when copying the build elsewhere; the Docker build copies it with the sources. Without it, the
+compile fails with <code>IllegalAccessError: ... does not export com.sun.tools.javac.api</code>.</p>
+<h2 id="coverage-thresholds">Coverage thresholds<a class="headerlink" href="#coverage-thresholds" title="Permanent link">&para;</a></h2>
+<p>The JaCoCo <code>check</code> goal runs in <code>verify</code> and fails the build when a module's unit-test coverage drops
+below its floor. The PR build runs <code>mvn verify</code>, so it enforces the same floors.</p>
+<p>The root <code>pom.xml</code> defines four properties, all <code>0.00</code> by default. Each module with production code
+overrides them in its own <code>pom.xml</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Counter (covered ratio of the module)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jacoco.min.class</code></td>
+<td>Classes with at least one executed method</td>
+</tr>
+<tr>
+<td><code>jacoco.min.method</code></td>
+<td>Methods</td>
+</tr>
+<tr>
+<td><code>jacoco.min.line</code></td>
+<td>Lines</td>
+</tr>
+<tr>
+<td><code>jacoco.min.branch</code></td>
+<td>Branches</td>
+</tr>
+</tbody>
+</table>
+<p>The floors are a ratchet: each one sits about two points below the coverage the module had when it
+was set, so ordinary changes pass but a change that adds untested code or deletes tests fails.
+Driver modules only count their unit tests; the Testcontainers suite in <code>e2e-tests</code> runs drivers in
+separate plugin processes and does not feed the JaCoCo report.</p>
+<p>To see a module's coverage, run <code>mvn verify</code> and open <code>&lt;module&gt;/target/site/jacoco/index.html</code>. The
+same numbers are in <code>jacoco.csv</code> next to it.</p>
+<p>To raise a floor after adding tests, set the module's properties to the new coverage minus about
+two points, rounded down to two decimals, and include the change in the same pull request. Lower
+a floor only when code is deliberately left untested, and say why in the pull request.</p>
+<p>Classes excluded from coverage are listed in the JaCoCo plugin configuration of the root
+<code>pom.xml</code>, each with the reason.</p>
+<p>The coverage and branch badges in the README show instruction and branch coverage summed over every
+module. On each push to <code>main</code>, the <code>coverage-badge</code> job of the build workflow regenerates them from
+the modules' <code>jacoco.csv</code> files and force-pushes them to the orphan <code>badges</code> branch.</p>
+<h2 id="parallel-tests">Parallel tests<a class="headerlink" href="#parallel-tests" title="Permanent link">&para;</a></h2>
+<p><code>benchmark-framework</code> enables JUnit parallel execution in
+<code>src/test/resources/junit-platform.properties</code>, but it is opt-in. Classes and methods run in the
+same thread unless a class is annotated <code>@Execution(ExecutionMode.CONCURRENT)</code>. Today only
+<code>ProcessWorkerTest</code> is, because its methods spend most of their time waiting on child JVMs.</p>
+<p>A concurrent class still runs alongside the other classes in the same JVM. Guard JVM-wide state with
+<code>@ResourceLock(Resources.SYSTEM_PROPERTIES)</code>:</p>
+<ul>
+<li>A test or class that changes system properties or the process environment takes the lock in the
+  default read-write mode.</li>
+<li><code>ProcessWorkerTest</code> takes it in <code>READ</code> mode for each method
+  (<code>target = ResourceLockTarget.CHILDREN</code>), so its methods run together but never alongside a
+  writer.</li>
+</ul>
+<p>Surefire keeps one fork per module (<code>forkCount</code> is not set). Forking per CPU was measured and made
+the full reactor build slower: about 4:00 instead of 2:43, because every small module pays for
+extra JVM starts. Both numbers are from the time when all modules were one build.</p>
+<h2 id="measurement-accuracy-test">Measurement accuracy test<a class="headerlink" href="#measurement-accuracy-test" title="Permanent link">&para;</a></h2>
+<p>Driver tests run against real brokers, so a bug in how the framework measures would look like
+broker behaviour. <code>LoopbackMeasurementTest</code> in <code>benchmark-framework</code> checks the measurement itself.
+It runs the real <code>LocalWorker</code> send, receive and stats path against <code>LoopbackDriver</code>, a test-only
+in-memory broker whose behaviour is known in advance:</p>
+<ul>
+<li>each send is acknowledged after <code>ackDelayMillis</code> and delivered after <code>deliveryDelayMillis</code></li>
+<li>every <code>dropEvery</code>-th send is acknowledged but never delivered</li>
+<li>every <code>duplicateEvery</code>-th delivered send arrives twice</li>
+</ul>
+<p>Faults hit fixed sequence numbers, not random ones, so the test asserts the <code>delivered</code>,
+<code>duplicated</code> and <code>outOfOrder</code> counters exactly. Timing can't be exact on a real clock, so the
+latency checks use bounds. The scheduler never fires early, which makes the injected delay a hard
+minimum for publish and end-to-end latency. p50 must be within 2 ms of the delay, p99 within 10 ms,
+and the achieved rate within 3% of the target. The test takes about 5 seconds and runs in
+<code>mvn verify</code>.</p>
+<p>If the test fails on a quiet machine, look for a measurement regression in the worker. If it fails
+only on loaded CI runners, widen the upper bounds and leave the minimums alone.</p>
+<h2 id="mutation-testing">Mutation testing<a class="headerlink" href="#mutation-testing" title="Permanent link">&para;</a></h2>
+<p>JaCoCo shows which lines the tests run, not whether their assertions would catch a bug. PIT measures
+that: it makes small changes ("mutants") to the bytecode, such as flipping a condition or replacing a
+return value, and reruns the tests. A mutant that makes a test fail is <em>killed</em>; one that survives
+points at code whose behaviour no assertion checks.</p>
+<p>PIT runs only in the opt-in <code>mutation</code> profile. It is not part of the default build or of CI, and no
+score is enforced. The profile is defined in <code>sdk-java</code> and <code>benchmark-framework</code>, and only
+deterministic code is mutated:</p>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Mutated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sdk-java</code></td>
+<td>The whole driver SPI, latency recording and worker statistics</td>
+</tr>
+<tr>
+<td><code>benchmark-framework</code></td>
+<td>Workload and threshold parsing, plugin descriptors, rate control, utils</td>
+</tr>
+</tbody>
+</table>
+<p>Coordinator orchestration, worker processes, HTTP and process IPC, broker contracts and the wall-clock
+<code>Timer</code> are left out, together with their tests. Those are slow, need real processes, or turn timing
+noise into false survivors. The target classes and tests are listed in each module's <code>mutation</code>
+profile; the shared settings (versions, threads, report formats) are in the root <code>pom.xml</code>
+<code>pluginManagement</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mvn -f sdk/java -Pmutation verify -pl sdk-java -am</code></td>
+<td>Mutation-test <code>sdk-java</code></td>
+</tr>
+<tr>
+<td><code>mvn -f framework -Pmutation verify -pl benchmark-framework</code></td>
+<td>Mutation-test <code>benchmark-framework</code></td>
+</tr>
+</tbody>
+</table>
+<p>Add <code>-Dpitest.threads=8</code> to use more PIT worker threads (default 4). Expect two to three minutes per module with 4 threads. <code>-DskipTests</code> also skips PIT. Append
+<code>-Dlicense.skip</code> in a linked worktree, as for any build.</p>
+<p>The report is written to <code>&lt;module&gt;/target/pit-reports/</code>:</p>
+<ul>
+<li><code>index.html</code> gives the mutation score per package and class. Open a class to see each line with its
+  mutants: green lines are killed, red lines have a survivor, and the list below explains each mutant.</li>
+<li><code>mutations.xml</code> holds the same data for tooling, one <code>&lt;mutation&gt;</code> element per mutant with its
+  <code>status</code>.</li>
+</ul>
+<p>The headline numbers are the <em>mutation score</em> (killed out of all mutants) and the <em>test strength</em>
+(killed out of mutants in covered code). A low test strength means the tests run the code but do not
+check its result. Besides <code>KILLED</code> and <code>SURVIVED</code>, expect <code>NO_COVERAGE</code> (no test runs the line) and
+<code>TIMED_OUT</code>. A timeout comes from a mutated loop that never ends or, often in <code>sdk-java</code>, a mutated
+future that never completes, so the test's bounded wait fails. PIT counts timeouts as detected. An
+occasional <code>RUN_ERROR</code> is a minion that failed to start.</p>
+<p>To improve a score, pick a surviving mutant in the HTML report and add an assertion that would fail
+under that change. Not every survivor is worth killing; equivalent mutants (changes with no
+observable effect) cannot be killed.</p>
+<h2 id="formatting-and-license-headers">Formatting and license headers<a class="headerlink" href="#formatting-and-license-headers" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>mise<span class="w"> </span>run<span class="w"> </span>format
+</code></pre></div>
+<ul>
+<li>Spotless formats Java with google-java-format, Markdown (<code>**/*.md</code>, excluding <code>target</code>) with
+  flexmark, and sorts POM files.</li>
+<li>The license plugin adds the Apache header from <code>etc/APACHE-2.txt</code>. Markdown files get it as an HTML
+  comment.</li>
+</ul>
+<p>The task runs <code>mvn spotless:apply</code> in every root and <code>mvn license:format</code> at the top, which covers the
+whole repository. Markdown is also formatted from the top only. Run it before <code>mvn verify</code> and before
+committing.</p>
+<h3 id="license-check-in-linked-git-worktrees">License check in linked Git worktrees<a class="headerlink" href="#license-check-in-linked-git-worktrees" title="Permanent link">&para;</a></h3>
+<p>The license plugin reads Git metadata. In a linked Git worktree, where <code>.git</code> is a file rather than a
+directory, it can fail with:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>Bare Repository has neither a working tree, nor an index
+</code></pre></div>
+<p>To work around this, append <code>-Dlicense.skip</code> to a Maven command, or set it for the scripts and tasks:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">MAVEN_ARGS</span><span class="o">=</span>-Dlicense.skip<span class="w"> </span>mise<span class="w"> </span>run<span class="w"> </span>build
+</code></pre></div>
+<p>This bypasses the license check, so verify headers in a regular clone or in CI before merging.</p>
+<h2 id="distribution-tarball">Distribution tarball<a class="headerlink" href="#distribution-tarball" title="Permanent link">&para;</a></h2>
+<p>The <code>package</code> module assembles:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>package/target/openmessaging-benchmark-&lt;version&gt;-bin.tar.gz
+</code></pre></div>
+<p><code>&lt;version&gt;</code> is the <code>revision</code> property in the top <code>pom.xml</code>, which every root shares (release-please
+updates it, see <a href="../releasing/">Releasing</a>). The assembly descriptor is
+<a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/package/src/assemble/bin.xml"><code>package/src/assemble/bin.xml</code></a>.
+A prebuilt tarball for the latest release is attached to its
+<a href="https://github.com/mihkels/open-messaging-benchmark/releases/latest">GitHub release</a> together with
+a <code>SHA256SUMS</code> file; check a download with <code>sha256sum -c SHA256SUMS</code>.</p>
+<h3 id="older-versions">Older versions<a class="headerlink" href="#older-versions" title="Permanent link">&para;</a></h3>
+<p>Only the latest release keeps its tarball; when a new version is released, the tarball and
+<code>SHA256SUMS</code> are removed from older releases. Their notes, tags and "Source code" archives stay. To
+get an older version:</p>
+<ul>
+<li>Pull its container image, <code>docker.io/mihkels/open-messaging-benchmark:&lt;version&gt;</code> (for example
+  <code>0.4.0</code>). Images are kept for every release from 0.4.0 on; see
+  <a href="../../guides/containers-and-kubernetes/">Containers and Kubernetes</a>.</li>
+<li>Build the tarball from its tag. Every release so far needs JDK 27; the <code>java</code> entry in the tag's
+  <code>mise.toml</code> names the version.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/mihkels/open-messaging-benchmark.git
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">cd</span><span class="w"> </span>open-messaging-benchmark
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>git<span class="w"> </span>checkout<span class="w"> </span>v0.4.0
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>mvn<span class="w"> </span>-B<span class="w"> </span>package<span class="w"> </span>-DskipTests<span class="w">    </span><span class="c1"># after 0.6.0: package/build-dist.sh</span>
+</code></pre></div>
+<p>The tarball is <code>package/target/openmessaging-benchmark-0.4.0-bin.tar.gz</code>.</p>
+<p>The tarball contains a single <code>openmessaging-benchmark-&lt;version&gt;/</code> directory with this layout:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>bin/                    launch scripts (benchmark, benchmark-worker, ...)
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>lib/                    benchmark core runtime jars, named &lt;groupId&gt;-&lt;artifactId&gt;-&lt;version&gt;.jar
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>drivers/driver-&lt;name&gt;/  one plugin bundle per driver module (plugin.yaml, driver jar, lib/)
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>workloads/              workload files
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>payload/                payload files
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>drivers/java/*/configuration/*.yaml   driver configuration files
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>README.md, LICENSE
+</code></pre></div>
+<p>Each <code>drivers/driver-&lt;name&gt;/</code> directory is a copy of that module's <code>target/omb-plugin</code>. <code>bin.xml</code> lists them by name,
+and <code>package/build-dist.sh</code> fails when it built a bundle that the tarball misses.
+Driver examples live in <code>drivers/java/&lt;name&gt;/configuration/</code> in both the checkout and distribution.
+Paths to examples from older distributions need updating; JMS, KoP and RocketMQ 5 examples also use
+the driver ID as their filename prefix.</p>
+<h2 id="building-selected-drivers">Building selected drivers<a class="headerlink" href="#building-selected-drivers" title="Permanent link">&para;</a></h2>
+<p><code>package/build-dist.sh</code> builds and packages every driver. To build only some, pass their names from
+<a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/docker/drivers.txt"><code>docker/drivers.txt</code></a>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>package/build-dist.sh<span class="w"> </span>kafka,pulsar
+</code></pre></div>
+<p>The distribution then holds those plugins and the ones they depend on: <code>package/build-dist.sh kop</code> also
+builds and packages <code>kafka</code> and <code>pulsar</code>, which <code>kop</code> compiles against. The <code>e2e-tests</code> module needs every driver.</p>
+<h2 id="docker-images">Docker images<a class="headerlink" href="#docker-images" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/docker/Dockerfile"><code>docker/Dockerfile</code></a>
+is a single multi-stage BuildKit build: Maven compiles the distribution inside the build with the
+local Maven repository in a cache mount, and the runtime stage is Amazon Corretto 27 running as a
+non-root user. Build targets are in
+<a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/docker-bake.hcl"><code>docker-bake.hcl</code></a>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>docker<span class="w"> </span>buildx<span class="w"> </span>bake<span class="w">                                  </span><span class="c1"># openmessaging-benchmark:local, every driver</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nv">DRIVERS</span><span class="o">=</span>kafka<span class="w"> </span>docker<span class="w"> </span>buildx<span class="w"> </span>bake<span class="w">                    </span><span class="c1"># selected drivers only</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>docker<span class="w"> </span>buildx<span class="w"> </span>bake<span class="w"> </span>multiarch-amd64<span class="w"> </span>multiarch-arm64<span class="w">  </span><span class="c1"># both architectures, separate local tags</span>
+</code></pre></div>
+<p><code>DRIVERS</code> selects the drivers to build like above and removes the other drivers from the image. The image
+build skips tests and the license, formatting and static analysis checks, and does not need the
+<code>.git</code> directory, so it works from linked worktrees. See
+<a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/docker/README.md"><code>docker/README.md</code></a>
+for the stages and runtime layout, and
+<a href="../../guides/containers-and-kubernetes/">Containers and Kubernetes</a> for running the images.</p>
+<h2 id="continuous-integration">Continuous integration<a class="headerlink" href="#continuous-integration" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/workflows/pr-build-and-test.yml"><code>.github/workflows/pr-build-and-test.yml</code></a>
+runs on pull requests and on pushes to <code>main</code> and <code>master</code>. A push to <code>main</code> builds everything. A pull
+request builds what it changes. Java unit test sources under <code>src/test/java/</code> in the default SDK and
+framework modules run only their own root. Driver test sources still verify the driver and its
+dependents. These files alone do not trigger image builds or broker tests. Test resources (including
+shared protocol fixtures) and the opt-in performance harness keep the rules below. For mixed changes,
+CI combines the checks for every changed path in the pull request.</p>
+<table>
+<thead>
+<tr>
+<th>Changed path</th>
+<th>Builds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>drivers/java/&lt;name&gt;/**</code></td>
+<td>That driver and the drivers that depend on it (<code>kop</code> needs <code>kafka</code> and <code>pulsar</code>)</td>
+</tr>
+<tr>
+<td><code>drivers/java/&lt;name&gt;/configuration/*.yaml</code>, <code>drivers/java/&lt;name&gt;/pom.xml</code>, <code>drivers/rust/*/configuration/*.yaml</code>, <code>drivers/go/*/configuration/*.yaml</code>, <code>workloads/</code>, <code>payload/</code>, <code>examples/quickstart/drivers/</code></td>
+<td>Also the framework, whose tests read them</td>
+</tr>
+<tr>
+<td><code>drivers/java/pom.xml</code></td>
+<td>Every driver, and the distribution</td>
+</tr>
+<tr>
+<td><code>framework/**</code>, <code>bin/**</code></td>
+<td>The framework and the distribution</td>
+</tr>
+<tr>
+<td><code>docs/reference/**</code></td>
+<td>The SDK and the framework, whose tests read the protocol documents and schemas</td>
+</tr>
+<tr>
+<td><code>sdk/rust/tests/*.rs</code>, <code>sdk/go/*_test.go</code></td>
+<td>The framework, whose clause traceability test reads them</td>
+</tr>
+<tr>
+<td>Other docs and Markdown, <code>deployment/</code>, <code>docker/</code>, other <code>drivers/rust/</code>, <code>drivers/go/</code>, <code>sdk/rust/</code>, and <code>sdk/go/</code> files, other <code>examples/</code>, other workflows</td>
+<td>No root</td>
+</tr>
+<tr>
+<td>Anything else, such as <code>sdk/java/**</code>, the top <code>pom.xml</code>, <code>etc/</code>, <code>mise.toml</code>, <code>package/</code>, <code>e2e-tests/</code></td>
+<td>Everything</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/scripts/changed-areas.sh"><code>.github/scripts/changed-areas.sh</code></a>
+holds these rules, and <code>test-changed-areas.sh</code> next to it checks them. A path no rule knows builds
+everything. When a test starts to read files outside its own root, add a rule; until then only the build
+of <code>main</code> catches a break.</p>
+<table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Runs</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>checks</code></td>
+<td>always</td>
+<td><code>mvn verify</code> on the top <code>pom.xml</code>: Markdown format and license headers of the whole repository</td>
+</tr>
+<tr>
+<td><code>build (sdk)</code>, <code>build (framework)</code>, <code>build (drivers)</code></td>
+<td>as selected</td>
+<td>Installs the SDK of the same commit without checks, then runs <code>mvn verify</code> in the root</td>
+</tr>
+<tr>
+<td><code>distribution</code></td>
+<td>for SDK, framework and shared driver changes</td>
+<td>Packages every driver and compiles <code>e2e-tests</code></td>
+</tr>
+</tbody>
+</table>
+<p>A build fails when a module's coverage drops below its floor (see
+<a href="#coverage-thresholds">Coverage thresholds</a>). The JaCoCo CSV reports are uploaded as <code>jacoco-csv-&lt;root&gt;</code>
+artifacts, and on <code>main</code> the <code>coverage-badge</code> job turns them into the README badges. If a job fails,
+the Surefire reports are uploaded as <code>test-results-&lt;root&gt;</code>. The independent
+<a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/workflows/e2e.yml">End-to-end tests workflow</a>
+runs the selected Testcontainers and Compose suites in parallel with these checks. See <a href="../testing-a-driver/">Testing a driver</a>.</p>
+<p>Each root has its own Maven cache, and so do the jobs that build the whole distribution. Only <code>main</code> writes
+them. This project's own artifacts are removed
+before saving, so a job cannot compile against the SDK of another commit.</p>
+<h3 id="sonarcloud">SonarCloud<a class="headerlink" href="#sonarcloud" title="Permanent link">&para;</a></h3>
+<p>After <code>verify</code>, each <code>build</code> job runs the SonarCloud scanner, which reuses the compiled classes and the
+modules' <code>target/site/jacoco/jacoco.xml</code> reports:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>mvn<span class="w"> </span>-f<span class="w"> </span>&lt;root&gt;<span class="w"> </span>org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+</code></pre></div>
+<p>Each root has its own SonarCloud project, because separate builds cannot share one:</p>
+<table>
+<thead>
+<tr>
+<th>Root</th>
+<th>Project key</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>framework</code></td>
+<td><a href="https://sonarcloud.io/summary/new_code?id=mihkels_open-messaging-benchmark"><code>mihkels_open-messaging-benchmark</code></a>, which held all modules before the split</td>
+</tr>
+<tr>
+<td><code>sdk/java</code></td>
+<td><a href="https://sonarcloud.io/summary/new_code?id=mihkels_open-messaging-benchmark_sdk-java"><code>mihkels_open-messaging-benchmark_sdk-java</code></a></td>
+</tr>
+<tr>
+<td><code>drivers/java</code></td>
+<td><a href="https://sonarcloud.io/summary/new_code?id=mihkels_open-messaging-benchmark_drivers-java"><code>mihkels_open-messaging-benchmark_drivers-java</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The project key and coverage report paths are properties in the root's <code>pom.xml</code>. The organization, host,
+ignored rules and scanner version are in the shared parent. The step needs the <code>SONAR_TOKEN</code>
+repository secret and is skipped when it is missing, which includes pull requests from forks.
+Analyses of <code>main</code> are the baseline that pull requests are compared against.</p>
+<p>To run a scan locally, pass a token from your SonarCloud account. From a <code>git worktree</code>, also skip
+the license check and SCM blame, which cannot read the worktree's Git metadata:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nv">SONAR_TOKEN</span><span class="o">=</span>...<span class="w"> </span>mvn<span class="w"> </span>-f<span class="w"> </span>framework<span class="w"> </span>verify<span class="w"> </span>org.sonarsource.scanner.maven:sonar-maven-plugin:sonar<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>-Dlicense.skip<span class="o">=</span><span class="nb">true</span><span class="w"> </span>-Dsonar.scm.disabled<span class="o">=</span><span class="nb">true</span>
+</code></pre></div>
+<p>The same workflow runs a <code>framework-performance-smoke</code> job, which builds <code>performance-harness</code> with
+<code>-Pperformance</code> and runs its smoke checks (see <a href="../framework-performance/">Framework resource efficiency</a>).
+<code>framework-performance.yml</code> runs only when started manually. <code>docs.yml</code> builds the documentation site
+(see <a href="../documentation/#publishing">Documentation</a>).</p>
+<p>Other workflows:</p>
+<table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Docker image</code></td>
+<td>Builds the distribution once, smoke-tests and scans the image; publishes signed images from <code>main</code> and release tags</td>
+</tr>
+<tr>
+<td><code>Helm chart</code></td>
+<td>Lints the chart and local manifests, runs <code>kafka-contract</code> on kind; publishes the signed chart from release tags</td>
+</tr>
+<tr>
+<td><code>Rust SDK</code></td>
+<td>Runs <code>rustfmt</code>, <code>clippy</code>, <code>cargo test</code>, <code>cargo-deny</code>, <code>cargo-audit</code>, and conformance when <code>sdk/rust</code> changes</td>
+</tr>
+<tr>
+<td><code>Rust drivers</code></td>
+<td>Runs <code>rustfmt</code>, <code>clippy</code>, <code>cargo test</code>, <code>cargo-deny</code>, and <code>cargo-audit</code> when <code>drivers/rust</code> or <code>sdk/rust</code> changes</td>
+</tr>
+<tr>
+<td><code>Go SDK</code></td>
+<td>Runs <code>gofmt</code>, <code>go vet</code>, <code>go test</code>, <code>staticcheck</code> and <code>govulncheck</code> when <code>sdk/go</code> changes</td>
+</tr>
+<tr>
+<td><code>Release</code></td>
+<td>Maintains the release-please Release PR; see <a href="../releasing/">Releasing</a></td>
+</tr>
+<tr>
+<td><code>Pull request title</code></td>
+<td>Requires conventional-commit titles</td>
+</tr>
+<tr>
+<td><code>Workflow lint</code></td>
+<td>actionlint, zizmor, version consistency, the build selection rules and the Docker Hub-only registry check</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+  
+
+
+
+  <form class="md-feedback" name="feedback" hidden>
+    <fieldset>
+      <legend class="md-feedback__title">
+        Was this page helpful?
+      </legend>
+      <div class="md-feedback__inner">
+        <div class="md-feedback__list">
+          
+            <button class="md-feedback__icon md-icon" type="submit" title="This page was helpful" data-md-value="1">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 9v12H1V9zm4 12a2 2 0 0 1-2-2V9c0-.55.22-1.05.59-1.41L14.17 1l1.06 1.06c.27.27.44.64.44 1.05l-.03.32L14.69 8H21a2 2 0 0 1 2 2v2c0 .26-.05.5-.14.73l-3.02 7.05C19.54 20.5 18.83 21 18 21zm0-2h9.03L21 12v-2h-8.79l1.13-5.32L9 9.03z"/></svg>
+            </button>
+          
+            <button class="md-feedback__icon md-icon" type="submit" title="This page could be improved" data-md-value="0">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 15V3h4v12zM15 3a2 2 0 0 1 2 2v10c0 .55-.22 1.05-.59 1.41L9.83 23l-1.06-1.06c-.27-.27-.44-.64-.44-1.06l.03-.31.95-4.57H3a2 2 0 0 1-2-2v-2c0-.26.05-.5.14-.73l3.02-7.05C4.46 3.5 5.17 3 6 3zm0 2H5.97L3 12v2h8.78l-1.13 5.32L15 14.97z"/></svg>
+            </button>
+          
+        </div>
+        <div class="md-feedback__note">
+          
+            <div data-md-value="1" hidden>
+              
+              
+                
+              
+              
+              
+                
+                
+              
+              Thanks for your feedback!
+            </div>
+          
+            <div data-md-value="0" hidden>
+              
+              
+                
+              
+              
+              
+                
+                
+              
+              Thanks for your feedback! Help us improve this page by <a href="https://github.com/mihkels/open-messaging-benchmark/issues/new?title=[Docs]+Building%20the%20project&body=Page:+/development/building-the-project/" target="_blank" rel="noopener">opening an issue</a>.
+
+            </div>
+          
+        </div>
+      </div>
+    </fieldset>
+  </form>
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../architecture/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Architecture">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Architecture
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../implementing-a-driver/" class="md-footer__link md-footer__link--next" aria-label="Next: Implementing a driver">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Implementing a driver
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Licensed under the Apache License, Version 2.0 &middot; <a href="#__consent">Change cookie settings</a>
+
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+      <div class="md-consent" data-md-component="consent" id="__consent" hidden>
+        <div class="md-consent__overlay"></div>
+        <aside class="md-consent__inner">
+          <form class="md-consent__form md-grid md-typeset" name="consent">
+            
+
+
+
+<h4>Cookie consent</h4>
+<p>We use cookies to measure how the documentation is used, which pages help and where people get stuck. With your consent, you help us make the docs better.
+</p>
+<input class="md-toggle" type="checkbox" id="__settings" >
+<div class="md-consent__settings">
+  <ul class="task-list">
+    
+    
+      
+        
+  
+  
+    
+    
+  
+  <li class="task-list-item">
+    <label class="task-list-control">
+      <input type="checkbox" name="analytics" checked>
+      <span class="task-list-indicator"></span>
+      Google Analytics
+    </label>
+  </li>
+
+      
+    
+    
+      
+        
+  
+  
+    
+    
+  
+  <li class="task-list-item">
+    <label class="task-list-control">
+      <input type="checkbox" name="github" checked>
+      <span class="task-list-indicator"></span>
+      GitHub
+    </label>
+  </li>
+
+      
+    
+    
+  </ul>
+</div>
+<div class="md-consent__controls">
+  
+    
+      <button class="md-button md-button--primary">Accept</button>
+    
+    
+    
+  
+    
+    
+      <button type="reset" class="md-button md-button--primary">Reject</button>
+    
+    
+  
+    
+    
+    
+      <label class="md-button" for="__settings">Manage settings</label>
+    
+  
+</div>
+          </form>
+        </aside>
+      </div>
+      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout(function(){document.querySelector("[data-md-component=consent]").hidden=!1},250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map(function(e){return[e,!0]}))),location.hash="",location.reload()})</script>
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["navigation.tabs","navigation.sections","navigation.top","navigation.indexes","navigation.footer","search.suggest","search.highlight","content.code.copy","content.action.edit","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"default":"latest","provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../assets/javascripts/site.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,4452 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Usage, driver, methodology and development documentation for OpenMessaging Benchmark, a benchmark framework for messaging systems derived from the original OMB.">
+      
+      
+      
+        <link rel="canonical" href="https://mihkels.github.io/open-messaging-benchmark/">
+      
+      
+        
+          
+            <link rel="alternate" type="application/rss+xml" title="RSS feed" href="./feed_rss_created.xml">
+            <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="./feed_rss_updated.xml">
+          
+          
+            <link rel="alternate" type="application/feed+json" title="JSON feed" href="./feed_json_created.json">
+            <link rel="alternate" type="application/feed+json" title="JSON feed of updated content" href="./feed_json_updated.json">
+          
+        
+      
+      
+      
+      
+        <link rel="next" href="./getting-started/quickstart/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="./assets/logo.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Home - OpenMessaging Benchmark</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="./assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="./assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"IBM Plex Sans";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="./assets/stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("/open-messaging-benchmark/",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-3SRRECC5F8"),document.addEventListener("DOMContentLoaded",function(){document.forms.search&&document.forms.search.query.addEventListener("blur",function(){this.value&&e("event","search",{search_term:this.value})});document$.subscribe(function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)}),t.hidden=!1}),location$.subscribe(function(t){e("config","G-3SRRECC5F8",{page_path:t.pathname})})});var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-3SRRECC5F8",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>if("undefined"!=typeof __md_analytics){var consent=__md_get("__consent");consent&&consent.analytics&&__md_analytics()}</script>
+  
+
+    
+    
+  
+  
+  <style>
+    .md-main { display: none; }
+  </style>
+
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="" title="OpenMessaging Benchmark" class="md-header__button md-logo" aria-label="OpenMessaging Benchmark" data-md-component="logo">
+      
+  <img src="./assets/logo.svg" alt="OpenMessaging Benchmark">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OpenMessaging Benchmark
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Home
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/mihkels/open-messaging-benchmark" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mihkels/open-messaging-benchmark
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="" class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+  
+  
+  
+  
+    
+      
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="./getting-started/quickstart/" class="md-tabs__link">
+          
+  
+  Docs
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="./blog/" class="md-tabs__link">
+          
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+<div class="omb-home">
+
+  <section class="omb-hero" aria-labelledby="omb-title">
+    <div class="omb-wrap">
+      <div>
+        <p class="omb-eyebrow">OpenMessaging Benchmark &middot; derived from the original OMB</p>
+        <h1 id="omb-title">Benchmark any messaging system with <em>the same workload</em></h1>
+        <p class="omb-lede">
+          OMB drives a workload you define in YAML through Kafka, Pulsar, RabbitMQ and twelve other
+          systems. Every 10 seconds it records publish and consume rate, backlog, and latency
+          percentiles, then writes the whole run to a JSON result.
+        </p>
+        <div class="omb-ctas">
+          <a class="omb-btn omb-btn--primary" href="./getting-started/quickstart/" data-omb-event="cta_click" data-omb-target="quickstart">Run the quickstart</a>
+          <a class="omb-btn" href="https://github.com/mihkels/open-messaging-benchmark" data-omb-event="cta_click" data-omb-target="github">View on GitHub</a>
+        </div>
+        <ul class="omb-facts">
+          <li><b>15</b> driver plugins</li>
+          <li><b>Java 27</b> runtime</li>
+          <li><b>Apache-2.0</b> license</li>
+        </ul>
+      </div>
+      <div class="omb-term">
+  <div class="omb-term__bar">
+    <span class="omb-term__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span>quickstart &middot; Kafka 4.4 &middot; 2 workers</span>
+    <button class="omb-term__replay" type="button" data-omb-replay data-omb-event="demo_replay">Replay</button>
+  </div>
+  <pre class="omb-term__body" data-omb-term tabindex="0" aria-label="Quickstart terminal output"><span class="l cmd" data-d="0">cd examples/quickstart &amp;&amp; docker compose up -d</span><span class="l ok" data-d="140"> ✔ Container kafka         Started</span><span class="l ok" data-d="140"> ✔ Container omb-worker-1  Started</span><span class="l ok" data-d="140"> ✔ Container omb-worker-2  Started</span><span class="l ok" data-d="140"> ✔ Container omb-driver    Started</span><span class="l cmd" data-d="0">docker exec -it omb-driver bash -lc \</span><span class="l cmd cont" data-d="0">  &#x27;bin/benchmark --drivers /drivers/kafka.yaml \</span><span class="l cmd cont" data-d="0">     --workers http://omb-worker-1:8080,http://omb-worker-2:8080 \</span><span class="l cmd cont" data-d="0">     -o first-result.json /workloads/simple.yaml&#x27;</span><span class="l dim" data-d="260">--------------- WORKLOAD : Simple Workload 1 producer on 1 topic --- DRIVER : Kafka---------------</span><span class="l dim" data-d="260">Created 1 topics in 259.037875 ms</span><span class="l dim" data-d="260">Created 1 consumers in 3196.338418 ms</span><span class="l dim" data-d="260">Created 1 producers in 57.060292 ms</span><span class="l dim" data-d="260">All consumers are ready</span><span class="l dim" data-d="260">----- Starting warm-up traffic (1m) ------</span><span class="l" data-d="160">Pub rate   472.8 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   470.9 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.9 - 50%:  1.8 - 99%:  4.1 - 99.9%: 31.2 - Max: 32.6</span><span class="l" data-d="160">Pub rate   508.2 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   512.5 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  2.0 - 50%:  1.6 - 99%: 15.9 - 99.9%: 67.8 - Max: 87.0</span><span class="l" data-d="160">Pub rate   497.6 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   495.3 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.9 - 50%:  1.6 - 99%:  7.8 - 99.9%: 59.1 - Max: 67.4</span><span class="l" data-d="160">Pub rate   308.5 msg/s /  0.3 MB/s | Pub err     0.0 err/s | Cons rate   308.5 msg/s /  0.3 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  2.0 - 50%:  1.6 - 99%: 13.0 - 99.9%: 36.1 - Max: 46.0</span><span class="l" data-d="160">Pub rate   723.0 msg/s /  0.7 MB/s | Pub err     0.0 err/s | Cons rate   722.9 msg/s /  0.7 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg: 135.4 - 50%:  1.8 - 99%: 4894.8 - 99.9%: 4914.1 - Max: 4975.5</span><span class="l hl" data-d="260">----- Aggregated Pub Latency (ms) avg: 46.4 - 50%:  1.7 - 95%: 53.1 - 99%: 872.8 - 99.9%: 4909.8 - 99.99%: 4914.1 - Max: 4975.5</span><span class="l dim" data-d="260">----- Starting benchmark traffic (3m)------</span><span class="l" data-d="160">Pub rate   428.9 msg/s /  0.4 MB/s | Pub err     0.0 err/s | Cons rate   429.6 msg/s /  0.4 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  7.5 - 50%:  1.6 - 99%: 201.7 - 99.9%: 291.2 - Max: 296.8</span><span class="l" data-d="160">Pub rate   704.6 msg/s /  0.7 MB/s | Pub err     0.0 err/s | Cons rate   704.0 msg/s /  0.7 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg: 397.1 - 50%:  1.8 - 99%: 3744.7 - 99.9%: 3837.1 - Max: 3837.1</span><span class="l" data-d="160">Pub rate   506.8 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   506.8 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  4.5 - 99.9%: 10.5 - Max: 23.6</span><span class="l" data-d="160">Pub rate   499.0 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   499.0 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.6 - 99%:  5.0 - 99.9%: 11.8 - Max: 17.0</span><span class="l" data-d="160">Pub rate   502.0 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   501.8 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.6 - 99%:  5.3 - 99.9%: 13.2 - Max: 20.6</span><span class="l" data-d="160">Pub rate   501.6 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   501.8 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.6 - 99%:  5.1 - 99.9%: 11.9 - Max: 22.9</span><span class="l" data-d="160">Pub rate   501.9 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   501.8 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  4.7 - 99.9%:  8.6 - Max: 11.3</span><span class="l" data-d="160">Pub rate   498.1 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   498.2 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  5.9 - 99.9%: 10.9 - Max: 13.2</span><span class="l" data-d="160">Pub rate   501.9 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   501.8 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.9 - 50%:  1.7 - 99%:  5.6 - 99.9%: 14.4 - Max: 18.4</span><span class="l" data-d="160">Pub rate   498.9 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   499.0 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.9 - 50%:  1.7 - 99%:  5.1 - 99.9%: 10.7 - Max: 18.0</span><span class="l" data-d="160">Pub rate   500.7 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   500.7 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  5.8 - 99.9%: 12.8 - Max: 14.4</span><span class="l" data-d="160">Pub rate   498.9 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   498.9 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  5.5 - 99.9%: 12.5 - Max: 21.6</span><span class="l" data-d="160">Pub rate   500.2 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   500.2 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  5.1 - 99.9%: 11.2 - Max: 16.0</span><span class="l" data-d="160">Pub rate   500.1 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   500.1 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  5.4 - 99.9%: 15.5 - Max: 22.9</span><span class="l" data-d="160">Pub rate   500.1 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   500.1 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  5.0 - 99.9%: 11.1 - Max: 19.1</span><span class="l" data-d="160">Pub rate   500.2 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   500.1 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  5.0 - 99.9%:  8.0 - Max:  9.7</span><span class="l" data-d="160">Pub rate   500.4 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   500.5 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.8 - 50%:  1.7 - 99%:  4.9 - 99.9%:  7.5 - Max: 18.6</span><span class="l" data-d="160">Pub rate   498.7 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   498.7 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.9 - 50%:  1.7 - 99%:  5.1 - 99.9%: 12.6 - Max: 23.7</span><span class="l hl" data-d="260">----- Aggregated Pub Latency (ms) avg: 32.9 - 50%:  1.7 - 95%:  3.8 - 99%: 691.4 - 99.9%: 3726.3 - 99.99%: 3837.1 - Max: 3837.1</span><span class="l ok" data-d="300">Writing test result into first-result.json</span></pre>
+  <p class="omb-term__note">Recorded quickstart run on a laptop with Docker; timestamps, logger names and the publish-delay columns removed. Example output, not a benchmark result.</p>
+</div>
+    </div>
+  </section>
+
+  <section class="omb-section" aria-labelledby="omb-compare">
+    <div class="omb-wrap">
+      <p class="omb-kicker">Compared with the original</p>
+      <h2 id="omb-compare">What this project adds to OMB</h2>
+      <div class="omb-compare">
+        <table>
+          <caption class="omb-sr">Features of this project and the original OpenMessaging Benchmark</caption>
+          <thead>
+            <tr>
+              <th scope="col"><span class="omb-sr">Feature</span></th>
+              <th scope="col" class="omb-compare__mark">This project</th>
+              <th scope="col" class="omb-compare__mark">Original OMB</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Runs original OMB workload files</span><span class="omb-compare__detail">Example workloads load unchanged; files that leave out required fields such as <code>producerRate</code> are rejected</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Java 27</span><span class="omb-compare__detail">The original OMB targets Java 17</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--no"><span class="omb-sr">No</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Isolated driver plugins</span><span class="omb-compare__detail">Each driver runs in its own JVM; original OMB drivers share one classpath</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--no"><span class="omb-sr">No</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Current multi-arch Docker images</span><span class="omb-compare__detail">amd64 and arm64 with single-driver tags on every release; the original OMB image was last pushed in 2018, amd64 only</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--partial"><span class="omb-sr">Partly</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Signed images with SBOM and provenance</span><span class="omb-compare__detail">cosign signatures, SBOM and SLSA provenance, Trivy-scanned</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--no"><span class="omb-sr">No</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Published Helm chart</span><span class="omb-compare__detail">OCI chart on Docker Hub, versioned and signed with each release; the original OMB keeps a 0.0.1 chart in its repository</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--partial"><span class="omb-sr">Partly</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Versioned releases</span><span class="omb-compare__detail">Binary tarball with checksums for each release</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--no"><span class="omb-sr">No</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">End-to-end tests for every driver</span><span class="omb-compare__detail">Each driver runs against a real broker in CI; both projects have unit tests</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--no"><span class="omb-sr">No</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Authenticated workers</span><span class="omb-compare__detail">Workers require a shared bearer token</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--no"><span class="omb-sr">No</span></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><div class="omb-compare__label"><span class="omb-compare__feature">Schema-validated configuration</span><span class="omb-compare__detail">Workload and driver YAML are checked before a run starts</span></div></th>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--yes"><span class="omb-sr">Yes</span></span></td>
+              <td class="omb-compare__mark"><span class="omb-mark omb-mark--no"><span class="omb-sr">No</span></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="omb-compare__legend" aria-hidden="true">
+        <li><span class="omb-mark omb-mark--yes"></span>Yes</li>
+        <li><span class="omb-mark omb-mark--partial"></span>Partly</li>
+        <li><span class="omb-mark omb-mark--no"></span>No</li>
+      </ul>
+      <p class="omb-caption">The original OMB is <a href="https://github.com/openmessaging/benchmark">openmessaging/benchmark</a> as of November 2026. <a href="./getting-started/coming-from-original-omb/">Coming from the original OMB</a></p>
+    </div>
+  </section>
+
+  <section class="omb-section" aria-labelledby="omb-measures">
+    <div class="omb-wrap">
+      <p class="omb-kicker">What a run records</p>
+      <h2 id="omb-measures">Rates, backlog and three kinds of latency</h2>
+      <p class="omb-section__intro">
+        The coordinator samples every producer and consumer every 10 seconds and keeps full
+        HdrHistogram percentiles for the measured period. A healthy run shows the offered rate met,
+        a flat backlog and a publish delay close to zero.
+        <a href="./getting-started/understanding-your-first-run/">Reading a result</a>
+      </p>
+      <ul class="omb-metrics">
+        <li>
+          <span class="unit">msg/s &middot; MB/s</span>
+          <h3>Message rates</h3>
+          <p>Publish rate: messages the broker acknowledged. Consume rate: messages consumers received.</p>
+        </li>
+        <li>
+          <span class="unit">messages</span>
+          <h3>Backlog</h3>
+          <p>Sent but not yet received, per subscription. Growth means consumers fall behind.</p>
+        </li>
+        <li>
+          <span class="unit">ms &middot; p50 &hellip; max</span>
+          <h3>Publish latency</h3>
+          <p>From the start of the send call until the broker acknowledges the message.</p>
+        </li>
+        <li>
+          <span class="unit">&micro;s &middot; p50 &hellip; max</span>
+          <h3>Publish delay</h3>
+          <p>How late the load generator sent each message against its schedule.</p>
+        </li>
+        <li>
+          <span class="unit">ms &middot; p50 &hellip; max</span>
+          <h3>End-to-end latency</h3>
+          <p>From the producer timestamp until a consumer receives the message.</p>
+        </li>
+      </ul>
+      <div class="omb-charts">
+<figure class="omb-chart">
+  <h3>Publish and consume rate</h3>
+  <p class="omb-chart__sub">msg/s per 10-second sample; the workload asks for 500 msg/s</p>
+  <ul class="omb-chart__legend"><li class="s1">publish</li><li class="s2">consume</li></ul>
+  <svg viewBox="0 0 400 220" role="img" aria-label="Publish and consume rate per 10-second sample">
+<g class="grid">
+<line x1="44" x2="388" y1="186.0" y2="186.0"/>
+<line x1="44" x2="388" y1="143.0" y2="143.0"/>
+<line x1="44" x2="388" y1="100.0" y2="100.0"/>
+<line x1="44" x2="388" y1="57.0" y2="57.0"/>
+<line x1="44" x2="388" y1="14.0" y2="14.0"/>
+</g><g class="axis">
+<text x="36" y="189.0" text-anchor="end">0</text>
+<text x="36" y="146.0" text-anchor="end">250</text>
+<text x="36" y="103.0" text-anchor="end">500</text>
+<text x="36" y="60.0" text-anchor="end">750</text>
+<text x="36" y="17.0" text-anchor="end">1000</text>
+<text x="84.5" y="202" text-anchor="middle">30s</text>
+<text x="145.2" y="202" text-anchor="middle">60s</text>
+<text x="205.9" y="202" text-anchor="middle">90s</text>
+<text x="266.6" y="202" text-anchor="middle">120s</text>
+<text x="327.3" y="202" text-anchor="middle">150s</text>
+<text x="388.0" y="202" text-anchor="middle">180s</text>
+<text class="title" x="44" y="218">time into measured phase</text>
+</g>
+<path class="line s1" d="M44.0,112.2 L64.2,64.8 L84.5,98.8 L104.7,100.2 L124.9,99.7 L145.2,99.7 L165.4,99.7 L185.6,100.3 L205.9,99.7 L226.1,100.2 L246.4,99.9 L266.6,100.2 L286.8,100.0 L307.1,100.0 L327.3,100.0 L347.5,100.0 L367.8,99.9 L388.0,100.2"/>
+<path class="line s2" d="M44.0,112.1 L64.2,64.9 L84.5,98.8 L104.7,100.2 L124.9,99.7 L145.2,99.7 L165.4,99.7 L185.6,100.3 L205.9,99.7 L226.1,100.2 L246.4,99.9 L266.6,100.2 L286.8,100.0 L307.1,100.0 L327.3,100.0 L347.5,100.0 L367.8,99.9 L388.0,100.2" stroke-dasharray="5 4"/>
+<rect class="hit" x="34.4" y="14" width="19.1" height="172"><title>10s: publish 428.9 msg/s, consume 429.6 msg/s</title></rect>
+<rect class="hit" x="54.7" y="14" width="19.1" height="172"><title>20s: publish 704.6 msg/s, consume 704.0 msg/s</title></rect>
+<rect class="hit" x="74.9" y="14" width="19.1" height="172"><title>30s: publish 506.8 msg/s, consume 506.8 msg/s</title></rect>
+<rect class="hit" x="95.2" y="14" width="19.1" height="172"><title>40s: publish 499.0 msg/s, consume 499.0 msg/s</title></rect>
+<rect class="hit" x="115.4" y="14" width="19.1" height="172"><title>50s: publish 502.0 msg/s, consume 501.8 msg/s</title></rect>
+<rect class="hit" x="135.6" y="14" width="19.1" height="172"><title>60s: publish 501.6 msg/s, consume 501.8 msg/s</title></rect>
+<rect class="hit" x="155.9" y="14" width="19.1" height="172"><title>70s: publish 501.9 msg/s, consume 501.8 msg/s</title></rect>
+<rect class="hit" x="176.1" y="14" width="19.1" height="172"><title>80s: publish 498.1 msg/s, consume 498.2 msg/s</title></rect>
+<rect class="hit" x="196.3" y="14" width="19.1" height="172"><title>90s: publish 501.9 msg/s, consume 501.8 msg/s</title></rect>
+<rect class="hit" x="216.6" y="14" width="19.1" height="172"><title>100s: publish 498.9 msg/s, consume 499.0 msg/s</title></rect>
+<rect class="hit" x="236.8" y="14" width="19.1" height="172"><title>110s: publish 500.7 msg/s, consume 500.7 msg/s</title></rect>
+<rect class="hit" x="257.0" y="14" width="19.1" height="172"><title>120s: publish 498.9 msg/s, consume 498.9 msg/s</title></rect>
+<rect class="hit" x="277.3" y="14" width="19.1" height="172"><title>130s: publish 500.2 msg/s, consume 500.2 msg/s</title></rect>
+<rect class="hit" x="297.5" y="14" width="19.1" height="172"><title>140s: publish 500.1 msg/s, consume 500.1 msg/s</title></rect>
+<rect class="hit" x="317.7" y="14" width="19.1" height="172"><title>150s: publish 500.1 msg/s, consume 500.1 msg/s</title></rect>
+<rect class="hit" x="338.0" y="14" width="19.1" height="172"><title>160s: publish 500.2 msg/s, consume 500.1 msg/s</title></rect>
+<rect class="hit" x="358.2" y="14" width="19.1" height="172"><title>170s: publish 500.4 msg/s, consume 500.5 msg/s</title></rect>
+<rect class="hit" x="378.4" y="14" width="19.1" height="172"><title>180s: publish 498.7 msg/s, consume 498.7 msg/s</title></rect>
+  </svg>
+  <details><summary>Show data</summary>
+    <table><thead><tr><th>Sample</th><th>Publish</th><th>Consume</th></tr></thead><tbody>
+<tr><td>10s</td><td>428.9</td><td>429.6</td></tr>
+<tr><td>20s</td><td>704.6</td><td>704.0</td></tr>
+<tr><td>30s</td><td>506.8</td><td>506.8</td></tr>
+<tr><td>40s</td><td>499.0</td><td>499.0</td></tr>
+<tr><td>50s</td><td>502.0</td><td>501.8</td></tr>
+<tr><td>60s</td><td>501.6</td><td>501.8</td></tr>
+<tr><td>70s</td><td>501.9</td><td>501.8</td></tr>
+<tr><td>80s</td><td>498.1</td><td>498.2</td></tr>
+<tr><td>90s</td><td>501.9</td><td>501.8</td></tr>
+<tr><td>100s</td><td>498.9</td><td>499.0</td></tr>
+<tr><td>110s</td><td>500.7</td><td>500.7</td></tr>
+<tr><td>120s</td><td>498.9</td><td>498.9</td></tr>
+<tr><td>130s</td><td>500.2</td><td>500.2</td></tr>
+<tr><td>140s</td><td>500.1</td><td>500.1</td></tr>
+<tr><td>150s</td><td>500.1</td><td>500.1</td></tr>
+<tr><td>160s</td><td>500.2</td><td>500.1</td></tr>
+<tr><td>170s</td><td>500.4</td><td>500.5</td></tr>
+<tr><td>180s</td><td>498.7</td><td>498.7</td></tr>
+    </tbody></table>
+  </details>
+</figure>
+<figure class="omb-chart">
+  <h3>Latency percentiles</h3>
+  <p class="omb-chart__sub">Aggregated over the measured phase</p>
+  <ul class="omb-chart__legend"><li class="s1">publish</li><li class="s2">end-to-end</li></ul>
+  <svg viewBox="0 0 400 220" role="img" aria-label="Publish and end-to-end latency by percentile">
+<g class="grid">
+<line x1="44" x2="348" y1="186.0" y2="186.0"/>
+<line x1="44" x2="348" y1="143.0" y2="143.0"/>
+<line x1="44" x2="348" y1="100.0" y2="100.0"/>
+<line x1="44" x2="348" y1="57.0" y2="57.0"/>
+<line x1="44" x2="348" y1="14.0" y2="14.0"/>
+</g><g class="axis">
+<text x="36" y="189.0" text-anchor="end">1</text>
+<text x="36" y="146.0" text-anchor="end">10</text>
+<text x="36" y="103.0" text-anchor="end">100</text>
+<text x="36" y="60.0" text-anchor="end">1000</text>
+<text x="36" y="17.0" text-anchor="end">10000</text>
+<text x="54.0" y="202" text-anchor="middle">p50</text>
+<text x="103.0" y="202" text-anchor="middle">p75</text>
+<text x="152.0" y="202" text-anchor="middle">p95</text>
+<text x="201.0" y="202" text-anchor="middle">p99</text>
+<text x="250.0" y="202" text-anchor="middle">p99.9</text>
+<text x="299.0" y="202" text-anchor="middle">p99.99</text>
+<text x="348.0" y="202" text-anchor="middle">max</text>
+<text class="title" x="44" y="218">percentile, ms on a log scale</text>
+</g>
+<path class="line s1" d="M54.0,176.4 L103.0,173.5 L152.0,160.9 L201.0,63.9 L250.0,32.4 L299.0,31.9 L348.0,31.9"/>
+<circle class="hit" cx="54.0" cy="176.4" r="9"><title>publish p50: 1.67 ms</title></circle><circle class="pt s1" cx="54.0" cy="176.4" r="3.5"/>
+<circle class="hit" cx="103.0" cy="173.5" r="9"><title>publish p75: 1.96 ms</title></circle><circle class="pt s1" cx="103.0" cy="173.5" r="3.5"/>
+<circle class="hit" cx="152.0" cy="160.9" r="9"><title>publish p95: 3.84 ms</title></circle><circle class="pt s1" cx="152.0" cy="160.9" r="3.5"/>
+<circle class="hit" cx="201.0" cy="63.9" r="9"><title>publish p99: 691 ms</title></circle><circle class="pt s1" cx="201.0" cy="63.9" r="3.5"/>
+<circle class="hit" cx="250.0" cy="32.4" r="9"><title>publish p99.9: 3726 ms</title></circle><circle class="pt s1" cx="250.0" cy="32.4" r="3.5"/>
+<circle class="hit" cx="299.0" cy="31.9" r="9"><title>publish p99.99: 3837 ms</title></circle><circle class="pt s1" cx="299.0" cy="31.9" r="3.5"/>
+<circle class="hit" cx="348.0" cy="31.9" r="9"><title>publish max: 3837 ms</title></circle><circle class="pt s1" cx="348.0" cy="31.9" r="3.5"/>
+<path class="line s2" d="M54.0,173.1 L103.0,173.1 L152.0,160.1 L201.0,41.7 L250.0,31.8 L299.0,30.9 L348.0,30.8"/>
+<circle class="hit" cx="54.0" cy="173.1" r="9"><title>end-to-end p50: 2.00 ms</title></circle><circle class="pt s2" cx="54.0" cy="173.1" r="3.5"/>
+<circle class="hit" cx="103.0" cy="173.1" r="9"><title>end-to-end p75: 2.00 ms</title></circle><circle class="pt s2" cx="103.0" cy="173.1" r="3.5"/>
+<circle class="hit" cx="152.0" cy="160.1" r="9"><title>end-to-end p95: 4.00 ms</title></circle><circle class="pt s2" cx="152.0" cy="160.1" r="3.5"/>
+<circle class="hit" cx="201.0" cy="41.7" r="9"><title>end-to-end p99: 2267 ms</title></circle><circle class="pt s2" cx="201.0" cy="41.7" r="3.5"/>
+<circle class="hit" cx="250.0" cy="31.8" r="9"><title>end-to-end p99.9: 3861 ms</title></circle><circle class="pt s2" cx="250.0" cy="31.8" r="3.5"/>
+<circle class="hit" cx="299.0" cy="30.9" r="9"><title>end-to-end p99.99: 4045 ms</title></circle><circle class="pt s2" cx="299.0" cy="30.9" r="3.5"/>
+<circle class="hit" cx="348.0" cy="30.8" r="9"><title>end-to-end max: 4066 ms</title></circle><circle class="pt s2" cx="348.0" cy="30.8" r="3.5"/>
+<text class="lbl" x="193.0" y="78.9" text-anchor="end">691 ms</text>
+<text class="lbl" x="193.0" y="32.7" text-anchor="end">2267 ms</text>
+  </svg>
+  <details><summary>Show data</summary>
+    <table><thead><tr><th>Percentile</th><th>Publish ms</th><th>End-to-end ms</th></tr></thead><tbody>
+<tr><td>p50</td><td>1.67</td><td>2.00</td></tr>
+<tr><td>p75</td><td>1.96</td><td>2.00</td></tr>
+<tr><td>p95</td><td>3.84</td><td>4.00</td></tr>
+<tr><td>p99</td><td>691</td><td>2267</td></tr>
+<tr><td>p99.9</td><td>3726</td><td>3861</td></tr>
+<tr><td>p99.99</td><td>3837</td><td>4045</td></tr>
+<tr><td>max</td><td>3837</td><td>4066</td></tr>
+    </tbody></table>
+  </details>
+</figure>
+</div>
+<p class="omb-caption">From <code>first-result.json</code> of the run above: workload
+<code>Simple Workload 1 producer on 1 topic</code>, driver <code>Kafka</code>, one laptop, every
+container in one Docker VM. These charts show what a result contains; they are not a measurement of Kafka.</p>
+    </div>
+  </section>
+
+  <section class="omb-section" aria-labelledby="omb-how">
+    <div class="omb-wrap omb-arch">
+      <figure>
+        <svg class="omb-arch__wide" viewBox="0 0 560 330" role="img" aria-labelledby="omb-arch-title">
+          <title id="omb-arch-title">The coordinator sends the workload to workers over HTTP; each worker runs the driver plugin in its own JVM, which talks to the messaging system.</title>
+          <defs>
+            <marker id="omb-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L8,4 L0,8 z"/></marker>
+            <marker id="omb-ah-d" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow--data" d="M0,0 L8,4 L0,8 z"/></marker>
+          </defs>
+
+          <rect class="box" x="10" y="20" width="160" height="62" rx="6"/>
+          <text class="t-sub" x="24" y="42">driver.yaml</text>
+          <text class="t-sub" x="24" y="60">workload.yaml</text>
+          <text class="t-sub" x="24" y="74">your inputs</text>
+
+          <rect class="box box--hot" x="10" y="130" width="160" height="70" rx="6"/>
+          <text class="t" x="24" y="156">Coordinator</text>
+          <text class="t-sub" x="24" y="174">bin/benchmark</text>
+          <text class="t-sub" x="24" y="190">&rarr; result.json</text>
+
+          <path class="wire" d="M90 82 V126" marker-end="url(#omb-ah)"/>
+
+          <rect class="box" x="230" y="40" width="150" height="110" rx="6"/>
+          <text class="t" x="244" y="64">Worker 1</text>
+          <text class="t-sub" x="244" y="81">bin/benchmark-worker</text>
+          <rect class="box box--plugin" x="244" y="94" width="122" height="42" rx="4"/>
+          <text class="t-sub" x="256" y="112">driver JVM</text>
+          <text class="t-sub" x="256" y="127">plugin bundle</text>
+
+          <rect class="box" x="230" y="180" width="150" height="110" rx="6"/>
+          <text class="t" x="244" y="204">Worker 2</text>
+          <text class="t-sub" x="244" y="221">bin/benchmark-worker</text>
+          <rect class="box box--plugin" x="244" y="234" width="122" height="42" rx="4"/>
+          <text class="t-sub" x="256" y="252">driver JVM</text>
+          <text class="t-sub" x="256" y="267">plugin bundle</text>
+
+          <path class="wire" d="M170 155 C200 155 200 95 226 95" marker-end="url(#omb-ah)"/>
+          <path class="wire" d="M170 175 C200 175 200 235 226 235" marker-end="url(#omb-ah)"/>
+          <text class="t-sub" x="182" y="170">HTTP</text>
+
+          <rect class="box" x="440" y="110" width="110" height="110" rx="6"/>
+          <text class="t" x="454" y="136">Messaging</text>
+          <text class="t" x="454" y="153">system</text>
+          <text class="t-sub" x="454" y="176">Kafka, Pulsar,</text>
+          <text class="t-sub" x="454" y="191">RabbitMQ, &hellip;</text>
+
+          <path class="wire wire--data" d="M366 115 C405 115 405 150 436 150" marker-end="url(#omb-ah-d)"/>
+          <path class="wire wire--data" d="M366 255 C405 255 405 185 436 185" marker-end="url(#omb-ah-d)"/>
+          <text class="t-sub" x="392" y="94">produce / consume</text>
+        </svg>
+        <svg class="omb-arch__narrow" viewBox="0 0 320 456" role="img" aria-labelledby="omb-arch-title-n">
+          <title id="omb-arch-title-n">The coordinator sends the workload to workers over HTTP; each worker runs the driver plugin in its own JVM, which talks to the messaging system.</title>
+          <defs>
+            <marker id="omb-ah-n" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L8,4 L0,8 z"/></marker>
+            <marker id="omb-ah-d-n" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow--data" d="M0,0 L8,4 L0,8 z"/></marker>
+          </defs>
+
+          <rect class="box" x="80" y="10" width="160" height="62" rx="6"/>
+          <text class="t-sub" x="94" y="32">driver.yaml</text>
+          <text class="t-sub" x="94" y="48">workload.yaml</text>
+          <text class="t-sub" x="94" y="63">your inputs</text>
+
+          <path class="wire" d="M160 72 V96" marker-end="url(#omb-ah-n)"/>
+
+          <rect class="box box--hot" x="80" y="100" width="160" height="68" rx="6"/>
+          <text class="t" x="94" y="124">Coordinator</text>
+          <text class="t-sub" x="94" y="142">bin/benchmark</text>
+          <text class="t-sub" x="94" y="158">&rarr; result.json</text>
+
+          <path class="wire" d="M120 168 C120 192 83 192 83 214" marker-end="url(#omb-ah-n)"/>
+          <path class="wire" d="M200 168 C200 192 237 192 237 214" marker-end="url(#omb-ah-n)"/>
+          <text class="t-sub t-mid" x="160" y="200">HTTP</text>
+
+          <rect class="box" x="10" y="218" width="146" height="110" rx="6"/>
+          <text class="t" x="20" y="242">Worker 1</text>
+          <text class="t-sub" x="20" y="259">bin/benchmark-worker</text>
+          <rect class="box box--plugin" x="20" y="272" width="126" height="42" rx="4"/>
+          <text class="t-sub" x="32" y="290">driver JVM</text>
+          <text class="t-sub" x="32" y="305">plugin bundle</text>
+
+          <rect class="box" x="164" y="218" width="146" height="110" rx="6"/>
+          <text class="t" x="174" y="242">Worker 2</text>
+          <text class="t-sub" x="174" y="259">bin/benchmark-worker</text>
+          <rect class="box box--plugin" x="174" y="272" width="126" height="42" rx="4"/>
+          <text class="t-sub" x="186" y="290">driver JVM</text>
+          <text class="t-sub" x="186" y="305">plugin bundle</text>
+
+          <path class="wire wire--data" d="M83 328 C83 356 130 356 130 382" marker-end="url(#omb-ah-d-n)"/>
+          <path class="wire wire--data" d="M237 328 C237 356 190 356 190 382" marker-end="url(#omb-ah-d-n)"/>
+          <text class="t-sub t-mid" x="160" y="352">produce /</text>
+          <text class="t-sub t-mid" x="160" y="366">consume</text>
+
+          <rect class="box" x="60" y="386" width="200" height="60" rx="6"/>
+          <text class="t" x="74" y="410">Messaging system</text>
+          <text class="t-sub" x="74" y="430">Kafka, Pulsar, RabbitMQ, &hellip;</text>
+        </svg>
+      </figure>
+      <div>
+        <p class="omb-kicker">How a run works</p>
+        <h2 id="omb-how">One coordinator, any number of workers</h2>
+        <ol>
+          <li><b>Describe the system and the load.</b> A driver YAML picks the plugin and broker settings; a workload YAML sets topics, partitions, message size, rate and duration.</li>
+          <li><b>The coordinator distributes it.</b> <code>bin/benchmark</code> creates topics, producers and consumers on each worker, or runs them itself in local mode.</li>
+          <li><b>Each driver runs isolated.</b> Workers start the selected plugin in a child JVM that holds only that driver's libraries.</li>
+          <li><b>Statistics come back every 10 seconds.</b> At the end the coordinator aggregates percentiles and writes a JSON result.</li>
+        </ol>
+        <p class="omb-caption"><a href="./development/architecture/">Architecture</a> &middot; <a href="./getting-started/distributed-runs/">Distributed runs</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="omb-section" aria-labelledby="omb-drv">
+    <div class="omb-wrap">
+      <p class="omb-kicker">Supported systems</p>
+      <h2 id="omb-drv">15 driver plugins, one workload format</h2>
+      <p class="omb-section__intro">
+        Each page covers broker setup, a minimal configuration, every setting the driver reads, and
+        how topics, keys and acknowledgements map onto the system.
+        <a href="./drivers/">Compare drivers</a>
+      </p>
+      <ul class="omb-drivers">
+  <li>
+    <a class="omb-driver" href="./drivers/kafka/" data-omb-event="driver_select" data-omb-driver="kafka">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">Kafka</span><span class="omb-driver__id">kafka</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/pulsar/" data-omb-event="driver_select" data-omb-driver="pulsar">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M24 8.925h-5.866c-1.586-3.041-3.262-5.402-5.544-5.402-2.97 0-4.367 2.593-5.717 5.115l-.118.22H0v1.5h3.934c1.39 0 1.673.468 1.673.468-1.09 1.691-2.4 3.363-4.584 3.363H0v1.574h1.03c4.234 0 6.083-3.434 7.567-6.193 1.361-2.541 2.31-4.08 3.993-4.08 1.747 0 3.584 3.801 5.201 7.157.237.488.477.988.72 1.483-6.2.197-9.155 1.649-11.559 2.833-1.759.866-3.147 1.94-5.433 1.94H0v1.574h1.507c2.754 0 4.47-.85 6.295-1.751 2.53-1.243 5.398-2.652 12.157-2.652h3.907V14.5H21.66a1.18 1.18 0 01-.972-.393 70.83 70.83 0 01-1.133-2.321l-.511-1.047s.366-.393 1.38-.393H24Z"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">Pulsar</span><span class="omb-driver__id">pulsar</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/kop/" data-omb-event="driver_select" data-omb-driver="kop">
+      <span class="omb-driver__mark omb-driver__mark--mono" aria-hidden="true">KoP</span>
+      <span class="omb-driver__text"><span class="omb-driver__name">Kafka-on-Pulsar</span><span class="omb-driver__id">kop</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/rabbitmq/" data-omb-event="driver_select" data-omb-driver="rabbitmq">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M23.035 9.601h-7.677a.956.956 0 01-.962-.962V.962a.956.956 0 00-.962-.956H10.56a.956.956 0 00-.962.956V8.64a.956.956 0 01-.962.962H5.762a.956.956 0 01-.961-.962V.962A.956.956 0 003.839 0H.959a.956.956 0 00-.956.962v22.076A.956.956 0 00.965 24h22.07a.956.956 0 00.962-.962V10.58a.956.956 0 00-.962-.98zm-3.86 8.152a1.437 1.437 0 01-1.437 1.443h-1.924a1.437 1.437 0 01-1.436-1.443v-1.917a1.437 1.437 0 011.436-1.443h1.924a1.437 1.437 0 011.437 1.443z"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">RabbitMQ</span><span class="omb-driver__id">rabbitmq</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/redis/" data-omb-event="driver_select" data-omb-driver="redis">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22.71 13.145c-1.66 2.092-3.452 4.483-7.038 4.483-3.203 0-4.397-2.825-4.48-5.12.701 1.484 2.073 2.685 4.214 2.63 4.117-.133 6.94-3.852 6.94-7.239 0-4.05-3.022-6.972-8.268-6.972-3.752 0-8.4 1.428-11.455 3.685C2.59 6.937 3.885 9.958 4.35 9.626c2.648-1.904 4.748-3.13 6.784-3.744C8.12 9.244.886 17.05 0 18.425c.1 1.261 1.66 4.648 2.424 4.648.232 0 .431-.133.664-.365a100.49 100.49 0 0 0 5.54-6.765c.222 3.104 1.748 6.898 6.014 6.898 3.819 0 7.604-2.756 9.33-8.965.2-.764-.73-1.361-1.261-.73zm-4.349-5.013c0 1.959-1.926 2.922-3.685 2.922-.941 0-1.664-.247-2.235-.568 1.051-1.592 2.092-3.225 3.21-4.973 1.972.334 2.71 1.43 2.71 2.619z"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">Redis</span><span class="omb-driver__id">redis</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/nats/" data-omb-event="driver_select" data-omb-driver="nats">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12.004 0H.404v18.807h9.938l1.714 1.602v-.026L15.966 24v-5.193h7.63V0H12.003zm7.578 14.45H15.38L6.898 6.519v7.93H4.116V4.376h4.349l8.344 7.784V4.375h2.773V14.45z"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">NATS JetStream</span><span class="omb-driver__id">nats</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/nats-streaming/" data-omb-event="driver_select" data-omb-driver="nats-streaming">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12.004 0H.404v18.807h9.938l1.714 1.602v-.026L15.966 24v-5.193h7.63V0H12.003zm7.578 14.45H15.38L6.898 6.519v7.93H4.116V4.376h4.349l8.344 7.784V4.375h2.773V14.45z"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">NATS Streaming</span><span class="omb-driver__id">nats-streaming</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/rocketmq/" data-omb-event="driver_select" data-omb-driver="rocketmq">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11.438 23.467c-.517-.638-1.106-1.89-1.217-2.587l-.082-.511h1.835c1.435 0 1.835.036 1.835.165 0 .352-.412 1.553-.709 2.066-.333.577-1.021 1.41-1.155 1.4-.043-.004-.272-.244-.507-.533zm-4.532-4.193c-1.251-3.005-1.231-6.784.056-10.63.786-2.35 2.652-5.689 4.413-7.9L11.967 0l.422.493c.763.893 2.612 3.731 3.28 5.036 1.32 2.578 2.055 4.993 2.264 7.438.197 2.302-.176 4.837-.962 6.533l-.338.731-.727-.433-.727-.433H11.95c-2.466 0-3.287.039-3.476.166-.136.091-.453.29-.705.441l-.458.276-.405-.974zm9.338-1.79c.779-2.623.532-6.253-.635-9.344-.683-1.81-2.085-4.319-3.211-5.747-.357-.452-.387-.466-.609-.265-.441.398-1.854 2.622-2.544 4.002-1.927 3.856-2.484 7.995-1.521 11.308l.196.672h8.138l.186-.626zM3.311 19.835c.037-.155.108-.565.157-.909.079-.549.189-.729.885-1.443l.795-.815.002.507c.003.641.302 1.799.631 2.445l.254.498H4.64c-1.384-.001-1.396-.003-1.329-.283zm14.944-.376c.271-.613.529-1.616.606-2.352.031-.299.066-.282.762.379s.738.735.908 1.631c.098.516.179.952.179.97 0 .017-.618.031-1.373.031h-1.373l.291-.659zm-6.477-4.504a2.173 2.173 0 0 1-2.17-2.17c0-1.196.973-2.17 2.17-2.17s2.17.973 2.17 2.17-.973 2.17-2.17 2.17zm0-3.865c-.935 0-1.696.761-1.696 1.695s.761 1.696 1.696 1.696c.935 0 1.696-.761 1.696-1.696s-.761-1.695-1.696-1.695zM9.455 9.457a.657.657 0 1 1 0 1.314.657.657 0 0 1 0-1.314zm-.357 4.665a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6zm5.212-5.18a1.069 1.069 0 1 1 0 2.138 1.069 1.069 0 0 1 0-2.138zm0 5.75a1.418 1.418 0 1 1 0 2.836 1.418 1.418 0 0 1 0-2.836zM9.447 10.68l.491-.491.729.729-.491.491-.729-.729zm4.066-.336l.539.539-.729.729-.539-.539.729-.729zm-3.572 3.362l.491.491-.729.729-.491-.491.729-.729zm2.721 1.064l.61-.59.779.754-.61.59-.779-.754zm-1.717-2.167a.277.277 0 1 1 0 .554.277.277 0 0 1 0-.554zm.794 0a.277.277 0 1 1 0 .554.277.277 0 0 1 0-.554zm.794 0a.277.277 0 1 1 0 .554.277.277 0 0 1 0-.554z"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">RocketMQ</span><span class="omb-driver__id">rocketmq</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/rocketmq5/" data-omb-event="driver_select" data-omb-driver="rocketmq5">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11.438 23.467c-.517-.638-1.106-1.89-1.217-2.587l-.082-.511h1.835c1.435 0 1.835.036 1.835.165 0 .352-.412 1.553-.709 2.066-.333.577-1.021 1.41-1.155 1.4-.043-.004-.272-.244-.507-.533zm-4.532-4.193c-1.251-3.005-1.231-6.784.056-10.63.786-2.35 2.652-5.689 4.413-7.9L11.967 0l.422.493c.763.893 2.612 3.731 3.28 5.036 1.32 2.578 2.055 4.993 2.264 7.438.197 2.302-.176 4.837-.962 6.533l-.338.731-.727-.433-.727-.433H11.95c-2.466 0-3.287.039-3.476.166-.136.091-.453.29-.705.441l-.458.276-.405-.974zm9.338-1.79c.779-2.623.532-6.253-.635-9.344-.683-1.81-2.085-4.319-3.211-5.747-.357-.452-.387-.466-.609-.265-.441.398-1.854 2.622-2.544 4.002-1.927 3.856-2.484 7.995-1.521 11.308l.196.672h8.138l.186-.626zM3.311 19.835c.037-.155.108-.565.157-.909.079-.549.189-.729.885-1.443l.795-.815.002.507c.003.641.302 1.799.631 2.445l.254.498H4.64c-1.384-.001-1.396-.003-1.329-.283zm14.944-.376c.271-.613.529-1.616.606-2.352.031-.299.066-.282.762.379s.738.735.908 1.631c.098.516.179.952.179.97 0 .017-.618.031-1.373.031h-1.373l.291-.659zm-6.477-4.504a2.173 2.173 0 0 1-2.17-2.17c0-1.196.973-2.17 2.17-2.17s2.17.973 2.17 2.17-.973 2.17-2.17 2.17zm0-3.865c-.935 0-1.696.761-1.696 1.695s.761 1.696 1.696 1.696c.935 0 1.696-.761 1.696-1.696s-.761-1.695-1.696-1.695zM9.455 9.457a.657.657 0 1 1 0 1.314.657.657 0 0 1 0-1.314zm-.357 4.665a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6zm5.212-5.18a1.069 1.069 0 1 1 0 2.138 1.069 1.069 0 0 1 0-2.138zm0 5.75a1.418 1.418 0 1 1 0 2.836 1.418 1.418 0 0 1 0-2.836zM9.447 10.68l.491-.491.729.729-.491.491-.729-.729zm4.066-.336l.539.539-.729.729-.539-.539.729-.729zm-3.572 3.362l.491.491-.729.729-.491-.491.729-.729zm2.721 1.064l.61-.59.779.754-.61.59-.779-.754zm-1.717-2.167a.277.277 0 1 1 0 .554.277.277 0 0 1 0-.554zm.794 0a.277.277 0 1 1 0 .554.277.277 0 0 1 0-.554zm.794 0a.277.277 0 1 1 0 .554.277.277 0 0 1 0-.554z"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">RocketMQ 5</span><span class="omb-driver__id">rocketmq5</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/mqtt5/" data-omb-event="driver_select" data-omb-driver="mqtt5">
+      <span class="omb-driver__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.657 23.994h-9.45A1.212 1.212 0 0 1 0 22.788v-9.18h.071c5.784 0 10.504 4.65 10.586 10.386Zm7.606 0h-4.045C14.135 16.246 7.795 9.977 0 9.942V6.038h.071c9.983 0 18.121 8.044 18.192 17.956Zm4.53 0h-.97C21.754 12.071 11.995 2.407 0 2.372v-1.16C0 .55.544.006 1.207.006h7.64C15.733 2.49 21.257 7.789 24 14.508v8.291c0 .663-.544 1.195-1.207 1.195ZM16.713.006h6.092A1.19 1.19 0 0 1 24 1.2v5.914c-.91-1.242-2.046-2.65-3.158-3.762C19.588 2.11 18.122.987 16.714.005Z"/></svg></span>
+      <span class="omb-driver__text"><span class="omb-driver__name">MQTT 5</span><span class="omb-driver__id">mqtt5</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/artemis/" data-omb-event="driver_select" data-omb-driver="artemis">
+      <span class="omb-driver__mark omb-driver__mark--mono" aria-hidden="true">AMQ</span>
+      <span class="omb-driver__text"><span class="omb-driver__name">Artemis</span><span class="omb-driver__id">artemis</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/jms/" data-omb-event="driver_select" data-omb-driver="jms">
+      <span class="omb-driver__mark omb-driver__mark--mono" aria-hidden="true">JMS</span>
+      <span class="omb-driver__text"><span class="omb-driver__name">Generic JMS</span><span class="omb-driver__id">jms</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/bookkeeper/" data-omb-event="driver_select" data-omb-driver="bookkeeper">
+      <span class="omb-driver__mark omb-driver__mark--mono" aria-hidden="true">BK</span>
+      <span class="omb-driver__text"><span class="omb-driver__name">BookKeeper</span><span class="omb-driver__id">bookkeeper</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/pravega/" data-omb-event="driver_select" data-omb-driver="pravega">
+      <span class="omb-driver__mark omb-driver__mark--mono" aria-hidden="true">PRV</span>
+      <span class="omb-driver__text"><span class="omb-driver__name">Pravega</span><span class="omb-driver__id">pravega</span></span>
+    </a>
+  </li>
+  <li>
+    <a class="omb-driver" href="./drivers/nsq/" data-omb-event="driver_select" data-omb-driver="nsq">
+      <span class="omb-driver__mark omb-driver__mark--mono" aria-hidden="true">NSQ</span>
+      <span class="omb-driver__text"><span class="omb-driver__name">NSQ</span><span class="omb-driver__id">nsq</span></span>
+    </a>
+  </li>
+</ul>
+      <p class="omb-tm">Product names and logos are trademarks of their respective owners and are used only to identify supported systems. Logos from Simple Icons.</p>
+    </div>
+  </section>
+
+  <section class="omb-section" aria-labelledby="omb-start">
+    <div class="omb-wrap">
+      <p class="omb-kicker">Where to start</p>
+      <h2 id="omb-start">Pick the page for what you need</h2>
+      <ul class="omb-paths">
+        <li><a href="./getting-started/quickstart/"><span class="omb-paths__want">Get a first result in a few commands</span><span class="omb-paths__go">Quickstart &rarr;</span></a></li>
+        <li><a href="./getting-started/using-your-broker/"><span class="omb-paths__want">Benchmark a broker you already run</span><span class="omb-paths__go">Your broker &rarr;</span></a></li>
+        <li><a href="./getting-started/understanding-your-first-run/"><span class="omb-paths__want">Understand what the output means</span><span class="omb-paths__go">First run &rarr;</span></a></li>
+        <li><a href="./getting-started/distributed-runs/"><span class="omb-paths__want">Spread load across machines</span><span class="omb-paths__go">Distributed &rarr;</span></a></li>
+        <li><a href="./methodology/benchmark-design/"><span class="omb-paths__want">Design a meaningful experiment</span><span class="omb-paths__go">Methodology &rarr;</span></a></li>
+        <li><a href="./reference/workload-schema/"><span class="omb-paths__want">Look up a workload field</span><span class="omb-paths__go">Reference &rarr;</span></a></li>
+        <li><a href="./guides/containers-and-kubernetes/"><span class="omb-paths__want">Run in containers or Kubernetes</span><span class="omb-paths__go">Containers &rarr;</span></a></li>
+        <li><a href="./development/architecture/"><span class="omb-paths__want">Write or package a new driver</span><span class="omb-paths__go">Development &rarr;</span></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="omb-policy">
+    <div class="omb-wrap">
+      <p>
+        The project publishes no benchmark results and no comparisons between systems. The numbers
+        on this page come from one quickstart run on a laptop and only show what a result contains.
+        Run OMB on hardware and configurations that match your own use case, and read
+        <a href="./methodology/fair-comparisons/">Fair comparisons</a> before comparing
+        drivers.
+      </p>
+    </div>
+  </div>
+
+</div>
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="" title="OpenMessaging Benchmark" class="md-nav__button md-logo" aria-label="OpenMessaging Benchmark" data-md-component="logo">
+      
+  <img src="./assets/logo.svg" alt="OpenMessaging Benchmark">
+
+    </a>
+    OpenMessaging Benchmark
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mihkels/open-messaging-benchmark" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mihkels/open-messaging-benchmark
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-a-run-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How a run works
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-to-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where to start
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supported-drivers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Supported drivers
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#relationship-to-the-original-omb" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Relationship to the original OMB
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Docs
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Docs
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./getting-started/using-your-broker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Using your broker
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./getting-started/understanding-your-first-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Understanding your first run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./getting-started/distributed-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Distributed runs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./getting-started/coming-from-original-omb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coming from the original OMB
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running benchmarks
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Running benchmarks
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/workloads/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workloads
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/rate-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Rate profiles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/payloads-and-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Payloads and keys
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/workload-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workload generation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/html-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  HTML report
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/ci-gating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CI performance gates
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/comparing-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparing runs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Monitoring
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/containers-and-kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Containers and Kubernetes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/kubernetes-local/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Local Kubernetes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./guides/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Troubleshooting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="./drivers/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Drivers
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Drivers
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/artemis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache ActiveMQ Artemis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/bookkeeper/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache BookKeeper (DistributedLog)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/kafka/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Kafka
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/kafka-rs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Kafka (Rust, librdkafka)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/kop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Kafka-on-Pulsar (KoP)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/mqtt5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MQTT 5
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/jms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  JMS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/nats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS JetStream
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/nats-go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS JetStream (Go, nats.go)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/nats-streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS Streaming (legacy)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/nsq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NSQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/pravega/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Pravega
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/pulsar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Pulsar
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  RabbitMQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Redis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/rocketmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache RocketMQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./drivers/rocketmq5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache RocketMQ 5 (gRPC)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Methodology
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Methodology
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./methodology/benchmark-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Benchmark design
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./methodology/fair-comparisons/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fair comparisons
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./methodology/reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reproducibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./methodology/latency-and-backlog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Latency and backlog
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CLI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./reference/driver-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver protocol
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./reference/driver-protocol-semantics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver protocol semantics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./reference/loopback-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Loopback driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./reference/workload-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workload schema
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./reference/runtime-and-plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Runtime and plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./reference/results-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Results schema
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_6" id="__nav_2_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver development
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Driver development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/building-the-project/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Building the project
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/implementing-a-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/implementing-a-java-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Java driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/implementing-a-rust-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Rust driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/implementing-a-go-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Go driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/packaging-a-plugin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Packaging a plugin
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/testing-a-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing a driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/framework-performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Framework resource efficiency
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releasing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/documentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Documentation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6_12" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="./development/adr/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Design decisions
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_6_12" id="__nav_2_6_12_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_2_6_12_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_6_12">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Design decisions
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0001-partition-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0001: Partition telemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0002-docker-hub-only/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0002: Docker Hub only
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0003-zensical-docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0003: Zensical
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0004-driver-plugin-bundles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0004: Driver plugin bundles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0005-frozen-legacy-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0005: Frozen legacy clients
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0006-remove-deploy-assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0006: Deploy assets removed
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0007-static-analysis-gates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0007: Static analysis gates
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0008-e2e-test-suites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0008: e2e test suites
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0009-schedule-corrected-latency/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0009: Schedule-corrected latency
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0010-run-validity-verdict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0010: Run validity verdict
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0011-versioned-result-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0011: Versioned result format
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0012-worker-api-secure-by-default/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0012: Worker API security
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0013-project-owned-namespace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0013: Project namespace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0014-strict-yaml-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0014: Strict YAML validation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0015-images-on-release-tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0015: Images on release tags
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0016-latest-only-tarball/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0016: Latest-only tarball
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0017-corretto-runtime-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0017: Corretto runtime image
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0018-supply-chain-attestations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0018: Supply chain attestations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0019-accepted-issue-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0019: Accepted-issue gate
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0020-java-html-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0020: Java HTML report
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0021-rust-worker-behind-worker-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0021: Rust worker
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0022-invalid-on-schedule-lag/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0022: Invalid on schedule lag
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0023-language-neutral-driver-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0023: Driver protocol and SDKs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0024-separate-drivers-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0024: Drivers repository
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./development/adr/0025-monorepo-build-roots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0025: Monorepo build roots
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="./blog/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Blog
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Blog
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Archive
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Archive
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./blog/archive/2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  2026
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Categories
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Categories
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./blog/category/project-news/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Project news
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-a-run-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How a run works
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-to-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where to start
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supported-drivers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Supported drivers
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#relationship-to-the-original-omb" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Relationship to the original OMB
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+        
+          
+          <a href="./getting-started/quickstart/" class="md-footer__link md-footer__link--next" aria-label="Next: Quickstart">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Quickstart
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Licensed under the Apache License, Version 2.0 &middot; <a href="#__consent">Change cookie settings</a>
+
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+      <div class="md-consent" data-md-component="consent" id="__consent" hidden>
+        <div class="md-consent__overlay"></div>
+        <aside class="md-consent__inner">
+          <form class="md-consent__form md-grid md-typeset" name="consent">
+            
+
+
+
+<h4>Cookie consent</h4>
+<p>We use cookies to measure how the documentation is used, which pages help and where people get stuck. With your consent, you help us make the docs better.
+</p>
+<input class="md-toggle" type="checkbox" id="__settings" >
+<div class="md-consent__settings">
+  <ul class="task-list">
+    
+    
+      
+        
+  
+  
+    
+    
+  
+  <li class="task-list-item">
+    <label class="task-list-control">
+      <input type="checkbox" name="analytics" checked>
+      <span class="task-list-indicator"></span>
+      Google Analytics
+    </label>
+  </li>
+
+      
+    
+    
+      
+        
+  
+  
+    
+    
+  
+  <li class="task-list-item">
+    <label class="task-list-control">
+      <input type="checkbox" name="github" checked>
+      <span class="task-list-indicator"></span>
+      GitHub
+    </label>
+  </li>
+
+      
+    
+    
+  </ul>
+</div>
+<div class="md-consent__controls">
+  
+    
+      <button class="md-button md-button--primary">Accept</button>
+    
+    
+    
+  
+    
+    
+      <button type="reset" class="md-button md-button--primary">Reject</button>
+    
+    
+  
+    
+    
+    
+      <label class="md-button" for="__settings">Manage settings</label>
+    
+  
+</div>
+          </form>
+        </aside>
+      </div>
+      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout(function(){document.querySelector("[data-md-component=consent]").hidden=!1},250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map(function(e){return[e,!0]}))),location.hash="",location.reload()})</script>
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":".","features":["navigation.tabs","navigation.sections","navigation.top","navigation.indexes","navigation.footer","search.suggest","search.highlight","content.code.copy","content.action.edit","toc.follow"],"redirect":null,"search":"./assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+      <script src="./assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="./assets/javascripts/site.js"></script>
+      
+    
+  <script src="./assets/javascripts/home.js"></script>
+
+  </body>
+</html>

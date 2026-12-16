@@ -1,0 +1,121 @@
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Go Drivers
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'drivers/go/**'
+      - 'sdk/go/**'
+      - 'mise.toml'
+      - '.github/workflows/drivers-go.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'drivers/go/**'
+      - 'sdk/go/**'
+      - 'mise.toml'
+      - '.github/workflows/drivers-go.yml'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  STATICCHECK_VERSION: 2026.2.2
+  GOVULNCHECK_VERSION: v1.11.0
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check for Go drivers
+        id: drivers
+        run: |
+          found=false
+          for mod in drivers/go/*/go.mod; do
+            if [ -f "$mod" ]; then
+              found=true
+              break
+            fi
+          done
+          echo "exists=$found" >> "$GITHUB_OUTPUT"
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        if: steps.drivers.outputs.exists == 'true'
+        with:
+          install_args: go
+          cache: false
+      - name: gofmt
+        if: steps.drivers.outputs.exists == 'true'
+        run: |
+          for mod in drivers/go/*/go.mod; do
+            [ -f "$mod" ] || continue
+            dir=$(dirname "$mod")
+            unformatted=$(cd "$dir" && gofmt -l .)
+            if [ -n "$unformatted" ]; then
+              echo "gofmt needed in $dir:" >&2
+              echo "$unformatted" >&2
+              exit 1
+            fi
+          done
+      - name: go vet
+        if: steps.drivers.outputs.exists == 'true'
+        run: |
+          for mod in drivers/go/*/go.mod; do
+            [ -f "$mod" ] || continue
+            dir=$(dirname "$mod")
+            echo "=== go vet: $dir ==="
+            (cd "$dir" && go vet ./...)
+          done
+      - name: Unit tests
+        if: steps.drivers.outputs.exists == 'true'
+        run: |
+          for mod in drivers/go/*/go.mod; do
+            [ -f "$mod" ] || continue
+            dir=$(dirname "$mod")
+            echo "=== go test: $dir ==="
+            (cd "$dir" && go test ./...)
+          done
+      - name: staticcheck
+        if: steps.drivers.outputs.exists == 'true'
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          for mod in drivers/go/*/go.mod; do
+            [ -f "$mod" ] || continue
+            dir=$(dirname "$mod")
+            echo "=== staticcheck: $dir ==="
+            (cd "$dir" && mise exec "staticcheck@$STATICCHECK_VERSION" -- staticcheck ./...)
+          done
+      - name: govulncheck
+        if: steps.drivers.outputs.exists == 'true'
+        run: |
+          for mod in drivers/go/*/go.mod; do
+            [ -f "$mod" ] || continue
+            dir=$(dirname "$mod")
+            echo "=== govulncheck: $dir ==="
+            (cd "$dir" && go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...)
+          done

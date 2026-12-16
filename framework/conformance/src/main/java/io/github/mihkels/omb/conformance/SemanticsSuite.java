@@ -716,6 +716,17 @@ final class SemanticsSuite {
                                     r -> !BASE64URL_KEY_PATTERN.matcher(r.path("key").asString("")).matches())) {
                 return captureFailure(clauses, "RANDOM_NANO key format mismatch");
             }
+            // Keys are drawn at random from a 10,000-key pool, so repeats among a few dozen are rare
+            long distinctRandomKeys =
+                    randomNanoRecords.stream().map(r -> r.path("key").asString("")).distinct().count();
+            if (randomNanoRecords.size() >= 4 && distinctRandomKeys * 2 < randomNanoRecords.size()) {
+                return captureFailure(
+                        clauses,
+                        "RANDOM_NANO keys are not sampled from the pool: "
+                                + distinctRandomKeys
+                                + " distinct of "
+                                + randomNanoRecords.size());
+            }
 
             List<JsonNode> zipfHeadersWeights =
                     runCaptureScenario(
@@ -866,7 +877,9 @@ final class SemanticsSuite {
                 ConformanceDriverClient client = clientFor(child)) {
             client.initializeDriver(driverYaml);
             List<String> topics = client.createTopics(new TopicsInfo(1, 1));
-            setupTopic(client, topics.getFirst(), 1, true);
+            // No readiness probe: a probe delivered after the pause would hold the paused callback
+            // instead of a stamped load message
+            setupTopicWithoutProbe(client, topics.getFirst(), 1, true);
             client.resetStats();
             CountersStats beforePause = client.countersStats();
 
@@ -1324,6 +1337,13 @@ final class SemanticsSuite {
     private static void setupTopic(
             ConformanceDriverClient client, String topic, int consumersCount, boolean verifyDelivery)
             throws IOException, InterruptedException {
+        setupTopicWithoutProbe(client, topic, consumersCount, verifyDelivery);
+        client.probeProducers();
+    }
+
+    private static void setupTopicWithoutProbe(
+            ConformanceDriverClient client, String topic, int consumersCount, boolean verifyDelivery)
+            throws IOException, InterruptedException {
         ConsumerAssignment consumers = new ConsumerAssignment();
         consumers.verifyDelivery = verifyDelivery;
         consumers.sharedSubscriptions = consumersCount > 1;
@@ -1333,7 +1353,6 @@ final class SemanticsSuite {
         }
         client.createConsumers(consumers);
         client.createProducers(List.of(topic));
-        client.probeProducers();
     }
 
     private static List<JsonNode> readLoadCapture(Path capture) throws IOException {

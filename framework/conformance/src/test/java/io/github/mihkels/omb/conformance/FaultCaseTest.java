@@ -139,6 +139,7 @@ class FaultCaseTest {
                 of(Target.CAPTURE, "roundrobin.ndjson" + STOP_ALL + "/key=\"AAAAAAAAAA\""),
                 of(Target.CAPTURE, "roundrobin.ndjson|POST /stop-all|0|capture@10000:/key=\"AAAAAAAAAA\""),
                 of(Target.CAPTURE, "randomnano.ndjson" + STOP_ALL + "/key=\"not base64!\""),
+                of(Target.CAPTURE, "randomnano.ndjson" + STOP_ALL + "/key=\"AAAAAAAAAA\""),
                 of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/key=\"bad\""),
                 of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/key=\"zipf-0\""),
                 of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/payloadLength=1"),

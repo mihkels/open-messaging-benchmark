@@ -203,7 +203,13 @@ final class ConformanceDriverClient implements AutoCloseable {
     DriverInfo info() throws IOException, InterruptedException {
         HttpResult result = rawGet("/info", bearer());
         requireOk("/info", "GET", result);
-        return MAPPER.readValue(result.body(), DriverInfo.class);
+        DriverInfo info = MAPPER.readValue(result.body(), DriverInfo.class);
+        // The schema only bounds the version below; the worker refuses any version it does not speak
+        if (!info.isProtocolSupported()) {
+            throw new IllegalStateException(
+                    "Unsupported protocolVersion in /info: " + info.protocolVersion());
+        }
+        return info;
     }
 
     void initializeDriver(String yaml) throws IOException, InterruptedException {

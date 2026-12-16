@@ -616,7 +616,9 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
         private final Map<Long, SeqBounds> producerBounds = new HashMap<>();
         private final ScheduledThreadPoolExecutor idleTimer =
                 new ScheduledThreadPoolExecutor(1, daemonFactory("loopback-reorder-timer"));
-        private long generation;
+        // One idle task at most: it re-arms itself until no message has joined for the idle interval
+        private long lastAddNanos;
+        private boolean idlePending;
         private boolean closed;
 
         ReorderBuffer(int windowSize) {
@@ -626,7 +628,7 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
 
         @SuppressWarnings("FutureReturnValueIgnored")
         void add(BufferedDelivery entry) {
-            long scheduledGen = -1;
+            boolean arm = false;
             lock.lock();
             try {
                 if (closed) {
@@ -650,42 +652,55 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                                     : new SeqBounds(Math.min(updated.min(), seq), Math.max(updated.max(), seq)));
                 }
                 window.add(entry);
-                generation++;
                 if (window.size() >= windowSize) {
                     deliverReversed(drainLocked());
                 } else {
-                    scheduledGen = generation;
+                    lastAddNanos = System.nanoTime();
+                    arm = !idlePending;
+                    idlePending = true;
                 }
             } finally {
                 lock.unlock();
             }
-            if (scheduledGen >= 0 && !idleTimer.isShutdown()) {
-                long targetGen = scheduledGen;
-                try {
-                    idleTimer.schedule(
-                            () -> flushIfIdle(targetGen), REORDER_IDLE_MILLIS, TimeUnit.MILLISECONDS);
-                } catch (RejectedExecutionException _) {
-                    // Driver is closing; close() delivers the remaining window.
-                }
+            if (arm) {
+                scheduleIdle(TimeUnit.MILLISECONDS.toNanos(REORDER_IDLE_MILLIS));
             }
         }
 
-        private void flushIfIdle(long expectedGen) {
+        @SuppressWarnings("FutureReturnValueIgnored")
+        private void scheduleIdle(long delayNanos) {
+            try {
+                idleTimer.schedule(this::flushIfIdle, delayNanos, TimeUnit.NANOSECONDS);
+            } catch (RejectedExecutionException _) {
+                // Driver is closing; close() delivers the remaining window.
+            }
+        }
+
+        private void flushIfIdle() {
+            long remaining;
             lock.lock();
             try {
-                if (!closed && generation == expectedGen && !window.isEmpty()) {
+                if (closed || window.isEmpty()) {
+                    idlePending = false;
+                    return;
+                }
+                remaining =
+                        lastAddNanos + TimeUnit.MILLISECONDS.toNanos(REORDER_IDLE_MILLIS) - System.nanoTime();
+                if (remaining <= 0) {
                     deliverReversed(drainLocked());
+                    idlePending = false;
+                    return;
                 }
             } finally {
                 lock.unlock();
             }
+            scheduleIdle(remaining);
         }
 
         private List<BufferedDelivery> drainLocked() {
             List<BufferedDelivery> copy = List.copyOf(window);
             window.clear();
             producerBounds.clear();
-            generation++;
             return copy;
         }
 

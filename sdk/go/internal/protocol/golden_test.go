@@ -193,3 +193,15 @@ func TestGoldenFixturesRoundTrip(t *testing.T) {
 		assertGoldenRoundTrip[[]string](t, "topics-response.json", nil)
 	})
 }
+
+// A supervisor may add an optional request field without bumping protocolVersion (ADR 0023).
+func TestDecodeStrictJSONIgnoresUnknownFields(t *testing.T) {
+	var topics protocol.TopicsInfo
+	body := []byte(`{"numberOfTopics":2,"numberOfPartitionsPerTopic":3,"addedLater":true}`)
+	if err := protocol.DecodeStrictJSON(body, &topics); err != nil {
+		t.Fatalf("unknown field rejected: %v", err)
+	}
+	if topics.NumberOfTopics != 2 || topics.NumberOfPartitionsPerTopic != 3 {
+		t.Fatalf("decoded %+v", topics)
+	}
+}

@@ -37,7 +37,8 @@ coordinator ──worker API (HTTP/2 / TLS)──> worker supervisor (Java)
 ```
 
 - **Protocol version:** integer starting at `1`. The supervisor queries `GET /info` right after
-  startup and refuses an unsupported `protocolVersion` before initializing the driver.
+  startup and refuses an unsupported `protocolVersion` before initializing the driver. A new
+  optional request field keeps the version, so drivers ignore request fields they do not know.
 - **Public worker API vs. driver process protocol:** `GET /health` and `POST /set-run-id` belong to
   the supervisor's public worker API and are not served by the driver child process.
 

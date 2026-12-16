@@ -256,3 +256,16 @@ func (f fakeMsg) NakWithDelay(time.Duration) error          { return nil }
 func (f fakeMsg) InProgress() error                         { return nil }
 func (f fakeMsg) Term() error                               { return nil }
 func (f fakeMsg) TermWithReason(string) error               { return nil }
+
+func TestConnectErrorsHideCredentials(t *testing.T) {
+	got := redactURL("nats://user:secret@host-a:4222, tls://token@host-b:4222,host-c:4222")
+	want := "nats://redacted@host-a:4222, tls://redacted@host-b:4222,host-c:4222"
+	if got != want {
+		t.Fatalf("redactURL = %q, want %q", got, want)
+	}
+
+	err := New().Initialize(context.Background(), []byte("natsHostUrl: nats://user:secret@127.0.0.1:1\n"))
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("Initialize error = %v, want a connect error without the password", err)
+	}
+}

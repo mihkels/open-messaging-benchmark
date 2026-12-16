@@ -171,7 +171,7 @@ func (d *Driver) Initialize(ctx context.Context, configYAML []byte) error {
 		natsgo.PingInterval(60*time.Second),
 	)
 	if err != nil {
-		return fmt.Errorf("connect to NATS at %s: %w", cfg.NatsHostURL, err)
+		return fmt.Errorf("connect to NATS at %s: %w", redactURL(cfg.NatsHostURL), err)
 	}
 
 	js, err := jetstream.New(nc)
@@ -480,4 +480,22 @@ func sanitizeNatsName(name string) string {
 		}
 	}
 	return b.String()
+}
+
+// redactURL hides the user, password or token of each comma-separated server URL, because connect
+// errors reach the HTTP response and the supervisor log.
+func redactURL(servers string) string {
+	parts := strings.Split(servers, ",")
+	for i, part := range parts {
+		at := strings.LastIndex(part, "@")
+		if at < 0 {
+			continue
+		}
+		start := 0
+		if scheme := strings.Index(part, "://"); scheme >= 0 && scheme < at {
+			start = scheme + len("://")
+		}
+		parts[i] = part[:start] + "redacted@" + part[at+1:]
+	}
+	return strings.Join(parts, ",")
 }

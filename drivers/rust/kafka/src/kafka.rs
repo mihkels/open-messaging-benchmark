@@ -41,7 +41,9 @@ use rdkafka::config::{NativeClientConfig, RDKafkaLogLevel};
 use rdkafka::consumer::{BaseConsumer, CommitMode, Consumer as _, ConsumerContext, RebalanceProtocol};
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
 use rdkafka::message::{Header, OwnedHeaders};
-use rdkafka::producer::{BaseProducer, BaseRecord, DeliveryResult, Producer as _, ProducerContext, ThreadedProducer};
+use rdkafka::producer::{
+    BaseProducer, BaseRecord, DeliveryResult, Producer as _, ProducerContext, PurgeConfig, ThreadedProducer,
+};
 use rdkafka::types::{RDKafkaConfRes, RDKafkaRespErr};
 use rdkafka::util::get_rdkafka_version;
 use rdkafka::{ClientConfig, ClientContext, Message, Offset, TopicPartitionList};
@@ -52,7 +54,12 @@ pub const TOPIC_PREFIX: &str = "test-topic";
 
 // How long topic creation, consumer assignment, and producer flush may take.
 const SETUP_TIMEOUT: Duration = Duration::from_secs(60);
-const FLUSH_TIMEOUT: Duration = Duration::from_secs(30);
+// Short, because close runs after the SDK sealed the callback gate: results no longer count, and the
+// SDK closes producers one by one within its 45 s resource close limit
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
+// Below the SDK's 10 s wait for producer tasks at stop-all, like Java's max.block.ms, so a stalled
+// broker turns into send errors instead of a producer task that never exits
+const QUEUE_FULL_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_TIMEOUT: Duration = Duration::from_millis(100);
 const COMMIT_INTERVAL: Duration = Duration::from_millis(100);
 const RETRY_INTERVAL: Duration = Duration::from_millis(500);
@@ -567,16 +574,25 @@ impl Producer for KafkaProducer {
             }
             record = record.headers(owned);
         }
+        let mut queue_full_since: Option<Instant> = None;
         loop {
             match self.inner.send(record) {
                 Ok(()) => return Ok(()),
                 Err((KafkaError::MessageProduction(RDKafkaErrorCode::QueueFull), returned)) => {
-                    if self.closing.load(Ordering::Acquire) {
+                    let since = *queue_full_since.get_or_insert_with(Instant::now);
+                    let failure = if self.closing.load(Ordering::Acquire) {
+                        Some("Kafka producer is closing".to_owned())
+                    } else if since.elapsed() >= QUEUE_FULL_TIMEOUT {
+                        Some(format!("Kafka producer queue stayed full for {QUEUE_FULL_TIMEOUT:?}"))
+                    } else {
+                        None
+                    };
+                    if let Some(message) = failure {
                         returned
                             .delivery_opaque
                             .into_inner()
                             .unwrap_or_else(PoisonError::into_inner)
-                            .complete(Err("Kafka producer is closing".into()));
+                            .complete(Err(message));
                         return Ok(());
                     }
                     record = returned;
@@ -600,6 +616,8 @@ impl Producer for KafkaProducer {
 
     fn close(&self) -> Result<(), DriverError> {
         self.closing.store(true, Ordering::Release);
+        // Without this, a broker that is down keeps flush waiting for messages nobody counts any more
+        self.inner.purge(PurgeConfig::default().queue().inflight());
         if let Err(error) = self.inner.flush(FLUSH_TIMEOUT) {
             eprintln!("Kafka producer did not flush within {FLUSH_TIMEOUT:?}: {error}");
         }
@@ -1129,5 +1147,35 @@ mod tests {
         // close returns only once the setup in progress has rolled back
         assert_eq!(registered(&state), (None, 0));
         assert!(setup.join().unwrap().is_err());
+    }
+
+    #[test]
+    fn a_broker_that_is_down_fails_sends_and_close_in_bounded_time() {
+        let inner: ThreadedProducer<Sending> = ClientConfig::new()
+            .set("bootstrap.servers", "127.0.0.1:1")
+            .set("queue.buffering.max.messages", "1")
+            .create_with_context(Sending { failed: AtomicBool::new(false) })
+            .unwrap();
+        let producer = KafkaProducer {
+            inner,
+            topic: "t".into(),
+            queue_bytes: 1024 * 1024,
+            closing: Arc::new(AtomicBool::new(false)),
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        for _ in 0..2 {
+            let tx = tx.clone();
+            let completion = SendCompletion::from_fn(move |result| tx.send(result).unwrap());
+            producer.send_async(None, b"payload", None, completion).unwrap();
+        }
+        // The second send found the queue full and gave up instead of retrying until close
+        let failed = rx.try_recv().unwrap().unwrap_err();
+        assert!(failed.contains("stayed full"), "{failed}");
+
+        let started = Instant::now();
+        producer.close().unwrap();
+        assert!(started.elapsed() < FLUSH_TIMEOUT, "close waited {:?}", started.elapsed());
+        // The queued message was purged, not left waiting for the broker
+        assert!(rx.recv_timeout(Duration::from_secs(1)).unwrap().is_err());
     }
 }

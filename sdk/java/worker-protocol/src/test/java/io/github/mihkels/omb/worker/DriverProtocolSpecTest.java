@@ -172,8 +172,13 @@ class DriverProtocolSpecTest {
         assertThat(validate("ErrorResponse", badError)).isNotEmpty();
 
         ObjectNode badTopics = (ObjectNode) loadFixture("topics-info.json");
-        badTopics.put("unexpected", 1);
+        badTopics.remove("numberOfTopics");
         assertThat(validate("TopicsInfo", badTopics)).isNotEmpty();
+
+        // A new optional request field keeps protocolVersion, so request schemas accept it
+        ObjectNode newerTopics = (ObjectNode) loadFixture("topics-info.json");
+        newerTopics.put("addedLater", 1);
+        assertThat(validate("TopicsInfo", newerTopics)).isEmpty();
 
         ObjectNode badInfo = (ObjectNode) loadFixture("driver-info-pre-init.json");
         badInfo.remove("protocolVersion");

@@ -487,7 +487,6 @@ components:
 
     TopicsInfo:
       type: object
-      additionalProperties: false
       required:
         - numberOfTopics
         - numberOfPartitionsPerTopic
@@ -507,7 +506,6 @@ components:
 
     TopicSubscription:
       type: object
-      additionalProperties: false
       required:
         - topic
         - subscription
@@ -521,7 +519,6 @@ components:
 
     ConsumerAssignment:
       type: object
-      additionalProperties: false
       required:
         - topicsSubscriptions
       properties:
@@ -546,7 +543,6 @@ components:
 
     KeyDistribution:
       type: object
-      additionalProperties: false
       required:
         - keys
         - exponent
@@ -561,7 +557,6 @@ components:
 
     MessageHeaders:
       type: object
-      additionalProperties: false
       required:
         - count
         - valueSize
@@ -575,7 +570,6 @@ components:
 
     ProducerWorkAssignment:
       type: object
-      additionalProperties: false
       required:
         - payloadData
         - publishRate

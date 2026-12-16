@@ -20,10 +20,9 @@ if [ -x "$bundle_dir/bin/omb-driver-kafka" ]; then
   exec "$bundle_dir/bin/omb-driver-kafka" "$@"
 fi
 
-for profile in release debug; do
-  if [ -x "$bundle_dir/target/$profile/omb-driver-kafka" ]; then
-    exec "$bundle_dir/target/$profile/omb-driver-kafka" "$@"
-  fi
-done
+# Release only: a debug build would be measured without any sign of it in the result
+if [ -x "$bundle_dir/target/release/omb-driver-kafka" ]; then
+  exec "$bundle_dir/target/release/omb-driver-kafka" "$@"
+fi
 
-exec cargo run --quiet --locked --manifest-path "$bundle_dir/Cargo.toml" --bin omb-driver-kafka -- "$@"
+exec cargo run --quiet --locked --release --manifest-path "$bundle_dir/Cargo.toml" --bin omb-driver-kafka -- "$@"

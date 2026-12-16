@@ -285,6 +285,7 @@ type CumulativeLatencies struct {
 }
 
 // DecodeStrictJSON decodes a non-null JSON body into dst, rejecting empty/null bodies and trailing data.
+// Unknown fields are ignored, as in Java and Rust, because a new optional field keeps protocolVersion.
 func DecodeStrictJSON(body []byte, dst any) error {
 	trimmed := bytes.TrimSpace(body)
 	if len(trimmed) == 0 {
@@ -294,7 +295,6 @@ func DecodeStrictJSON(body []byte, dst any) error {
 		return errors.New("the request body must not be null")
 	}
 	dec := json.NewDecoder(bytes.NewReader(trimmed))
-	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return fmt.Errorf("invalid JSON: %w", err)
 	}

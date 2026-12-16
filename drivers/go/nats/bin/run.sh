@@ -22,7 +22,8 @@ if [ -x "$BUNDLE_DIR/bin/omb-driver-nats-go" ]; then
   exec "$BUNDLE_DIR/bin/omb-driver-nats-go" "$@"
 fi
 
-CACHE_DIR="${XDG_CACHE_HOME:-${TMPDIR:-/tmp}}/omb-go-nats"
+# The user's own cache, never a shared temp folder where another user could swap the binary
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omb-go-nats"
 mkdir -p "$CACHE_DIR"
 BIN="$CACHE_DIR/omb-driver-nats-go"
 TMP_BIN=$(mktemp "$CACHE_DIR/omb-driver-nats-go.XXXXXX")

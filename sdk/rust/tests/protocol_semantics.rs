@@ -1281,3 +1281,27 @@ fn loopback_async_queue_full_counts_send_error_and_pause_blocks_after_recording(
     assert!(errs.load(Ordering::Relaxed) > 0, "expected queue-full rejections");
     assert!(oks.load(Ordering::Relaxed) > 0);
 }
+
+#[cfg(unix)]
+#[test]
+fn port_file_is_published_by_rename() {
+    // PROTO-LAUNCH-05: a rename replaces the file a reader may hold with a new inode, while a direct
+    // write rewrites the same inode in place, where a reader can see it partial
+    use std::os::unix::fs::MetadataExt;
+    let dir = TempDir::new("omb-rust-port");
+    let port_file = dir.path().join("port");
+    omb_sdk::launch::write_port_atomic(&port_file, 8080).unwrap();
+    assert_eq!(std::fs::read_to_string(&port_file).unwrap(), "8080");
+    let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("port")]);
+
+    let before = std::fs::metadata(&port_file).unwrap().ino();
+    omb_sdk::launch::write_port_atomic(&port_file, 9090).unwrap();
+    assert_eq!(std::fs::read_to_string(&port_file).unwrap(), "9090");
+    assert_ne!(std::fs::metadata(&port_file).unwrap().ino(), before);
+
+    // Negative case: an in-place write keeps the inode this test rejects
+    let direct = std::fs::metadata(&port_file).unwrap().ino();
+    std::fs::write(&port_file, "7070").unwrap();
+    assert_eq!(std::fs::metadata(&port_file).unwrap().ino(), direct);
+}

@@ -25,6 +25,7 @@ import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
 import io.github.mihkels.omb.worker.commands.PeriodStats;
 import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
+import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -45,7 +46,10 @@ class FunctionalSmokeIT extends BaseE2eIT {
         SmokeResult result = FunctionalSmoke.run(worker, workload, Duration.ofSeconds(1));
 
         validateResults(result, workload);
-        assertThat(worker.loadPolls).isEqualTo(1);
+        // One poll reaches the minimum, then the drain polls until two reads agree
+        assertThat(worker.pollsBeforeDrain).isEqualTo(1);
+        assertThat(worker.drainPhase).isTrue();
+        assertThat(worker.loadPolls).isEqualTo(3);
         assertThat(worker.probed).isTrue();
         assertThat(worker.consumers.topicsSubscriptions).hasSize(8);
         assertThat(worker.producers).hasSize(6);
@@ -83,6 +87,8 @@ class FunctionalSmokeIT extends BaseE2eIT {
         private List<String> producers;
         private ProducerWorkAssignment assignment;
         private int loadPolls;
+        private int pollsBeforeDrain;
+        private boolean drainPhase;
         private boolean probed;
         private boolean stopped;
 
@@ -149,6 +155,14 @@ class FunctionalSmokeIT extends BaseE2eIT {
             CumulativeLatencies latencies = new CumulativeLatencies();
             latencies.endToEndLatency.recordValue(2_000);
             return latencies;
+        }
+
+        @Override
+        public void setPhase(RunPhase phase) {
+            if (phase == RunPhase.DELIVERY_DRAIN) {
+                drainPhase = true;
+                pollsBeforeDrain = loadPolls;
+            }
         }
 
         @Override

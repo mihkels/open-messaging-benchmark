@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +60,7 @@ import tools.jackson.databind.ObjectMapper;
  * pause/resume backpressure, stats resets, and error counters.
  */
 final class SemanticsSuite {
+    private static final Duration BROKER_CATCH_UP = Duration.ofSeconds(10);
     private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration SETTLE_TIMEOUT = Duration.ofSeconds(10);
     private static final ObjectMapper JSON = ObjectMappers.DEFAULT.mapper();
@@ -169,8 +171,9 @@ final class SemanticsSuite {
             }
 
             client.setPhase(RunPhase.DELIVERY_DRAIN);
-            // At the clamped 1.0 ops/s rate, an already-parked slot may finish up to 1s later.
-            Thread.sleep(1150);
+            // At the clamped 1.0 ops/s rate each of the four producers may hold a parked slot of the
+            // shared schedule, so the last one may finish up to 4s later.
+            Thread.sleep(4L * 1000 + 150);
             CountersStats drain1 =
                     awaitQuiescentStats(
                             client,
@@ -259,17 +262,36 @@ final class SemanticsSuite {
                 DriverChildProcess.signal("CONT", pids);
             }
 
-            // A broker with slow sync acknowledgements needs longer to send the overdue slots
-            Thread.sleep(loopback ? 300 : 1000);
-            PeriodStats afterStall = worker.getPeriodStats();
-            long maxDelay = afterStall.publishDelayLatency().getMaxValue();
-            long maxSchedule = afterStall.publishScheduleLatency().getMaxValue();
-            long p50Publish = afterStall.publishLatency().getValueAtPercentile(50);
+            Histogram delay;
+            Histogram schedule;
+            Histogram publish;
+            if (loopback) {
+                Thread.sleep(300);
+                PeriodStats afterStall = worker.getPeriodStats();
+                delay = afterStall.publishDelayLatency();
+                schedule = afterStall.publishScheduleLatency();
+                publish = afterStall.publishLatency();
+            } else {
+                // A broker with slow sync acknowledgements sends the overdue slots at its own pace, so
+                // accumulate period samples until enough catch-up sends arrive or the budget runs out
+                long deadline = System.nanoTime() + BROKER_CATCH_UP.toNanos();
+                // Auto-resizing, so any period's value range fits
+                delay = new Histogram(4);
+                schedule = new Histogram(4);
+                publish = new Histogram(4);
+                do {
+                    Thread.sleep(250);
+                    PeriodStats next = worker.getPeriodStats();
+                    delay.add(next.publishDelayLatency());
+                    schedule.add(next.publishScheduleLatency());
+                    publish.add(next.publishLatency());
+                } while (catchUpSends(delay) < 5 && System.nanoTime() < deadline);
+            }
+            long maxDelay = delay.getMaxValue();
+            long maxSchedule = schedule.getMaxValue();
+            long p50Publish = publish.getValueAtPercentile(50);
             // 50 ops/s over a 400ms stall leaves ~15 slots overdue by >= 100ms; all must still be sent
-            long delayedSamples =
-                    afterStall
-                            .publishDelayLatency()
-                            .getCountBetweenValues(100_000L, Math.max(100_000L, maxDelay));
+            long delayedSamples = catchUpSends(delay);
 
             if (maxDelay < 250_000L || maxSchedule < 250_000L) {
                 return CheckResult.fail(
@@ -336,6 +358,10 @@ final class SemanticsSuite {
         }
     }
 
+    private static long catchUpSends(Histogram delay) {
+        return delay.getCountBetweenValues(100_000L, Math.max(100_000L, delay.getMaxValue()));
+    }
+
     CheckResult checkInDriverStallAndDelayLatency(PluginBundle bundle) {
         List<String> clauses =
                 List.of(
@@ -386,7 +412,8 @@ final class SemanticsSuite {
                     || latencies.publishScheduleLatency.getMaxValue() < 200_000L
                     || latencies.publishDelayLatency.getMaxValue() < 150_000L
                     || latencies.endToEndLatency.getTotalCount() <= 0
-                    || latencies.endToEndLatency.getMinValue() < 0) {
+                    // The 25ms delay runs after the publish timestamp, so every sample includes it
+                    || latencies.endToEndLatency.getMinValue() < 20_000L) {
                 return CheckResult.fail(
                         "sem-fault-latency",
                         "In-driver delay and stall latency accounting and 4-digit precision",
@@ -396,7 +423,9 @@ final class SemanticsSuite {
                                 + " scheduleMax="
                                 + latencies.publishScheduleLatency.getMaxValue()
                                 + " delayMax="
-                                + latencies.publishDelayLatency.getMaxValue());
+                                + latencies.publishDelayLatency.getMaxValue()
+                                + " endToEndMin="
+                                + latencies.endToEndLatency.getMinValue());
             }
             client.stopAll();
             return CheckResult.pass(
@@ -656,11 +685,7 @@ final class SemanticsSuite {
                             new ProducerWorkAssignment(List.of(new byte[32]), 80.0, KeyDistributorType.NO_KEY),
                             1);
             if (noKeyRecords.isEmpty() || noKeyRecords.stream().anyMatch(r -> !r.path("key").isNull())) {
-                return CheckResult.fail(
-                        "sem-msg-capture",
-                        "Keys, headers, and weighted payloads verified via captureFile",
-                        clauses,
-                        "NO_KEY produced non-null keys or empty capture");
+                return captureFailure(clauses, "NO_KEY produced non-null keys or empty capture");
             }
 
             List<JsonNode> roundRobinRecords =
@@ -674,17 +699,11 @@ final class SemanticsSuite {
                     || roundRobinRecords.stream()
                             .anyMatch(
                                     r -> !BASE64URL_KEY_PATTERN.matcher(r.path("key").asString("")).matches())) {
-                return CheckResult.fail(
-                        "sem-msg-capture",
-                        "Keys, headers, and weighted payloads verified via captureFile",
-                        clauses,
-                        "KEY_ROUND_ROBIN key format mismatch");
+                return captureFailure(clauses, "KEY_ROUND_ROBIN key format mismatch");
             }
             List<String> keys = roundRobinRecords.stream().map(r -> r.path("key").asString()).toList();
             if (!cyclesWithPeriod(keys, KEY_POOL_SIZE)) {
-                return CheckResult.fail(
-                        "sem-msg-capture",
-                        "Keys, headers, and weighted payloads verified via captureFile",
+                return captureFailure(
                         clauses,
                         "KEY_ROUND_ROBIN must cycle through "
                                 + KEY_POOL_SIZE
@@ -702,11 +721,7 @@ final class SemanticsSuite {
                     || randomNanoRecords.stream()
                             .anyMatch(
                                     r -> !BASE64URL_KEY_PATTERN.matcher(r.path("key").asString("")).matches())) {
-                return CheckResult.fail(
-                        "sem-msg-capture",
-                        "Keys, headers, and weighted payloads verified via captureFile",
-                        clauses,
-                        "RANDOM_NANO key format mismatch");
+                return captureFailure(clauses, "RANDOM_NANO key format mismatch");
             }
 
             List<JsonNode> zipfHeadersWeights =
@@ -723,53 +738,35 @@ final class SemanticsSuite {
                                     false),
                             2L * HEADER_MAP_COUNT);
             if (zipfHeadersWeights.isEmpty()) {
-                return CheckResult.fail(
-                        "sem-msg-capture",
-                        "Keys, headers, and weighted payloads verified via captureFile",
-                        clauses,
-                        "Zipfian + headers capture was empty");
+                return captureFailure(clauses, "Zipfian + headers capture was empty");
             }
             List<JsonNode> headerMaps = new ArrayList<>();
             for (JsonNode r : zipfHeadersWeights) {
                 String key = r.path("key").asString("");
                 if (!ZIPF_KEY_PATTERN.matcher(key).matches()) {
-                    return CheckResult.fail(
-                            "sem-msg-capture",
-                            "Keys, headers, and weighted payloads verified via captureFile",
-                            clauses,
-                            "Invalid ZIPFIAN key: " + key);
+                    return captureFailure(clauses, "Invalid ZIPFIAN key: " + key);
                 }
                 if (r.path("payloadLength").asInt() != 32) {
-                    return CheckResult.fail(
-                            "sem-msg-capture",
-                            "Keys, headers, and weighted payloads verified via captureFile",
-                            clauses,
-                            "Zero-weight payload bucket (64 bytes) was selected");
+                    return captureFailure(clauses, "Zero-weight payload bucket (64 bytes) was selected");
                 }
                 JsonNode headers = r.path("headers");
                 if (headers.size() != 3) {
-                    return CheckResult.fail(
-                            "sem-msg-capture",
-                            "Keys, headers, and weighted payloads verified via captureFile",
-                            clauses,
-                            "Expected 3 headers, got " + headers);
+                    return captureFailure(clauses, "Expected 3 headers, got " + headers);
                 }
                 for (int h = 0; h < 3; h++) {
                     String val = headers.path("omb_h" + h).asString("");
                     if (!ALPHANUMERIC_HEADER_PATTERN.matcher(val).matches()) {
-                        return CheckResult.fail(
-                                "sem-msg-capture",
-                                "Keys, headers, and weighted payloads verified via captureFile",
-                                clauses,
-                                "Invalid header omb_h" + h + ": " + val);
+                        return captureFailure(clauses, "Invalid header omb_h" + h + ": " + val);
                     }
                 }
                 headerMaps.add(headers);
             }
+            String zipfSkew = zipfHeadKeyMismatch(zipfHeadersWeights, 50, 0.99);
+            if (zipfSkew != null) {
+                return captureFailure(clauses, zipfSkew);
+            }
             if (!cyclesWithPeriod(headerMaps, HEADER_MAP_COUNT)) {
-                return CheckResult.fail(
-                        "sem-msg-capture",
-                        "Keys, headers, and weighted payloads verified via captureFile",
+                return captureFailure(
                         clauses,
                         "Header maps must cycle through "
                                 + HEADER_MAP_COUNT
@@ -785,12 +782,43 @@ final class SemanticsSuite {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            return CheckResult.fail(
-                    "sem-msg-capture",
-                    "Keys, headers, and weighted payloads verified via captureFile",
-                    clauses,
-                    describe(e));
+            return captureFailure(clauses, describe(e));
         }
+    }
+
+    /*
+     * Checks how often the heaviest key "zipf-0" occurs against its weight 1 / sum((i + 1)^-exponent),
+     * within five standard deviations, so a driver that ignores the weights cannot pass on key names
+     * alone.
+     */
+    static @Nullable String zipfHeadKeyMismatch(List<JsonNode> records, int keys, double exponent) {
+        double total = 0;
+        for (int i = 0; i < keys; i++) {
+            total += Math.pow(i + 1.0, -exponent);
+        }
+        double p = 1.0 / total;
+        long n = records.size();
+        long head = records.stream().filter(r -> "zipf-0".equals(r.path("key").asString(""))).count();
+        double expected = n * p;
+        double tolerance = 5 * Math.sqrt(n * p * (1 - p)) + 1;
+        if (Math.abs(head - expected) > tolerance) {
+            return String.format(
+                    Locale.ROOT,
+                    "ZIPFIAN key zipf-0 occurred %d times in %d sends, expected %.1f +/- %.1f",
+                    head,
+                    n,
+                    expected,
+                    tolerance);
+        }
+        return null;
+    }
+
+    private static CheckResult captureFailure(List<String> clauses, String detail) {
+        return CheckResult.fail(
+                "sem-msg-capture",
+                "Keys, headers, and weighted payloads verified via captureFile",
+                clauses,
+                detail);
     }
 
     // One producer's values: the first `period` are distinct, then each repeats the one a period back
@@ -954,6 +982,10 @@ final class SemanticsSuite {
             } else if (init.statusCode() != 200) {
                 throw new IllegalStateException(
                         "POST /initialize-driver failed with status " + init.statusCode() + ": " + init.body());
+            } else if (!init.schemaViolations().isEmpty()) {
+                throw new IllegalStateException(
+                        "POST /initialize-driver (200) violates the OpenAPI schema: "
+                                + init.schemaViolations());
             }
             List<String> topics = client.createTopics(new TopicsInfo(1, 1));
             setupTopic(client, topics.getFirst(), 1, false);
@@ -969,16 +1001,10 @@ final class SemanticsSuite {
             if (period1.messagesSent() <= 0
                     || (async
                             && (period1.messageSendErrors() <= 0 || period1.sendErrorReasons().isEmpty()))) {
-                return CheckResult.fail(
-                        "sem-stats-errors",
-                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
-                        clauses,
-                        "Expected both sent and rejected async sends, got " + period1);
+                return statsFailure(clauses, "Expected both sent and rejected async sends, got " + period1);
             }
             if (period1.publishLatency().getTotalCount() != period1.messagesSent()) {
-                return CheckResult.fail(
-                        "sem-stats-errors",
-                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                return statsFailure(
                         clauses,
                         "Failed sends must not record latency samples: samples="
                                 + period1.publishLatency().getTotalCount()
@@ -990,9 +1016,7 @@ final class SemanticsSuite {
             if (period2.messagesSent() != 0
                     || period2.messageSendErrors() != 0
                     || (async && period2.sendErrorReasons().isEmpty())) {
-                return CheckResult.fail(
-                        "sem-stats-errors",
-                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                return statsFailure(
                         clauses,
                         "Second period should reset counters while keeping sendErrorReasons: " + period2);
             }
@@ -1001,9 +1025,7 @@ final class SemanticsSuite {
             client.resetStats();
             CountersStats afterReset = client.countersStats();
             if (!afterReset.equals(beforeReset)) {
-                return CheckResult.fail(
-                        "sem-stats-errors",
-                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                return statsFailure(
                         clauses,
                         "reset-stats altered CountersStats: before=" + beforeReset + " after=" + afterReset);
             }
@@ -1011,17 +1033,11 @@ final class SemanticsSuite {
             CumulativeLatencies afterResetLat = client.cumulativeLatencies();
             if (afterResetLat.publishLatency.getTotalCount() != 0
                     || afterResetLat.endToEndLatency.getTotalCount() != 0) {
-                return CheckResult.fail(
-                        "sem-stats-errors",
-                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
-                        clauses,
-                        "reset-stats did not clear cumulative histograms");
+                return statsFailure(clauses, "reset-stats did not clear cumulative histograms");
             }
             PeriodStats afterResetPeriod = client.periodStats();
             if (!afterResetPeriod.sendErrorReasons().isEmpty()) {
-                return CheckResult.fail(
-                        "sem-stats-errors",
-                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                return statsFailure(
                         clauses,
                         "reset-stats did not clear sendErrorReasons: " + afterResetPeriod.sendErrorReasons());
             }
@@ -1035,11 +1051,12 @@ final class SemanticsSuite {
                     || afterStop.messageSendErrors() != 0
                     || !afterStopPeriod.sendErrorReasons().isEmpty()
                     || afterStopLat.publishLatency.getTotalCount() != 0) {
-                return CheckResult.fail(
-                        "sem-stats-errors",
-                        "Async send errors, sendErrorReasons retention, and reset-stats preservation",
-                        clauses,
-                        "stop-all did not reset stats cleanly: " + afterStop);
+                return statsFailure(clauses, "stop-all did not reset stats cleanly: " + afterStop);
+            }
+
+            String unreadLost = unreadIntervalCountersLostOnReset(client);
+            if (unreadLost != null) {
+                return statsFailure(clauses, unreadLost);
             }
             client.stopAll();
 
@@ -1054,12 +1071,45 @@ final class SemanticsSuite {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            return CheckResult.fail(
-                    "sem-stats-errors",
-                    "Async send errors, sendErrorReasons retention, and reset-stats preservation",
-                    clauses,
-                    describe(e));
+            return statsFailure(clauses, describe(e));
         }
+    }
+
+    private static CheckResult statsFailure(List<String> clauses, String detail) {
+        return CheckResult.fail(
+                "sem-stats-errors",
+                "Async send errors, sendErrorReasons retention, and reset-stats preservation",
+                clauses,
+                detail);
+    }
+
+    // SEM-STAT-04: interval message counters left unread across reset-stats must survive it
+    private static @Nullable String unreadIntervalCountersLostOnReset(ConformanceDriverClient client)
+            throws IOException, InterruptedException {
+        List<String> topics = client.createTopics(new TopicsInfo(1, 1));
+        setupTopic(client, topics.getFirst(), 1, false);
+        // Readiness probes count in the totals but not in interval stats
+        CountersStats beforeLoad = client.countersStats();
+        client.startLoad(
+                new ProducerWorkAssignment(List.of(new byte[32]), 200.0, KeyDistributorType.NO_KEY));
+        Thread.sleep(300);
+        client.setPhase(RunPhase.DELIVERY_DRAIN);
+        CountersStats pending =
+                awaitQuiescentStats(
+                        client,
+                        c -> c.messagesSent() > 0 && c.messagesReceived() >= c.messagesSent(),
+                        "sends before reset-stats");
+        client.resetStats();
+        PeriodStats acrossReset = client.periodStats();
+        if (acrossReset.messagesSent() != pending.messagesSent() - beforeLoad.messagesSent()
+                || acrossReset.messagesReceived()
+                        < pending.messagesReceived() - beforeLoad.messagesReceived()) {
+            return "reset-stats cleared unread interval counters: counters="
+                    + pending
+                    + " period="
+                    + acrossReset;
+        }
+        return null;
     }
 
     private CheckResult checkBrokerVerifyDeliverySmoke(Path bundleDir, Path driverConfigPath) {
@@ -1093,6 +1143,8 @@ final class SemanticsSuite {
                     || result.messagesReceived() < min
                     || result.messageSendErrors() != 0
                     || result.verifiedSent() < min
+                    // verifyDelivery stamps every load send, so none may hide among unstamped ones
+                    || result.verifiedSent() != result.messagesSent()
                     || result.delivered() != result.verifiedSent()
                     || result.duplicated() != 0
                     || result.endToEndSamples() <= 0

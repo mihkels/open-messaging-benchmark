@@ -19,6 +19,7 @@ import io.github.mihkels.omb.utils.SecureTempFiles;
 import io.github.mihkels.omb.worker.BearerTokenAuth;
 import io.github.mihkels.omb.worker.ProcessWorker;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -71,20 +72,23 @@ final class DriverChildProcess implements AutoCloseable {
     static DriverChildProcess start(PluginBundle bundle, List<String> tags, Duration startupTimeout)
             throws IOException, InterruptedException {
         Path workDir = SecureTempFiles.createDirectory("omb-conformance-").toAbsolutePath();
-        Path portFile = workDir.resolve("port");
-        Path tokenFile = SecureTempFiles.createFile(workDir.resolve("token"));
-        String token = BearerTokenAuth.newToken();
-        Files.writeString(tokenFile, token, StandardCharsets.UTF_8);
-        Path outputLog = workDir.resolve("driver.log");
-
-        List<String> argv = buildCommand(bundle, portFile, tokenFile, tags);
-        ProcessBuilder builder = buildProcessBuilder(bundle, argv, outputLog);
-        Process process = builder.start();
+        Process process = null;
         try {
+            Path portFile = workDir.resolve("port");
+            Path tokenFile = SecureTempFiles.createFile(workDir.resolve("token"));
+            String token = BearerTokenAuth.newToken();
+            Files.writeString(tokenFile, token, StandardCharsets.UTF_8);
+            Path outputLog = workDir.resolve("driver.log");
+
+            List<String> argv = buildCommand(bundle, portFile, tokenFile, tags);
+            ProcessBuilder builder = buildProcessBuilder(bundle, argv, outputLog);
+            process = builder.start();
             int port = awaitPortFile(process, portFile, startupTimeout, outputLog);
             return new DriverChildProcess(process, workDir, portFile, tokenFile, token, port, outputLog);
         } catch (Exception e) {
-            terminateProcess(process);
+            if (process != null && terminateProcess(process)) {
+                Thread.currentThread().interrupt();
+            }
             deleteDirectoryQuietly(workDir);
             throw e;
         }
@@ -114,13 +118,14 @@ final class DriverChildProcess implements AutoCloseable {
         Process process = builder.start();
         try {
             if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
-                process.waitFor(5, TimeUnit.SECONDS);
                 throw new IllegalStateException(
                         "Raw driver launch did not exit within " + timeout + ": " + argv);
             }
             return process.exitValue();
         } finally {
+            if (process.isAlive() && terminateProcess(process)) {
+                Thread.currentThread().interrupt();
+            }
             if (workDir == null) {
                 Files.deleteIfExists(logFile);
             }
@@ -190,7 +195,11 @@ final class DriverChildProcess implements AutoCloseable {
             }
             Thread.sleep(25);
         }
-        byte[] content = Files.readAllBytes(portFile);
+        byte[] content;
+        try (InputStream in = Files.newInputStream(portFile)) {
+            // Bounded read, so an oversized port file cannot exhaust the heap
+            content = in.readNBytes(MAX_PORT_FILE_BYTES + 1);
+        }
         if (content.length == 0 || content.length > MAX_PORT_FILE_BYTES) {
             throw new IllegalStateException(
                     "Port file must contain 1.." + MAX_PORT_FILE_BYTES + " bytes, got " + content.length);
@@ -280,39 +289,52 @@ final class DriverChildProcess implements AutoCloseable {
         }
         closed = true;
         Failures failures = new Failures();
+        if (terminateProcess(process)) {
+            failures.addInterruption(
+                    new InterruptedException("Interrupted while terminating driver process"));
+        }
         try {
-            terminateProcess(process);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            deleteDirectory(workDir);
+        } catch (IOException e) {
             failures.add(e);
-        } finally {
-            try {
-                deleteDirectory(workDir);
-            } catch (IOException e) {
-                failures.add(e);
-            }
         }
         failures.throwIfAny(IOException.class);
     }
 
-    private static void terminateProcess(Process process) throws InterruptedException {
+    /*
+     * Closes stdin, then escalates to SIGTERM and SIGKILL. An interrupt does not cut the escalation
+     * short: it skips to the forcible kill, and the caller restores the interrupt flag.
+     *
+     * @return whether the calling thread was interrupted
+     */
+    private static boolean terminateProcess(Process process) {
         if (!process.isAlive()) {
-            return;
+            return false;
         }
         try {
             process.getOutputStream().close();
         } catch (IOException _) {
             // Best-effort EOF signal before wait
         }
-        if (process.waitFor(5, TimeUnit.SECONDS)) {
-            return;
-        }
-        process.destroy();
-        if (process.waitFor(3, TimeUnit.SECONDS)) {
-            return;
+        boolean interrupted = Thread.interrupted();
+        try {
+            if (!interrupted && process.waitFor(5, TimeUnit.SECONDS)) {
+                return false;
+            }
+            process.destroy();
+            if (!interrupted && process.waitFor(3, TimeUnit.SECONDS)) {
+                return false;
+            }
+        } catch (InterruptedException _) {
+            interrupted = true;
         }
         process.destroyForcibly();
-        process.waitFor(5, TimeUnit.SECONDS);
+        try {
+            process.waitFor(5, TimeUnit.SECONDS);
+        } catch (InterruptedException _) {
+            interrupted = true;
+        }
+        return interrupted;
     }
 
     private static void deleteDirectory(Path directory) throws IOException {

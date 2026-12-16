@@ -84,7 +84,9 @@ public final class FunctionalSmoke {
      *
      * @param worker initialized worker
      * @param workload smoke workload definition
-     * @param timeout maximum wait for probes and message delivery
+     * @param timeout maximum wait for probes and the minimum message delivery; the delivery drain
+     *     that follows has its own budget of up to 10 seconds, so a run that reaches the minimum near
+     *     the deadline still gets to count in-flight messages instead of reporting them lost
      * @return smoke totals
      * @throws IOException if any worker communication fails
      * @throws InterruptedException if interrupted while waiting

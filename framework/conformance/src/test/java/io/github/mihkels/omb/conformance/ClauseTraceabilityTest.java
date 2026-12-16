@@ -55,7 +55,8 @@ class ClauseTraceabilityTest {
                             + " unit tests in sdk/java, sdk/rust, and sdk/go",
                     "PROTO-LAUNCH-05",
                     "A port file written directly is indistinguishable from a rename once polled;"
-                            + " atomic temp+rename is verified by unit tests in sdk/java, sdk/rust, and sdk/go",
+                            + " unit tests in sdk/java, sdk/rust, and sdk/go check that publishing replaces"
+                            + " the file identity, which an in-place write keeps",
                     "SEM-VER-07",
                     "The 65_536-entry window boundary and eviction need far more messages than a short"
                             + " scenario sends; verified by window vectors in sdk/java, sdk/rust, and sdk/go");

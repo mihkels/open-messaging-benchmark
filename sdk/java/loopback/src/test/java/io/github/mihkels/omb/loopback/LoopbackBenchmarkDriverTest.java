@@ -46,6 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -636,23 +637,14 @@ class LoopbackBenchmarkDriverTest {
         int producers = 8;
         int perProducer = 2_000;
         initialize("mode: sync\nreorderWindow: " + window + "\n");
-        Map<Long, Long> maxSeen = new HashMap<>();
-        AtomicInteger delivered = new AtomicInteger();
-        AtomicReference<String> violation = new AtomicReference<>();
-        // The single flush thread delivers in submission order, so a producer's sequence can trail its
-        // highest delivered sequence by less than one window unless windows were flushed out of order.
+        // Written only by the single flush thread, read after close()
+        List<long[]> deliveries = Collections.synchronizedList(new ArrayList<>());
         createConsumer(
                         "t",
                         "sub",
                         (data, ts) -> {
                             ByteBuffer buf = ByteBuffer.wrap(data);
-                            long producer = buf.getLong(4);
-                            long seq = buf.getLong(12);
-                            long max = maxSeen.merge(producer, seq, Math::max);
-                            if (max - seq >= window) {
-                                violation.compareAndSet(null, producer + ": " + seq + " after " + max);
-                            }
-                            delivered.incrementAndGet();
+                            deliveries.add(new long[] {buf.getLong(4), buf.getLong(12)});
                         })
                 .join();
         List<Thread> threads = new ArrayList<>();
@@ -671,8 +663,45 @@ class LoopbackBenchmarkDriverTest {
             thread.join();
         }
         driver.close();
-        assertThat(violation.get()).isNull();
-        assertEquals(producers * perProducer, delivered.get());
+        assertEquals(producers * perProducer, deliveries.size());
+        assertThat(batchOrderViolation(deliveries, window)).isNull();
+    }
+
+    /*
+     * Full windows reach the consumer as consecutive runs of `window` deliveries, each reversed. A
+     * producer adds its sequences in order, so within a run its sequences descend, and every sequence
+     * of a later run exceeds every sequence of an earlier run; batches flushed out of drain order
+     * break the second rule even when the lag stays under one window.
+     */
+    private static @Nullable String batchOrderViolation(List<long[]> deliveries, int window) {
+        Map<Long, Long> previousRunMax = new HashMap<>();
+        for (int start = 0; start < deliveries.size(); start += window) {
+            Map<Long, Long> runMax = new HashMap<>();
+            Map<Long, Long> lastInRun = new HashMap<>();
+            for (long[] delivery :
+                    deliveries.subList(start, Math.min(start + window, deliveries.size()))) {
+                long producer = delivery[0];
+                long seq = delivery[1];
+                Long last = lastInRun.put(producer, seq);
+                if (last != null && seq >= last) {
+                    return "run at " + start + ": producer " + producer + " seq " + seq + " after " + last;
+                }
+                Long earlier = previousRunMax.get(producer);
+                if (earlier != null && seq <= earlier) {
+                    return "run at "
+                            + start
+                            + ": producer "
+                            + producer
+                            + " seq "
+                            + seq
+                            + " after earlier run reached "
+                            + earlier;
+                }
+                runMax.merge(producer, seq, Math::max);
+            }
+            previousRunMax.putAll(runMax);
+        }
+        return null;
     }
 
     @ParameterizedTest

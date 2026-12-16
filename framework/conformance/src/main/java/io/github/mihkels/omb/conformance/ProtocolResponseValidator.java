@@ -183,8 +183,11 @@ public final class ProtocolResponseValidator {
             }
             return List.of();
         }
-        if (checkMediaType && !body.isEmpty()) {
-            String media =
+        String media = "application/json";
+        // A declared Content-Type is checked even on an empty body; only a missing one is let through
+        // when there is nothing to describe
+        if (checkMediaType && (contentType != null || !body.isEmpty())) {
+            media =
                     contentType == null ? "" : contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
             if (!content.has(media)) {
                 return List.of(
@@ -199,8 +202,9 @@ public final class ProtocolResponseValidator {
                                 + content.propertyNames());
             }
         }
-        JsonNode jsonMedia = content.get("application/json");
-        if (jsonMedia != null) {
+        // Validate against the schema of the media type the response selected, not always JSON
+        JsonNode selected = content.get(media);
+        if (selected != null && "application/json".equals(media)) {
             JsonNode document;
             try {
                 document = JSON.readTree(body);
@@ -214,7 +218,7 @@ public final class ProtocolResponseValidator {
                                 + ") returned invalid JSON: "
                                 + e.getOriginalMessage());
             }
-            return validateSchemaNode(jsonMedia.path("schema"), document, method + " " + path);
+            return validateSchemaNode(selected.path("schema"), document, method + " " + path);
         }
         return List.of();
     }

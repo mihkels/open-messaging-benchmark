@@ -43,6 +43,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.HdrHistogram.Histogram;
 import org.jspecify.annotations.Nullable;
@@ -90,8 +91,13 @@ final class ProtocolSuite {
                 checks.add(initResult.check());
                 postInitInfo = initResult.info();
 
+                boolean driverReady = true;
                 if (postInitInfo != null && postInitInfo.capabilities() != null) {
-                    checks.add(checkCapabilities(client, postInitInfo.capabilities(), driverYaml));
+                    CheckResult capabilities =
+                            checkCapabilities(client, postInitInfo.capabilities(), driverYaml);
+                    checks.add(capabilities);
+                    // A failure may leave a load running; the next check needs a fresh driver
+                    driverReady = capabilities.passed() || restoreDriver(client, driverYaml);
                 } else {
                     checks.add(
                             CheckResult.fail(
@@ -101,10 +107,18 @@ final class ProtocolSuite {
                                     "Post-init GET /info did not provide capabilities"));
                 }
 
-                checks.add(checkWindowConsumptionAndStopAll(client, driverYaml, postInitInfo));
+                checks.add(
+                        driverReady
+                                ? checkWindowConsumptionAndStopAll(client, driverYaml, postInitInfo)
+                                : CheckResult.fail(
+                                        "proto-windows-stop",
+                                        "Topics, probes, windows, second start-load refusal, stop-all",
+                                        List.of("PROTO-HTTP-03"),
+                                        "Blocked: stop-all and re-initialization failed after"
+                                                + " proto-capabilities"));
                 checks.add(checkStdinEofExit(child));
             }
-        } catch (Exception e) {
+        } catch (IOException | InterruptedException | RuntimeException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
@@ -187,7 +201,11 @@ final class ProtocolSuite {
                         "Token file was not deleted after startup: " + child.tokenFile());
             }
             try (Socket socket = new Socket()) {
-                socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), child.port()), 2000);
+                // The protocol requires 127.0.0.1; getLoopbackAddress() may be ::1 when IPv6 is preferred
+                socket.connect(
+                        new InetSocketAddress(
+                                InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), child.port()),
+                        2000);
             }
             verifyNotBoundOnNonLoopback(child.port());
             return CheckResult.pass(
@@ -266,6 +284,7 @@ final class ProtocolSuite {
                         clauses,
                         "Expected 415 for text/plain, got " + wrongType.statusCode());
             }
+            requireNoViolations(wrongType, "POST /set-phase with text/plain");
             ConformanceDriverClient.HttpResult missingType =
                     client.rawPost(
                             "/set-phase", client.bearer(), null, "\"WARMUP\"".getBytes(StandardCharsets.UTF_8));
@@ -276,6 +295,7 @@ final class ProtocolSuite {
                         clauses,
                         "Expected 415 for missing Content-Type, got " + missingType.statusCode());
             }
+            requireNoViolations(missingType, "POST /set-phase without Content-Type");
             return CheckResult.pass(
                     "proto-http-auth-media",
                     "Bearer auth (401) and POST Content-Type (415)",
@@ -302,6 +322,15 @@ final class ProtocolSuite {
         if (!"Bearer".equalsIgnoreCase(wwwAuth.trim())) {
             throw new IllegalStateException(
                     context + " expected WWW-Authenticate: Bearer, got '" + wwwAuth + "'");
+        }
+        requireNoViolations(response, context);
+    }
+
+    private static void requireNoViolations(
+            ConformanceDriverClient.HttpResult response, String context) {
+        if (!response.schemaViolations().isEmpty()) {
+            throw new IllegalStateException(
+                    context + " response violates the OpenAPI schema: " + response.schemaViolations());
         }
     }
 
@@ -389,13 +418,24 @@ final class ProtocolSuite {
 
             client.initializeDriver(driverYaml);
             DriverInfo postInit = client.info();
-            if (postInit.capabilities() == null) {
+            DriverCapabilities postInitCapabilities = postInit.capabilities();
+            if (postInitCapabilities == null) {
                 return new InitializeResult(
                         CheckResult.fail(
                                 "proto-init-errors",
                                 "Inline YAML init, post-init /info, and 400 invalid_request checks",
                                 clauses,
                                 "Post-init GET /info omitted capabilities"),
+                        postInit);
+            }
+            // Loopback mode never runs the telemetry scenario, so it must not claim the capability
+            if (loopbackMode && postInitCapabilities.partitionTelemetry()) {
+                return new InitializeResult(
+                        CheckResult.fail(
+                                "proto-init-errors",
+                                "Inline YAML init, post-init /info, and 400 invalid_request checks",
+                                clauses,
+                                "The loopback driver must not advertise partitionTelemetry=true"),
                         postInit);
             }
 
@@ -569,6 +609,19 @@ final class ProtocolSuite {
         }
     }
 
+    private static boolean restoreDriver(ConformanceDriverClient client, String driverYaml) {
+        try {
+            client.stopAll();
+            client.initializeDriver(driverYaml);
+            return true;
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException | RuntimeException _) {
+            return false;
+        }
+    }
+
     // Uses advertised capabilities on a real topic, then restores a fresh initialized driver
     private static void verifyAdvertisedCapabilitiesAccepted(
             ConformanceDriverClient client, DriverCapabilities capabilities, String driverYaml)
@@ -707,23 +760,29 @@ final class ProtocolSuite {
             throws IOException, InterruptedException {
         long deadline = System.nanoTime() + QUIESCENCE_TIMEOUT.toNanos();
         CountersStats previous = null;
-        while (true) {
-            CountersStats current = client.countersStats();
+        CountersStats current = null;
+        long remaining;
+        // Each read gets only the remaining budget, and a read that returns past the deadline does
+        // not count
+        while ((remaining = deadline - System.nanoTime()) > 0) {
+            current = client.countersStats(Duration.ofNanos(remaining));
+            if (System.nanoTime() >= deadline) {
+                break;
+            }
             if (current.equals(previous)
                     && current.messagesReceived() >= current.messagesSent()
                     && current.delivered() >= current.verifiedSent()) {
                 return;
             }
-            if (System.nanoTime() >= deadline) {
-                throw new IllegalStateException(
-                        "Sends and deliveries did not settle within "
-                                + QUIESCENCE_TIMEOUT.toSeconds()
-                                + " s after DELIVERY_DRAIN: "
-                                + current);
-            }
             previous = current;
-            Thread.sleep(200);
+            TimeUnit.NANOSECONDS.sleep(
+                    Math.min(TimeUnit.MILLISECONDS.toNanos(200), Math.max(0, deadline - System.nanoTime())));
         }
+        throw new IllegalStateException(
+                "Sends and deliveries did not settle within "
+                        + QUIESCENCE_TIMEOUT.toSeconds()
+                        + " s after DELIVERY_DRAIN: "
+                        + current);
     }
 
     private static void verifyStatsWindowsAndStopAll(

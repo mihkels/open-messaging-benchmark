@@ -75,8 +75,20 @@ class FaultCaseTest {
                 proto("proto-http-auth-media", "--fault", COUNTERS + "1|status:200"),
                 proto("proto-http-auth-media", "--fault", "*|POST /stop-all|2|status:200"),
                 proto("proto-http-auth-media", "--fault", "*|POST /set-phase|3|status:200"),
+                proto(
+                        "proto-http-auth-media",
+                        "--fault",
+                        "*|GET /info|1|header:Content-Type=application/json"),
+                proto(
+                        "proto-http-auth-media",
+                        "--fault",
+                        "*|POST /set-phase|3|header:Content-Type=text/html"),
                 proto("proto-pre-init", "--fault", "*|GET /metrics|0|json:/x=1"),
                 proto("proto-pre-init", "--fault", "*|GET /info|3|header:Content-Type=text/plain"),
+                proto(
+                        "proto-init-errors",
+                        "--fault",
+                        "*|GET /info|4|json:/capabilities/partitionTelemetry=true"),
                 proto("proto-capabilities", "--fault", "*|POST /create-consumers|4|status:400"),
                 proto("proto-capabilities", "--fault", "*|POST /start-load|8|status:400"),
                 proto("proto-windows-stop", "--fault", "*|POST /create-topics|6|json:/1=\"bad-topic\""),
@@ -106,6 +118,7 @@ class FaultCaseTest {
                 of(Target.LATENCY, CUMULATIVE + "1|json:/publishScheduleLatency=" + histogram(4, 30_000)),
                 of(Target.LATENCY, CUMULATIVE + "1|json:/publishDelayLatency=" + histogram(4, 30_000)),
                 of(Target.LATENCY, CUMULATIVE + "1|json:/endToEndLatency=" + empty),
+                of(Target.LATENCY, CUMULATIVE + "1|json:/endToEndLatency=" + histogram(4, 0, 0, 0)),
                 of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/verifiedSent=1"),
                 of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/delivered=99999"),
                 of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/duplicated=1"),
@@ -124,6 +137,7 @@ class FaultCaseTest {
                 of(Target.CAPTURE, "roundrobin.ndjson|POST /stop-all|0|capture@10000:/key=\"AAAAAAAAAA\""),
                 of(Target.CAPTURE, "randomnano.ndjson" + STOP_ALL + "/key=\"not base64!\""),
                 of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/key=\"bad\""),
+                of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/key=\"zipf-0\""),
                 of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/payloadLength=1"),
                 of(Target.CAPTURE, "zipf-headers.ndjson" + STOP_ALL + "/headers={}"),
                 of(
@@ -150,7 +164,8 @@ class FaultCaseTest {
                 of(Target.STATS_ERRORS, COUNTERS + "3|json:/messagesSent=1"),
                 of(Target.STATS_ERRORS, COUNTERS + "3|json:/messageSendErrors=1"),
                 of(Target.STATS_ERRORS, PERIOD + "4|json:/sendErrorReasons={\"QUEUE_FULL\":1}"),
-                of(Target.STATS_ERRORS, CUMULATIVE + "2|json:/publishLatency=" + tiny));
+                of(Target.STATS_ERRORS, CUMULATIVE + "2|json:/publishLatency=" + tiny),
+                of(Target.STATS_ERRORS, PERIOD + "5|json:/messagesSent=0"));
     }
 
     @ParameterizedTest(name = "{0} {1} {2}")

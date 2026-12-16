@@ -73,8 +73,13 @@ final class ConformanceDriverClient implements AutoCloseable {
 
     HttpResult rawGet(String path, @Nullable String authorizationHeader)
             throws IOException, InterruptedException {
+        return rawGet(path, authorizationHeader, REQUEST_TIMEOUT);
+    }
+
+    HttpResult rawGet(String path, @Nullable String authorizationHeader, Duration timeout)
+            throws IOException, InterruptedException {
         HttpRequest.Builder builder =
-                HttpRequest.newBuilder().uri(URI.create(baseUrl + path)).timeout(REQUEST_TIMEOUT).GET();
+                HttpRequest.newBuilder().uri(URI.create(baseUrl + path)).timeout(timeout).GET();
         if (authorizationHeader != null) {
             builder.header("Authorization", authorizationHeader);
         }
@@ -215,7 +220,11 @@ final class ConformanceDriverClient implements AutoCloseable {
     }
 
     CountersStats countersStats() throws IOException, InterruptedException {
-        HttpResult result = rawGet("/counters-stats", bearer());
+        return countersStats(REQUEST_TIMEOUT);
+    }
+
+    CountersStats countersStats(Duration timeout) throws IOException, InterruptedException {
+        HttpResult result = rawGet("/counters-stats", bearer(), timeout);
         requireOk("/counters-stats", "GET", result);
         return MAPPER.readValue(result.body(), CountersStats.class);
     }

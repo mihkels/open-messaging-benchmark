@@ -74,6 +74,10 @@ class ProtocolResponseValidatorTest {
         assertThat(validator.validateResponse("/info", "GET", 401, "text/plain; charset=utf-8", "no"))
                 .isEmpty();
         assertThat(validator.validateResponse("/initialize-driver", "POST", 200, null, "")).isEmpty();
+        assertThat(validator.validateResponse("/metrics", "GET", 200, "application/json", ""))
+                .singleElement()
+                .asString()
+                .contains("Content-Type 'application/json'");
         assertThat(validator.operations())
                 .contains(
                         new ProtocolResponseValidator.Operation("GET", "/metrics"),
@@ -111,6 +115,18 @@ class ProtocolResponseValidatorTest {
                                     type: integer
                                   error:
                                     $ref: '#/components/schemas/Error'
+                  /mixed:
+                    get:
+                      responses:
+                        '200':
+                          content:
+                            text/plain:
+                              schema:
+                                type: string
+                            application/json:
+                              schema:
+                                type: object
+                                required: [count]
                 components:
                   schemas:
                     Error:
@@ -130,6 +146,9 @@ class ProtocolResponseValidatorTest {
         assertThat(custom.validateResponse("/inline", "GET", 200, "{\"count\":1,\"error\":{}}"))
                 .isNotEmpty();
         assertThat(custom.validateResponse("/inline", "GET", 200, "{oops")).isNotEmpty();
+        assertThat(custom.validateResponse("/mixed", "GET", 200, "text/plain", "ready")).isEmpty();
+        assertThat(custom.validateResponse("/mixed", "GET", 200, "application/json", "{}"))
+                .isNotEmpty();
     }
 
     @Test

@@ -23,6 +23,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
@@ -45,6 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -53,8 +55,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -67,7 +67,6 @@ import tools.jackson.databind.ObjectMapper;
  * dropStampEvery}, {@code stallAfterMessages}, {@code stallDurationMillis}).
  */
 public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
-    private static final Logger log = LoggerFactory.getLogger(LoopbackBenchmarkDriver.class);
 
     private static final int STAMP_LENGTH = 20;
     private static final int STAMP_MAGIC = 0x4F4D4256;
@@ -127,6 +126,8 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
     private @Nullable ScheduledThreadPoolExecutor receiver;
     private @Nullable ReorderBuffer reorderBuffer;
     private @Nullable BufferedWriter captureWriter;
+    // First capture write failure; guarded by captureLock. Once set the capture is incomplete.
+    private @Nullable IOException captureFailure;
     private Counter sent;
     private Counter received;
     private Counter rejected;
@@ -430,11 +431,16 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                 new CaptureEntry(topicName, key.orElse(null), headerStrings, payload.length, stampHex);
         String line = JSON.writeValueAsString(record);
         synchronized (captureLock) {
+            if (captureFailure != null) {
+                throw new UncheckedIOException("Capture file is incomplete", captureFailure);
+            }
             try {
                 writer.write(line);
                 writer.newLine();
             } catch (IOException e) {
-                log.warn("Failed writing capture record for topic {}", topicName, e);
+                // Kept so close() cannot report a complete capture after a partial record
+                captureFailure = e;
+                throw new UncheckedIOException("Failed writing capture record for " + topicName, e);
             }
         }
     }
@@ -599,6 +605,8 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
 
     private record SeqBounds(long min, long max) {}
 
+    private static final int MAX_PENDING_BATCHES = 64;
+
     private final class ReorderBuffer {
         private final int windowSize;
         private final Object lock = new Object();
@@ -608,6 +616,9 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                 Executors.newSingleThreadExecutor(daemonFactory("loopback-reorder-flush"));
         private final ScheduledThreadPoolExecutor idleTimer =
                 new ScheduledThreadPoolExecutor(1, daemonFactory("loopback-reorder-timer"));
+        // Bounds queued batches; a full backlog blocks the sender, so a paused or slow consumer
+        // applies backpressure instead of growing the heap
+        private final Semaphore backlog = new Semaphore(MAX_PENDING_BATCHES);
         private long generation;
 
         ReorderBuffer(int windowSize) {
@@ -683,10 +694,35 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
             if (batch.isEmpty() || flusher.isShutdown()) {
                 return;
             }
+            if (!acquireBacklogSlot()) {
+                return;
+            }
             try {
-                flusher.execute(() -> deliverReversed(batch));
+                flusher.execute(() -> {
+                    try {
+                        deliverReversed(batch);
+                    } finally {
+                        backlog.release();
+                    }
+                });
             } catch (RejectedExecutionException _) {
                 // Driver close already shut down flusher after timeout.
+                backlog.release();
+            }
+        }
+
+        // Waits for a backlog slot; gives up once close() shuts the flusher down
+        private boolean acquireBacklogSlot() {
+            try {
+                while (!backlog.tryAcquire(10, TimeUnit.MILLISECONDS)) {
+                    if (flusher.isShutdown()) {
+                        return false;
+                    }
+                }
+                return true;
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                return false;
             }
         }
 
@@ -839,19 +875,36 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
             }
             if (failure instanceof InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
+                releaseResources(interrupted);
                 throw interrupted;
             }
             // Running callbacks retain their send future/payload until they return, even after timeout.
-            throw new IOException("Loopback driver did not drain before its close deadline", failure);
-        } finally {
-            try {
-                closeCaptureWriter();
-            } finally {
-                synchronized (lifecycle) {
-                    consumers = new Consumer[0];
-                }
-                topics.clear();
+            IOException timeout =
+                    new IOException("Loopback driver did not drain before its close deadline", failure);
+            releaseResources(timeout);
+            throw timeout;
+        } catch (RuntimeException failure) {
+            releaseResources(failure);
+            throw failure;
+        }
+        releaseResources(null);
+    }
+
+    // Closes the capture file and drops topics; a capture failure is suppressed into the primary
+    // shutdown failure, if there is one, and thrown otherwise
+    private void releaseResources(@Nullable Throwable primary) throws IOException {
+        try {
+            closeCaptureWriter();
+        } catch (IOException captureClose) {
+            if (primary == null) {
+                throw captureClose;
             }
+            primary.addSuppressed(captureClose);
+        } finally {
+            synchronized (lifecycle) {
+                consumers = new Consumer[0];
+            }
+            topics.clear();
         }
     }
 
@@ -862,6 +915,9 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
             synchronized (captureLock) {
                 // close() flushes and still releases the file when that flush fails
                 writer.close();
+                if (captureFailure != null) {
+                    throw new IOException("Capture file is incomplete", captureFailure);
+                }
             }
         }
     }

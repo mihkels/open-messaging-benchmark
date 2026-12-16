@@ -30,6 +30,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -710,11 +711,25 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
             if (!lock.tryLock(Math.max(0L, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS)) {
                 throw new TimeoutException("Reorder delivery still running");
             }
+            List<BufferedDelivery> remaining;
             try {
                 closed = true;
-                deliverReversed(drainLocked());
+                remaining = drainLocked();
             } finally {
                 lock.unlock();
+            }
+            if (remaining.isEmpty()) {
+                return;
+            }
+            // Delivered off the closing thread, so a blocked consumer callback cannot outlast the
+            // deadline
+            Thread delivery =
+                    Thread.ofPlatform()
+                            .daemon()
+                            .name("loopback-close-drain")
+                            .start(() -> deliverReversed(remaining));
+            if (!delivery.join(Duration.ofNanos(Math.max(0L, deadlineNanos - System.nanoTime())))) {
+                throw new TimeoutException("Final reorder delivery still running");
             }
         }
 

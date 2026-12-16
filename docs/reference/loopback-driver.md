@@ -151,8 +151,9 @@ would depend on how many producers were probed.
   `duplicated` counters.
 - **`reorderWindow`:** buffers up to `reorderWindow` consecutive messages and delivers each full
   window in reverse order. Only delivery is held back; sends are acknowledged without waiting for the
-  window, except the send that fills it, which delivers the window first, so a slow or paused
-  consumer slows senders instead of queuing windows. A partial window is delivered, also in reverse order, once no message has joined it for
+  window. In the Java SDK the send that fills a window delivers it before acknowledging, so a slow or
+  paused consumer slows senders instead of queuing windows; the Rust and Go SDKs acknowledge that send
+  first. A partial window is delivered, also in reverse order, once no message has joined it for
   `100` ms and on drain/close, so the last messages of a load arrive during `DELIVERY_DRAIN`.
   The sequence numbers of one producer in a window must span at most `65_536` (highest minus lowest
   plus one), because the verifier counts older ones as duplicates (`SEM-VER-07`). Sends rejected by a

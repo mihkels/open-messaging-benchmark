@@ -552,32 +552,12 @@ func logf(format string, args ...any) {
 	_, _ = fmt.Fprintf(os.Stderr, format+"\n", args...)
 }
 
-// redactURL hides the user, password or token of each comma-separated server URL, because connect
-// errors reach the HTTP response and the supervisor log. A password holding a comma, slash, "?" or
-// "#" splits or bends the list, so when it does not parse cleanly the whole list is hidden instead
-// of guessing where the credentials end.
+// redactURL hides a server list that carries credentials, because connect errors reach the HTTP
+// response and the supervisor log. The whole list, since a password may hold a comma or "@", and
+// no split of such a list tells where the credentials end.
 func redactURL(servers string) string {
-	const hidden = "<server list hidden>"
-	parts := strings.Split(servers, ",")
-	withUser := 0
-	for i, part := range parts {
-		raw := strings.TrimSpace(part)
-		if !strings.Contains(raw, "://") {
-			raw = "nats://" + raw
-		}
-		u, err := url.Parse(raw)
-		if err != nil || u.Host == "" || u.Opaque != "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
-			return hidden
-		}
-		if u.User != nil {
-			u.User = url.User("redacted")
-			withUser++
-		}
-		parts[i] = u.String()
+	if strings.Contains(servers, "@") {
+		return "<server list hidden>"
 	}
-	// A list where only some entries carry credentials may be one URL split inside its password
-	if withUser != 0 && withUser != len(parts) {
-		return hidden
-	}
-	return strings.Join(parts, ",")
+	return servers
 }

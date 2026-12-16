@@ -272,14 +272,14 @@ func (f fakeMsg) TermWithReason(string) error               { return nil }
 
 func TestConnectErrorsHideCredentials(t *testing.T) {
 	for in, want := range map[string]string{
-		"nats://user:secret@host-a:4222, tls://token@host-b:4222": "nats://redacted@host-a:4222,tls://redacted@host-b:4222",
-		"host-c:4222,nats://host-d:4222":                          "nats://host-c:4222,nats://host-d:4222",
-		// A comma, slash or question mark inside the password must not leave a piece of it behind
-		"nats://user:sec,ret@127.0.0.1:1":  "<server list hidden>",
-		"nats://user:123,ret@127.0.0.1:1":  "<server list hidden>",
-		"nats://user:12/ret@127.0.0.1:1":   "<server list hidden>",
-		"nats://user:se?cret@127.0.0.1:1":  "<server list hidden>",
-		"nats://user:secret@127.0.0.1:bad": "<server list hidden>",
+		"host-c:4222,nats://host-d:4222":                          "host-c:4222,nats://host-d:4222",
+		"nats://user:secret@host-a:4222, tls://token@host-b:4222": "<server list hidden>",
+		// A comma, "@", slash or question mark inside the password must not leave a piece of it behind
+		"nats://user:sec,ret@127.0.0.1:1":              "<server list hidden>",
+		"nats://user:pass@SECRETPART,rest@127.0.0.1:1": "<server list hidden>",
+		"nats://user:12/ret@127.0.0.1:1":               "<server list hidden>",
+		"nats://user:se?cret@127.0.0.1:1":              "<server list hidden>",
+		"nats://user:secret@127.0.0.1:bad":             "<server list hidden>",
 	} {
 		if got := redactURL(in); got != want {
 			t.Errorf("redactURL(%q) = %q, want %q", in, got, want)

@@ -42,11 +42,30 @@
 				<include>drivers/*/*/configuration/*.yaml</include>
 			</includes>
 		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../sdk/java/loopback/configuration</directory>
+			<outputDirectory>drivers/driver-loopback/configuration</outputDirectory>
+			<includes>
+				<include>*.yaml</include>
+			</includes>
+		</fileSet>
 
 		<!--
 			One self-contained descriptor v2 bundle per driver: plugin.yaml, bin/run.sh (0755), and lib/.
 			A bundle that was not built is left out without an error; docker.yml compares the result with docker/drivers.txt.
 		-->
+		<fileSet>
+			<directory>${basedir}/../sdk/java/loopback/target/omb-plugin</directory>
+			<outputDirectory>drivers/driver-loopback</outputDirectory>
+			<excludes>
+				<exclude>bin/**</exclude>
+			</excludes>
+		</fileSet>
+		<fileSet>
+			<directory>${basedir}/../sdk/java/loopback/target/omb-plugin/bin</directory>
+			<outputDirectory>drivers/driver-loopback/bin</outputDirectory>
+			<fileMode>755</fileMode>
+		</fileSet>
 		<fileSet>
 			<directory>${basedir}/../drivers/java/artemis/target/omb-plugin</directory>
 			<outputDirectory>drivers/driver-artemis</outputDirectory>

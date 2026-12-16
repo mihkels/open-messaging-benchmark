@@ -125,16 +125,17 @@ jobs:
           set -euo pipefail
           tag="${PREVIOUS_TAG:-$PINNED_TAG}"
           if [[ -z "$tag" ]]; then
-            for candidate in $(gh release list --repo "$GH_REPO" --exclude-drafts --exclude-pre-releases \
-              --limit 100 --json tagName --jq '.[].tagName' \
-              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-              | sort -rV); do
-              if gh release view "$candidate" --repo "$GH_REPO" --json assets \
-                --jq '.assets[].name' | grep -qE '^openmessaging-benchmark-.*-bin\.tar\.gz$'; then
+            # Assigned first, so a failed gh request fails the job instead of reading as "no release"
+            releases=$(gh release list --repo "$GH_REPO" --exclude-drafts --exclude-pre-releases \
+              --limit 100 --json tagName --jq '.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))')
+            while read -r candidate; do
+              [[ -n "$candidate" ]] || continue
+              assets=$(gh release view "$candidate" --repo "$GH_REPO" --json assets --jq '.assets[].name')
+              if grep -qE '^openmessaging-benchmark-.*-bin\.tar\.gz$' <<< "$assets"; then
                 tag="$candidate"
                 break
               fi
-            done
+            done < <(sort -rV <<< "$releases")
           fi
 
           work_dir=$(mktemp -d)

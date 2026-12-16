@@ -1,0 +1,189 @@
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Protocol version skew
+
+# Exercises the current supervisor and conformance kit against previously released loopback driver
+# bundles to catch accidental wire-protocol or bundle-launcher breaking changes between releases.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'sdk/java/worker-protocol/**'
+      - 'sdk/java/sdk-java/**'
+      - 'sdk/java/loopback/**'
+      - 'framework/benchmark-framework/**'
+      - 'framework/conformance/**'
+      - 'docs/reference/driver-protocol*'
+      - '.github/workflows/version-skew.yml'
+  schedule:
+    - cron: '29 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      previous_tag:
+        description: 'Release tag whose loopback bundle to test (e.g. v0.7.0); empty uses latest v*.*.* release'
+        required: false
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  skew:
+    name: Conformance (${{ matrix.sdk }} / ${{ matrix.release_target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sdk: java
+            release_target: previous-release
+            pinned_tag: ''
+            bundle_relpath: drivers/driver-loopback
+            fallback_bundle: sdk/java/loopback/target/omb-plugin
+          # Extensibility hooks for multi-version & multi-SDK skew checks:
+          #
+          # 1. MIN_SUPPORTED protocol version entry:
+          #    Once a release ships descriptor v2 loopback bundles at the oldest protocolVersion
+          #    still accepted by the supervisor, add a row pinning that release tag (or resolving
+          #    it from DriverProcess.MIN_SUPPORTED_PROTOCOL_VERSION), for example:
+          #      - sdk: java
+          #        release_target: min-supported
+          #        pinned_tag: v0.7.0
+          #        bundle_relpath: drivers/driver-loopback
+          #        fallback_bundle: sdk/java/loopback/target/omb-plugin
+          #
+          # 2. Rust and Go loopback driver bundles (#640):
+          #    Once Rust and Go loopback bundles are published in release tarballs (or as standalone
+          #    release assets), add matrix rows for them here:
+          #      - sdk: rust
+          #        release_target: previous-release
+          #        bundle_relpath: drivers/driver-loopback-rust
+          #        fallback_bundle: sdk/rust/target/omb-plugin
+          #      - sdk: go
+          #        release_target: previous-release
+          #        bundle_relpath: drivers/driver-loopback-go
+          #        fallback_bundle: sdk/go/target/omb-plugin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java http:maven python
+          cache_save: false
+          cache_key_prefix: mise-v1-jvm
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-framework-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-framework-
+
+      - name: Build current SDK and conformance kit
+        env:
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
+        run: |
+          package/build-dist.sh --sdk-only
+          mvn -f framework -pl conformance -am \
+            -Dmaven.test.skip=true -Dlicense.skip -Dspotless.check.skip \
+            -Dcheckstyle.skip -Dspotbugs.skip -Djacoco.skip install
+
+      - name: Run conformance against released loopback bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          PINNED_TAG: ${{ matrix.pinned_tag || '' }}
+          SDK_NAME: ${{ matrix.sdk }}
+          RELEASE_TARGET: ${{ matrix.release_target }}
+          BUNDLE_RELPATH: ${{ matrix.bundle_relpath }}
+          FALLBACK_BUNDLE: ${{ matrix.fallback_bundle }}
+        run: |
+          set -euo pipefail
+          tag="${PREVIOUS_TAG:-$PINNED_TAG}"
+          if [[ -z "$tag" ]]; then
+            # Assigned first, so a failed gh request fails the job instead of reading as "no release"
+            releases=$(gh release list --repo "$GH_REPO" --exclude-drafts --exclude-pre-releases \
+              --limit 100 --json tagName --jq '.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))')
+            while read -r candidate; do
+              [[ -n "$candidate" ]] || continue
+              assets=$(gh release view "$candidate" --repo "$GH_REPO" --json assets --jq '.assets[].name')
+              if grep -qE '^openmessaging-benchmark-.*-bin\.tar\.gz$' <<< "$assets"; then
+                tag="$candidate"
+                break
+              fi
+            done < <(sort -rV <<< "$releases")
+          fi
+
+          work_dir=$(mktemp -d)
+          trap 'rm -rf "$work_dir"' EXIT
+
+          target_bundle=""
+          if [[ -n "$tag" ]]; then
+            # A failed lookup (mistyped tag, API error) fails the job instead of falling back
+            tarball_name=$(gh release view "$tag" --repo "$GH_REPO" --json assets \
+              --jq '[.assets[].name | select(test("^openmessaging-benchmark-.*-bin\\.tar\\.gz$"))] | first // ""')
+            if [[ -n "$tarball_name" ]]; then
+              gh release download "$tag" --repo "$GH_REPO" \
+                --pattern "$tarball_name" --pattern "SHA256SUMS" --dir "$work_dir" 2>/dev/null \
+                || gh release download "$tag" --repo "$GH_REPO" --pattern "$tarball_name" --dir "$work_dir"
+              if [[ -f "$work_dir/SHA256SUMS" ]]; then
+                (cd "$work_dir" && sha256sum --ignore-missing -c SHA256SUMS)
+              fi
+              bundle_entry=$(tar -tzf "$work_dir/$tarball_name" \
+                | grep -m1 "/${BUNDLE_RELPATH}/plugin\\.yaml\$" || true)
+              if [[ -n "$bundle_entry" ]]; then
+                top_dir=${bundle_entry%%/*}
+                # Whole archive: shared jars are hard links into earlier driver directories
+                tar -xzf "$work_dir/$tarball_name" -C "$work_dir"
+                target_bundle="$work_dir/${top_dir}/${BUNDLE_RELPATH}"
+                echo "Running conformance ($SDK_NAME / $RELEASE_TARGET) against $tag (${BUNDLE_RELPATH})" >> "$GITHUB_STEP_SUMMARY"
+              else
+                {
+                  echo "### Version-skew notice ($SDK_NAME / $RELEASE_TARGET)"
+                  echo "Release \`$tag\` tarball \`$tarball_name\` does not ship \`${BUNDLE_RELPATH}/plugin.yaml\` (predates descriptor v2 loopback bundling)."
+                  echo "Running bootstrap self-check against current \`$FALLBACK_BUNDLE\` so the conformance harness is exercised."
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+            else
+              {
+                echo "### Version-skew notice ($SDK_NAME / $RELEASE_TARGET)"
+                echo "Release \`$tag\` has no distribution tarball asset; running bootstrap self-check against \`$FALLBACK_BUNDLE\`."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            {
+              echo "### Version-skew notice ($SDK_NAME / $RELEASE_TARGET)"
+              echo "No \`v*.*.*\` GitHub release with a distribution tarball was found in \`$GH_REPO\`; running bootstrap self-check against \`$FALLBACK_BUNDLE\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [[ -z "$target_bundle" ]]; then
+            target_bundle="$FALLBACK_BUNDLE"
+          fi
+
+          conformance_cp="framework/conformance/target/classes:$(cat framework/conformance/target/classpath.txt)"
+          java -cp "$conformance_cp" io.github.mihkels.omb.conformance.ConformanceMain --bundle "$target_bundle"

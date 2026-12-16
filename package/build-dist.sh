@@ -64,10 +64,20 @@ rm -f package/target/openmessaging-benchmark-*-bin.tar.gz
 build package/pom.xml
 
 # bin.xml lists the bundles by name and Maven leaves out a missing one without an error
-bundles=$(find drivers/java/*/target/omb-plugin -name plugin.yaml | wc -l)
-packaged=$(tar -tzf package/target/openmessaging-benchmark-*-bin.tar.gz \
-    | grep -c '/drivers/driver-[^/]*/plugin\.yaml$' || true)
+bundles=$(find drivers/java/*/target/omb-plugin sdk/java/loopback/target/omb-plugin -name plugin.yaml | wc -l)
+# Listed once into a variable: piping tar into an early-exiting grep -q kills tar with SIGPIPE, which
+# pipefail turns into a false failure
+listing=$(tar -tvzf package/target/openmessaging-benchmark-*-bin.tar.gz)
+packaged=$(grep -c '/drivers/driver-[^/]*/plugin\.yaml$' <<< "$listing" || true)
 if [[ "$packaged" -ne "$bundles" ]]; then
     echo "Built $bundles driver bundles but packaged $packaged; add the missing one to package/src/assemble/bin.xml" >&2
+    exit 1
+fi
+if ! grep -q '/drivers/driver-loopback/plugin\.yaml$' <<< "$listing"; then
+    echo "Distribution tarball is missing drivers/driver-loopback/plugin.yaml" >&2
+    exit 1
+fi
+if ! grep -Eq '^-..x.*/drivers/driver-loopback/bin/run\.sh$' <<< "$listing"; then
+    echo "Distribution tarball is missing executable drivers/driver-loopback/bin/run.sh" >&2
     exit 1
 fi

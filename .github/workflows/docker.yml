@@ -184,10 +184,18 @@ jobs:
               exit 1
             fi
           done
-          # drivers/driver-* are the installed plugins, drivers/java/* their configurations
-          test "$(docker run --rm omb-check:single sh -c 'echo drivers/driver-* drivers/java/*')" = "drivers/driver-$SINGLE drivers/java/$SINGLE"
+          # drivers/driver-* are the installed plugins (every image also keeps driver-loopback),
+          # drivers/java/* their configurations
+          expected_single_drivers=$(printf '%s\n' "drivers/driver-$SINGLE" drivers/driver-loopback | sort | tr '\n' ' ')
+          test "$(docker run --rm omb-check:single sh -c 'echo drivers/driver-* drivers/java/*')" = "${expected_single_drivers}drivers/java/$SINGLE"
           for image in omb-check:dist omb-check:single; do
-            docker run --rm "$image" sh -c 'for d in drivers/java/*; do set -- "$d"/configuration/*.yaml; test -f "$1" || exit 1; done'
+            docker run --rm "$image" sh -c '
+              set -e
+              for d in drivers/java/*; do set -- "$d"/configuration/*.yaml; test -f "$1" || exit 1; done
+              test -f drivers/driver-loopback/plugin.yaml
+              test -f drivers/driver-loopback/configuration/loopback.yaml
+              test -x drivers/driver-loopback/bin/run.sh
+            '
           done
           if [[ "$DRIVERS" == all ]]; then
             expected=$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)
@@ -195,7 +203,43 @@ jobs:
             expected=$(tr ',' '\n' <<< "$DRIVERS" | wc -l)
           fi
           test "$(docker run --rm omb-check:dist ls drivers/java | wc -l)" -eq "$expected"
-          test "$(docker run --rm omb-check:dist ls drivers | grep -c '^driver-')" -eq "$expected"
+          test "$(docker run --rm omb-check:dist ls drivers | grep -c '^driver-')" -eq $((expected + 1))
+
+      - name: Loopback workload smoke test
+        run: |
+          set -euo pipefail
+          results_dir=$(mktemp -d)
+          trap 'rm -rf "$results_dir"' EXIT
+          chmod 0777 "$results_dir"
+          docker run --rm --read-only --tmpfs /tmp:rw,mode=1777 -v "$results_dir:/results" \
+            -e HEAP_OPTS="-Xms128m -Xmx512m" -e SUPERVISOR_HEAP_OPTS="-Xmx256m" \
+            omb-check:single sh -c '
+              set -eu
+              cat <<'\''EOF'\'' > /tmp/loopback-smoke.yaml
+          name: Loopback smoke
+          topics: 1
+          partitionsPerTopic: 1
+          keyDistributor: "NO_KEY"
+          messageSize: 1024
+          payloadFile: "payload/payload-1Kb.data"
+          subscriptionsPerTopic: 1
+          consumerPerSubscription: 1
+          producersPerTopic: 1
+          producerRate: 200
+          consumerBacklogSizeGB: 0
+          warmupDurationMinutes: 0
+          testDurationMinutes: 1
+          EOF
+              exec benchmark --drivers drivers/driver-loopback/configuration/loopback.yaml /tmp/loopback-smoke.yaml
+            '
+          result_json=$(find "$results_dir" -maxdepth 1 -name '*.json' | head -n 1)
+          test -n "$result_json"
+          jq -e '
+            (.publishRate | type == "array" and length > 0 and all(. > 0))
+            and (.summary.publishRateAvg > 0)
+            and (.metadata.workerSdk | type == "string" and length > 0)
+            and (.metadata.workerClient == "loopback")
+          ' "$result_json"
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:

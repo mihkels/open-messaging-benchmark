@@ -45,8 +45,11 @@ changes it.
      and signed;
    - `Documentation`: the docs of this release at `/X.Y.Z/` and, for the newest release, `/latest/`, which
      the site root redirects to, see [Publishing](documentation.md#publishing);
-   - `Maven Central`: the parent POM and `sdk-java` (with `worker-protocol` and `metrics-otlp`) as `io.github.mihkels.omb`, only when
-     `sdk/java/` changed since the previous tag, see [Maven Central](#maven-central).
+   - `Maven Central`: the Java SDK, worker-protocol, framework, conformance kit and their parent
+     POMs (`messaging-benchmark`, `sdk-java-parent`, `architecture-rules`, `metrics-otlp`,
+     `worker-protocol`, `sdk-java`, `framework-parent`, `benchmark-framework`, `conformance`) as
+     `io.github.mihkels.omb`, only when any published module changed since the previous tag, see
+     [Maven Central](#maven-central).
    - `Publish SDKs`: publishes `omb-sdk` (`sdk/rust`) to crates.io when `CRATES_IO_ENABLED` is
      `true` and creates the Go module submodule tag `sdk/go/vX.Y.Z`, see
      [Rust and Go SDKs](#rust-and-go-sdks).
@@ -107,28 +110,55 @@ hand.
 
 ## Maven Central
 
-External driver authors compile against `io.github.mihkels.omb:sdk-java` with `provided` scope.
-The `Maven Central` workflow (`.github/workflows/maven-central.yml`) publishes it, with its parent
-POMs (`sdk-java-parent` and `messaging-benchmark`) and its internal dependencies (`worker-protocol`, `metrics-otlp`).
-`worker-protocol` also publishes the protocol fixtures and test vectors, under the classifier `fixtures`. No other module goes to
-Central: drivers, the tool and the distribution ship in the tarball and the Docker image.
+External driver authors compile against `io.github.mihkels.omb:sdk-java` with `provided` scope, and
+external test harnesses or driver suites can consume the framework and conformance kit without
+building the benchmark from source. The `Maven Central` workflow
+(`.github/workflows/maven-central.yml`) publishes nine artifacts under `io.github.mihkels.omb` in
+two sequential deployments (`sdk/java` first, then `framework`):
 
-Central's free tier limits file count, size and release count per month; only the release count
-is within reach (about 7 a month). A release adds about 20 files and less than 1 MB. To save
-releases, a tag publishes only when `sdk/java/` changed since the previous `v*` tag. Changes
-to the shared parent `pom.xml` alone do not trigger a publish. Run the workflow by hand with
-`force` to publish a tag anyway.
+- `messaging-benchmark` (shared parent POM, `pom.xml`)
+- `sdk-java-parent` (Java SDK build root POM, `sdk/java/pom.xml`)
+- `architecture-rules` (reusable ArchUnit rules)
+- `metrics-otlp` (shaded OTLP metrics registry)
+- `worker-protocol` (driver process protocol DTOs, plus its `fixtures` test-jar)
+- `sdk-java` (Java driver SPI and worker runtime)
+- `framework-parent` (framework build root POM, `framework/pom.xml`)
+- `benchmark-framework` (coordinator, worker supervisor, workload generation, reports)
+- `conformance` (driver bundle conformance kit and CLI)
 
-The workflow does nothing until the repository variable `MAVEN_CENTRAL_ENABLED` is `true`. An upload
-stops at **VALIDATED** in the Central Portal, where a maintainer checks it and presses Publish,
-unless `MAVEN_CENTRAL_AUTO_PUBLISH` is `true`. Published versions cannot be deleted or replaced.
+`loopback`, `tool`, `performance-harness`, and `drivers/java/*` are excluded from Maven Central and
+ship in the distribution tarball and Docker image.
+
+Central's free tier limits file count, size and release count per month. To avoid unnecessary
+uploads, a tag publishes only when at least one published path (`pom.xml`, `sdk/java/pom.xml`,
+`sdk/java/architecture-rules/`, `sdk/java/metrics-otlp/`, `sdk/java/worker-protocol/`,
+`sdk/java/sdk-java/`, `framework/pom.xml`, `framework/benchmark-framework/`, or
+`framework/conformance/`) changed since the previous `v*` tag. Run the workflow by hand with
+`force` checked to publish a tag anyway.
+
+Because the repository builds independent Maven roots without `-SNAPSHOT` versions, two local
+guards prevent `framework` or `drivers/java` builds from resolving released `io.github.mihkels.omb`
+artifacts from Maven Central or a stale local repository install:
+
+- `.mvn/maven.config`, `.mvn/jvm.config`, and `.mvn/rrf/groupId-central.txt` enable Maven's GroupId
+  Remote Repository Filter so `central` rejects `io.github.mihkels.omb` inside this checkout while
+  still allowing all third-party dependencies.
+- `framework/pom.xml` and `drivers/java/pom.xml` enforce `<requireFilesExist>` on
+  `sdk/java/sdk-java/target/sdk-java-${project.version}.jar`, failing fast unless
+  `package/build-dist.sh --sdk-only` has been run in this checkout.
+
+The workflow does nothing until the repository variable `MAVEN_CENTRAL_ENABLED` is `true`. Each
+upload stops at **VALIDATED** in the Central Portal, where a maintainer checks it and presses
+Publish, unless `MAVEN_CENTRAL_AUTO_PUBLISH` is `true`. Published versions cannot be deleted or
+replaced.
 
 The `central` Maven profile adds the sources and javadoc jars and the signatures, and uploads through
-`central-publishing-maven-plugin`. To check the bundle locally without uploading:
+`central-publishing-maven-plugin`. To check both bundles locally without uploading:
 
 ```bash
 export MAVEN_GPG_KEY="$(gpg --armor --export-secret-keys <FINGERPRINT>)" MAVEN_GPG_PASSPHRASE=...
 mvn -f sdk/java -Pcentral -Dcentral.skipPublishing=true deploy
+mvn -f framework -Pcentral -Dcentral.skipPublishing=true deploy
 ```
 
 The plugin still reads the `central` server from `settings.xml`, so it needs one, even with dummy
@@ -160,15 +190,19 @@ credentials.
    for the first release.
 
 6. **First release**: Actions → `Maven Central` → Run workflow with the first tag that uses the
-   `io.github.mihkels.omb` groupId and `force` checked. In the Portal under **Deployments**, check
-   the files, then **Publish** or **Drop**.
+   `io.github.mihkels.omb` groupId and `force` checked. In the Portal under **Deployments**, review
+   both deployments (first the SDK + shared parent, then the framework + conformance kit), then
+   **Publish** (SDK deployment first) or **Drop**.
 
 7. **Usage**: in the [Usage Center](https://central.sonatype.com/publishing/usage), check the file,
-   size and release counts, including whether the parent POM counts as a release of its own. Then
-   set `MAVEN_CENTRAL_AUTO_PUBLISH=true` if uploads should publish without a manual step.
+   size and release counts, including whether the two deployments per tag count separately against
+   the monthly quota. Then set `MAVEN_CENTRAL_AUTO_PUBLISH=true` if uploads should publish without a
+   manual step.
 
 8. The artifacts appear under
-   `https://repo1.maven.org/maven2/io/github/mihkels/omb/sdk-java/` some minutes after publishing.
+   `https://repo1.maven.org/maven2/io/github/mihkels/omb/` (`sdk-java`, `worker-protocol`,
+   `metrics-otlp`, `architecture-rules`, `benchmark-framework`, `conformance`, and their parent
+   POMs) some minutes after publishing.
 
 ## Rust and Go SDKs
 

@@ -60,9 +60,9 @@ Run a first benchmark against a single Kafka broker with Docker only:
 git clone https://github.com/mihkels/open-messaging-benchmark.git
 cd open-messaging-benchmark
 docker buildx bake
-cd local-test && docker compose up -d
+cd examples/quickstart && docker compose up -d
 # or skip the build and use the published image:
-# cd local-test && OMB_IMAGE=docker.io/mihkels/open-messaging-benchmark:latest docker compose up -d
+# cd examples/quickstart && OMB_IMAGE=docker.io/mihkels/open-messaging-benchmark:latest docker compose up -d
 docker exec -it omb-driver bash -lc \
   'bin/benchmark --drivers /drivers/kafka.yaml \
      --workers https://omb-worker-1:8080,https://omb-worker-2:8080 \
@@ -150,6 +150,7 @@ follows the [code of conduct](CODE_OF_CONDUCT.md).
 | `docker/`, `deployment/`            | Dockerfiles, Kubernetes manifests and Helm chart                       |
 | `e2e-tests/`                        | Testcontainers contracts and the Docker Compose regression suite       |
 | `examples/external-driver-plugin/`  | A driver plugin built outside this repository                          |
+| `examples/quickstart/`              | Docker Compose setup used by the Quickstart                            |
 | `framework/tool/`                   | Workload generator and other utilities                                 |
 | `docs/`, `mkdocs.yml`, `overrides/` | Documentation site                                                     |
 

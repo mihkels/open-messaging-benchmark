@@ -64,6 +64,8 @@ check framework '' true true framework/benchmark-framework/src/main/java/A.java
 check framework '' true true bin/omb-launch.sh
 check framework '' false false workloads/a.yaml
 check framework '' false false payload/a.data
+check framework '' false false examples/quickstart/drivers/kafka.yaml
+check '' '' false false examples/quickstart/docker-compose.yaml
 check sdk,framework '' false false docs/reference/driver-protocol.md
 
 check drivers redis false false drivers/java/redis/src/main/java/A.java

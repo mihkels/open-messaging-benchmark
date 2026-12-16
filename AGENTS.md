@@ -37,15 +37,19 @@ content here, link to it.
 | `sdk/java/sdk-java`                                    | Java driver SPI and child worker runtime (replaces `driver-api`)    |
 | `sdk/java/worker-protocol`                             | Driver process protocol DTOs, Jackson codecs, and wire config types |
 | `sdk/java/metrics-otlp`, `sdk/java/architecture-rules` | OTLP metrics, shared ArchUnit rules                                 |
+| `sdk/java/loopback`                                    | Loopback driver plugin (no broker) for conformance and e2e tests    |
+| `sdk/rust`, `sdk/go`                                   | Rust (`omb-sdk`) and Go driver SDKs, each with a loopback driver    |
 | `framework/benchmark-framework`                        | Coordinator, workers, workload generation, reports, plugin loading  |
 | `framework/tool`, `framework/performance-harness`      | CLI tools, framework efficiency harness (`-Pperformance`)           |
+| `framework/conformance`                                | Driver bundle conformance kit and CLI                               |
 | `drivers/java/*`                                       | One Java driver plugin per broker, artifactId `driver-<broker>`     |
-| `drivers/rust/*`                                       | Rust driver bundles (`omb-sdk`), built with cargo                   |
+| `drivers/rust/*`, `drivers/go/*`                       | Rust and Go driver bundles, built with cargo and go                 |
 | `e2e-tests`                                            | Testcontainers contracts and the Docker Compose regression suite    |
 | `package`                                              | Distribution tarball                                                |
+| `bin`, `workloads`, `payload`                          | Launch scripts, sample workloads and payloads; shipped as-is        |
 | `deployment`, `docker`                                 | Helm chart, local kind setup, image build                           |
 | `docs`, `mkdocs.yml`                                   | Documentation site (Zensical), ADRs in `docs/development/adr`       |
-| `workloads`, `payload`                                 | Sample workloads and payloads                                       |
+| `examples`                                             | External driver plugin sample and the Quickstart Compose setup      |
 
 ## Build and check
 

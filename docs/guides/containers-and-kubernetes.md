@@ -88,7 +88,7 @@ See [JMS](../drivers/jms.md).
 
 ## Docker Compose
 
-- [`local-test/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/local-test) runs
+- [`examples/quickstart/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/examples/quickstart) runs
   Kafka, two workers and a coordinator container; it is used by the [Quickstart](../getting-started/quickstart.md).
 - [`e2e-tests/compose/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/e2e-tests/compose)
   starts the broker for each driver and runs short functional cases. It is a regression suite, but

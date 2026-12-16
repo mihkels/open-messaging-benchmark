@@ -51,6 +51,8 @@ while IFS= read -r path; do
     case "$path" in
         # Tests of the SDK and the framework read the protocol documents and schemas
         docs/reference/*) sdk=true framework=true ;;
+        # YamlValidationTest reads the Quickstart driver configurations
+        examples/quickstart/drivers/*) framework=true ;;
         # Checked by the root pom.xml, linted or built by another workflow
         *.md | docs/* | mkdocs.yml | overrides/* | examples/* | LICENSE) ;;
         deployment/* | docker/* | docker-bake.hcl | .dockerignore) ;;
@@ -72,7 +74,7 @@ while IFS= read -r path; do
         sdk/java/*) build_everything ;;
         framework/* | bin/*) framework=true distribution=true performance=true ;;
         # YamlValidationTest reads these
-        workloads/* | payload/* | local-test/*) framework=true ;;
+        workloads/* | payload/*) framework=true ;;
         drivers/java/pom.xml) distribution=true drivers=all ;;
         drivers/java/*/*)
             driver=${path#drivers/java/}

@@ -11,7 +11,7 @@
 site
 sample
 e2e-tests/target
-local-test
+examples/quickstart
 deployment
 docs
 # benchmark-framework packages the published YAML schemas into its jar

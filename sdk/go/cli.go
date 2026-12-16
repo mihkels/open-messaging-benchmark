@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // LaunchArgs holds parsed driver process CLI arguments (PROTO-LAUNCH-01, PROTO-LAUNCH-02).
@@ -190,6 +191,12 @@ func runMain(factory func() Driver, args []string, stdin io.Reader, stderr io.Wr
 
 	select {
 	case <-eofCh:
+		// Like the Java SDK: stop-all can wait far longer on a stuck broker than the supervisor waits
+		watchdog := time.AfterFunc(defaultShutdownTimeout, func() {
+			_, _ = fmt.Fprintf(stderr, "driver shutdown exceeded %s; forcing exit\n", defaultShutdownTimeout)
+			os.Exit(1)
+		})
+		defer watchdog.Stop()
 		ctx, cancel := context.WithTimeout(context.Background(), defaultShutdownTimeout)
 		_ = srv.Shutdown(ctx)
 		cancel()

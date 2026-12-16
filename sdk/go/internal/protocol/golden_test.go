@@ -205,3 +205,25 @@ func TestDecodeStrictJSONIgnoresUnknownFields(t *testing.T) {
 		t.Fatalf("decoded %+v", topics)
 	}
 }
+
+// With unknown keys ignored, a misspelled required key must still fail instead of decoding as zero.
+func TestDecodeStrictJSONRequiresFieldsWhoseZeroIsValid(t *testing.T) {
+	cases := []struct {
+		body string
+		dst  any
+	}{
+		{`{"numberOfTopic":2,"numberOfPartitionsPerTopic":3}`, &protocol.TopicsInfo{}},
+		{`{"numberOfTopics":null,"numberOfPartitionsPerTopic":3}`, &protocol.TopicsInfo{}},
+		{`{"payloadData":["YQ=="],"publishRate":1,"keyDistributorType":"ZIPFIAN","keyDistribution":{"keys":10}}`, &protocol.ProducerWorkAssignment{}},
+		{`{"payloadData":["YQ=="],"publishRate":1,"keyDistributorType":"NO_KEY","headers":{"count":1}}`, &protocol.ProducerWorkAssignment{}},
+	}
+	for _, c := range cases {
+		if err := protocol.DecodeStrictJSON([]byte(c.body), c.dst); err == nil {
+			t.Errorf("%s decoded without error", c.body)
+		}
+	}
+	var zero protocol.TopicsInfo
+	if err := protocol.DecodeStrictJSON([]byte(`{"numberOfTopics":0,"numberOfPartitionsPerTopic":1}`), &zero); err != nil {
+		t.Fatalf("explicit zero rejected: %v", err)
+	}
+}

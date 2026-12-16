@@ -89,6 +89,13 @@ type TopicsInfo struct {
 	NumberOfPartitionsPerTopic int `json:"numberOfPartitionsPerTopic"`
 }
 
+// UnmarshalJSON rejects a body without the required fields, whose zero value is valid and so
+// cannot be told apart from a misspelled key once unknown keys are ignored.
+func (t *TopicsInfo) UnmarshalJSON(data []byte) error {
+	type plain TopicsInfo
+	return decodeRequired(data, (*plain)(t), "numberOfTopics", "numberOfPartitionsPerTopic")
+}
+
 // Validate checks TopicsInfo field bounds per driver-protocol.yaml.
 func (t TopicsInfo) Validate() error {
 	if t.NumberOfTopics < 0 {
@@ -177,10 +184,37 @@ type KeyDistribution struct {
 	Exponent float64 `json:"exponent"`
 }
 
+// UnmarshalJSON rejects a key distribution without its required fields.
+func (k *KeyDistribution) UnmarshalJSON(data []byte) error {
+	type plain KeyDistribution
+	return decodeRequired(data, (*plain)(k), "keys", "exponent")
+}
+
 // MessageHeaders matches components.schemas.MessageHeaders.
 type MessageHeaders struct {
 	Count     int `json:"count"`
 	ValueSize int `json:"valueSize"`
+}
+
+// UnmarshalJSON rejects headers without their required fields.
+func (m *MessageHeaders) UnmarshalJSON(data []byte) error {
+	type plain MessageHeaders
+	return decodeRequired(data, (*plain)(m), "count", "valueSize")
+}
+
+// decodeRequired decodes an object into dst after checking that every named field is present and
+// not null.
+func decodeRequired(data []byte, dst any, required ...string) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for _, name := range required {
+		if value, ok := fields[name]; !ok || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return fmt.Errorf("%s is required", name)
+		}
+	}
+	return json.Unmarshal(data, dst)
 }
 
 // ProducerWorkAssignment matches components.schemas.ProducerWorkAssignment.

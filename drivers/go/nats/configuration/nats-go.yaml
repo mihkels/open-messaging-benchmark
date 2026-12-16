@@ -20,3 +20,7 @@ driver: nats-go
 natsHostUrl: localhost:4222
 storageType: file
 replicationFactor: 1
+# A publish whose PubAck does not arrive within this time counts as a send error
+# publishAckTimeout: 30s
+# Unacknowledged publishes allowed across all producers; once reached, a publish waits up to 5 s
+# publishMaxPending: 4000

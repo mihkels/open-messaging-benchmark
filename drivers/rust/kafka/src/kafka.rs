@@ -616,8 +616,9 @@ impl Producer for KafkaProducer {
 
     fn close(&self) -> Result<(), DriverError> {
         self.closing.store(true, Ordering::Release);
-        // Without this, a broker that is down keeps flush waiting for messages nobody counts any more
-        self.inner.purge(PurgeConfig::default().queue().inflight());
+        // Without this, a broker that is down keeps flush waiting for messages nobody counts any more.
+        // Non-blocking, because a broker thread stuck in name resolution never acknowledges a purge
+        self.inner.purge(PurgeConfig::default().queue().inflight().non_blocking());
         if let Err(error) = self.inner.flush(FLUSH_TIMEOUT) {
             eprintln!("Kafka producer did not flush within {FLUSH_TIMEOUT:?}: {error}");
         }

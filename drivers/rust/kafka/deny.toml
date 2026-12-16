@@ -12,14 +12,13 @@
 # limitations under the License.
 #
 
-# cargo-deny gate for worker-rs (ADR 0021): advisories, licenses, bans and sources
+# cargo-deny gate for drivers/rust/kafka: advisories, licenses, bans and sources
 
 [advisories]
 yanked = "deny"
 
 [licenses]
-# Permissive licenses compatible with distributing worker-rs under Apache-2.0; BSD-2-Clause is
-# librdkafka, which the kafka feature links statically
+# Permissive licenses compatible with distributing under Apache-2.0; BSD-2-Clause is librdkafka
 allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
 

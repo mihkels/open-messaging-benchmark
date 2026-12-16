@@ -268,6 +268,7 @@ prop "$RUN_PROPS" host_arch "$(uname -m)"
 prop "$RUN_PROPS" case_timeout_seconds "$CASE_TIMEOUT"
 
 CURRENT_PROJECT=""
+CURRENT_STACK=""
 CURRENT_CHILD=""
 RUNNER_BUILD_PID=""
 INTERRUPTED=0
@@ -278,8 +279,8 @@ compose() {
         echo "No Compose stack files are configured for $CURRENT_PROJECT" >&2
         return 1
     fi
-    if [ "$1" = up ] && [ "$STACK_FILTER" = kafka-rs ]; then
-        # The dedicated Rust run already built both workers' shared image.
+    if [ "$1" = up ] && [ "$CURRENT_STACK" = kafka-rs ]; then
+        # The kafka-rs worker image was already built before stack startup.
         shift
         set -- up --no-build "$@"
     fi
@@ -518,20 +519,10 @@ cp "$SUITE_DIR/runner/Dockerfile" "$IMAGE_CONTEXT/Dockerfile"
 # The non-root user in the build must be able to read the mounted archive.
 install -m 644 "$TARBALL" "$IMAGE_CONTEXT/openmessaging-benchmark-bin.tar.gz" \
     || preflight_fail "Could not stage the runner distribution"
-# Keep the timeout loop in this shell so on_interrupt can signal both Docker
-# processes directly. Multi-stack runs build the Rust image on demand.
+# Build the runner image first because the kafka-rs worker image layers the Rust driver bundle on top of it.
+export OMB_E2E_IMAGE="$IMAGE"
 docker build -t "$IMAGE" "$IMAGE_CONTEXT" > "$REPORT_DIR/image-build.log" 2>&1 &
 RUNNER_BUILD_PID=$!
-worker_rc=0
-if [ "$INTERRUPTED" = 1 ]; then
-    # A signal may have arrived before the PID assignment.
-    kill -TERM "$RUNNER_BUILD_PID" 2>/dev/null
-elif [ "$STACK_FILTER" = kafka-rs ]; then
-    log "Building the Kafka Rust worker image"
-    run_with_timeout "$STARTUP_TIMEOUT" "$REPORT_DIR/worker-build.log" \
-        docker compose --project-directory "$SUITE_DIR" -f "$SUITE_DIR/stacks/kafka-rs.yaml" build worker-1
-    worker_rc=$?
-fi
 wait "$RUNNER_BUILD_PID"
 runner_rc=$?
 # A trapped signal interrupts Bash's wait before the child has necessarily exited.
@@ -541,12 +532,21 @@ if [ "$INTERRUPTED" = 1 ]; then
     preflight_fail "Image build interrupted"
 fi
 RUNNER_BUILD_PID=""
-[ "$worker_rc" = 0 ] || preflight_fail "Building the Rust worker image failed, see worker-build.log"
 [ "$runner_rc" = 0 ] || preflight_fail "Building the runner image failed, see image-build.log"
+worker_rc=0
+if [ -n "$(selected_cases_for_stack kafka-rs)" ]; then
+    log "Building the Kafka Rust worker image"
+    run_with_timeout "$STARTUP_TIMEOUT" "$REPORT_DIR/worker-build.log" \
+        docker compose --project-directory "$SUITE_DIR" -f "$SUITE_DIR/stacks/kafka-rs.yaml" build worker-1
+    worker_rc=$?
+fi
+if [ "$INTERRUPTED" = 1 ]; then
+    preflight_fail "Image build interrupted"
+fi
+[ "$worker_rc" = 0 ] || preflight_fail "Building the Rust worker image failed, see worker-build.log"
 rm -rf "$IMAGE_CONTEXT"
 prop "$RUN_PROPS" runner_image "$IMAGE $(docker image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null)"
 prop "$RUN_PROPS" runner_java "$(docker run --rm "$IMAGE" java -version 2>&1 | head -n 1)"
-export OMB_E2E_IMAGE="$IMAGE"
 
 # Lists the plugin bundles shipped in the image so the report can verify coverage.
 docker run --rm "$IMAGE" sh -c 'for f in drivers/*/plugin.yaml; do printf "%s|" "$(dirname "$f")"; sed -n "s/^id: *//p" "$f"; done' \
@@ -706,6 +706,7 @@ run_stack() {
         COMPOSE_FILES+=(-f "$SUITE_DIR/stacks/$f")
     done
     CURRENT_PROJECT=$(echo "omb-e2e-$RUN_ID-$stack" | tr 'A-Z' 'a-z')
+    CURRENT_STACK="$stack"
     CURRENT_STACK_DIR="$sdir"
     export OMB_E2E_SUITE_DIR="$SUITE_DIR"
     export OMB_E2E_CASE_DIR="$sdir"

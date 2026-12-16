@@ -296,11 +296,14 @@ def validate_result(case, cdir):
                         bool(e2e) or (result.get("aggregatedEndToEndLatencyAvg") or 0) > 0,
                         "average %.2f ms" % float(result.get("aggregatedEndToEndLatencyAvg") or 0)))
     if str(case.get("stack", "")).endswith("-rs"):
-        # Stacks named *-rs run worker-rs; the result must say so and pass the validity verdict
+        # Stacks named *-rs run Rust drivers under omb-sdk; the result must say so and pass the validity verdict
         metadata = result.get("metadata") if isinstance(result.get("metadata"), dict) else {}
         runtime, client = metadata.get("workerRuntime"), metadata.get("workerClient")
-        checks.append(check("Rust worker recorded", runtime == "rust" and isinstance(client, str) and bool(client),
-                            "workerRuntime %s, workerClient %s" % (runtime, client)))
+        sdk = metadata.get("workerSdk")
+        sdk_ok = sdk is None or (isinstance(sdk, str) and sdk.startswith("rust "))
+        checks.append(check("Rust worker recorded",
+                            runtime == "rust" and isinstance(client, str) and bool(client) and sdk_ok,
+                            "workerRuntime %s, workerSdk %s, workerClient %s" % (runtime, sdk, client)))
         validity = result.get("validity") if isinstance(result.get("validity"), dict) else {}
         status = validity.get("status")
         checks.append(check("Run valid", status in ("valid", "warning"), "validity %s" % status))

@@ -1315,3 +1315,66 @@ fn port_file_is_published_by_rename() {
     std::fs::write(&port_file, "7070").unwrap();
     assert_eq!(std::fs::metadata(&port_file).unwrap().ino(), direct);
 }
+
+#[tokio::test]
+async fn loopback_delay_millis_reflected_in_end_to_end_latency() {
+    // SEM-LAT-05: delayMillis runs after publish_millis is captured, so end-to-end latency includes it.
+    let (app, _, token) = make_app(LoopbackDriver::new());
+    let yaml = "driver: loopback\nmode: sync\ndelayMillis: 25\n";
+    assert_eq!(
+        http_call(&app, authed_post("/initialize-driver", &token, "application/yaml", yaml)).await.0,
+        StatusCode::OK
+    );
+    let (_, _, t_body) = http_call(
+        &app,
+        authed_post(
+            "/create-topics",
+            &token,
+            "application/json",
+            r#"{"numberOfTopics":1,"numberOfPartitionsPerTopic":1}"#,
+        ),
+    )
+    .await;
+    let topics: Vec<String> = serde_json::from_str(&t_body).unwrap();
+    let sub_body = serde_json::to_string(&ConsumerAssignment {
+        topics_subscriptions: vec![TopicSubscription { topic: topics[0].clone(), subscription: "s".into() }],
+        verify_delivery: false,
+        partition_telemetry: false,
+        shared_subscriptions: false,
+    })
+    .unwrap();
+    assert_eq!(
+        http_call(&app, authed_post("/create-consumers", &token, "application/json", sub_body)).await.0,
+        StatusCode::OK
+    );
+    let prod_body = serde_json::to_string(&vec![topics[0].clone()]).unwrap();
+    assert_eq!(
+        http_call(&app, authed_post("/create-producers", &token, "application/json", prod_body)).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(http_call(&app, authed_post("/reset-stats", &token, "application/json", "{}")).await.0, StatusCode::OK);
+
+    let payload_b64 = STANDARD.encode([0x22u8; 32]);
+    let start_body = format!(r#"{{"payloadData":["{payload_b64}"],"publishRate":40.0,"keyDistributorType":"NO_KEY"}}"#);
+    assert_eq!(
+        http_call(&app, authed_post("/start-load", &token, "application/json", start_body)).await.0,
+        StatusCode::OK
+    );
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert_eq!(
+        http_call(&app, authed_post("/set-phase", &token, "application/json", "\"DELIVERY_DRAIN\"")).await.0,
+        StatusCode::OK
+    );
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    let (_, _, lat_body) = http_call(&app, authed_get("/cumulative-latencies", &token)).await;
+    let latencies: CumulativeLatencies = serde_json::from_str(&lat_body).unwrap();
+    let e2e = decode_histogram(&latencies.end_to_end_latency).unwrap();
+    assert!(!e2e.is_empty(), "expected end-to-end latency samples");
+    assert!(
+        e2e.min() >= 20_000,
+        "expected end-to-end latency >= 20ms (20000us) for delayMillis=25, got {}us",
+        e2e.min()
+    );
+    assert_eq!(http_call(&app, authed_post("/stop-all", &token, "application/json", "{}")).await.0, StatusCode::OK);
+}

@@ -80,7 +80,8 @@ check framework,drivers all true false drivers/java/a-removed-driver/pom.xml
 
 check '' '' false false README.md docs/index.md drivers/java/redis/README.md
 check '' '' false false deployment/a.yaml docker/Dockerfile docker-bake.hcl
-check '' '' false false worker-rs/src/main.rs sdk/rust/Cargo.toml sdk/go/go.mod
+check '' '' false false drivers/rust/kafka/src/main.rs drivers/go/nats/main.go sdk/rust/Cargo.toml sdk/go/go.mod
+check framework '' false false drivers/rust/kafka/configuration/kafka-rs.yaml
 check framework '' false false sdk/rust/tests/clause_coverage.rs
 check framework '' false false sdk/go/loopback/driver_test.go
 check '' '' false false .github/workflows/docs.yml examples/external-driver-plugin/pom.xml

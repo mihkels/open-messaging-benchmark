@@ -343,10 +343,14 @@ runs both the Testcontainers and Docker Compose end-to-end suites in GitHub Acti
   tracking issue.
 - **Pull requests to `main`:** Selects only the affected lanes from the changed paths (delegating to
   `.github/scripts/changed-areas.sh` alongside rules for `e2e-tests/`, `worker-rs/`, and `e2e.yml`).
-  For example, a change in `drivers/java/rabbitmq/` runs only `RabbitMqE2eIT,RabbitMq41E2eIT` and the
+  For example, a runtime change in `drivers/java/rabbitmq/` runs only `RabbitMqE2eIT,RabbitMq41E2eIT` and the
   `rabbitmq` Compose cases; a change in `drivers/java/kafka/` also includes dependent `kop`; a
-  change in `sdk/java/`, `framework/`, or `e2e.yml` runs the full matrix; documentation-only
-  changes skip both suites.
+  runtime change in `sdk/java/` or `framework/`, or a change to `e2e.yml`, runs the full matrix.
+  Documentation and [isolated Java unit tests](building-the-project.md#continuous-integration)
+  skip both suites. The first selected stack with a contract and other cases runs its first
+  contract separately, for example `Compose (contract-kafka)`. Its remaining cases run in parallel
+  as `Compose (kafka)`. Both jobs use the same distribution and upload separate reports.
+  A passing contract gives early feedback while the rest of the suite runs.
 - **Manual dispatch (`workflow_dispatch`):** Accepts `suite` (`all`, `testcontainers`, or `compose`)
   and an optional `driver` filter to run a single driver on demand.
 

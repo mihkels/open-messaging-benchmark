@@ -337,18 +337,29 @@ for d in "${known_drivers[@]}"; do
     fi
 done
 
-cases_for_stack() {
-    local target="$1" result="" row id rest stack
+# Give the first selected contract its own PR result when it would otherwise
+# wait for regressions. Limit the extra broker startup to one per pull request.
+split_contract=false
+add_compose_stack() {
+    local target="$1" cases="" row id stack kind contract=""
     for row in "${case_rows[@]}"; do
-        id=${row%%|*}
-        rest=${row#*|}
-        rest=${rest#*|}
-        stack=${rest%%|*}
-        if [[ "$stack" == "$target" ]]; then
-            result=$(append_unique "$result" "$id")
+        IFS='|' read -r id _ stack kind _ <<< "$row"
+        [[ "$stack" == "$target" ]] || continue
+        if [[ "$event" == pull_request && "$split_contract" == false && "$kind" == contract && -z "$contract" ]]; then
+            contract=$id
+        else
+            cases=$(append_unique "$cases" "$id")
         fi
     done
-    printf '%s' "$result"
+    if [[ -n "$contract" && -n "$cases" ]]; then
+        compose_items+=("{\"name\":\"contract-$target\",\"stack\":\"$target\",\"cases\":\"$contract\"}")
+        split_contract=true
+    elif [[ -n "$contract" ]]; then
+        cases=$contract
+    fi
+    if [[ -n "$cases" ]]; then
+        compose_items+=("{\"name\":\"$target\",\"stack\":\"$target\",\"cases\":\"$cases\"}")
+    fi
 }
 
 stacks_for_plugin() {
@@ -442,6 +453,15 @@ else
                 | docker/select-drivers.sh | docker/drivers.txt)
                 select_all_tc=true
                 select_all_compose=true
+                ;;
+            drivers/java/*/src/test/java/*.java)
+                # Maven still verifies the driver and its dependents. Fall back for
+                # deleted modules or a nested path outside the module's test tree.
+                module=${path#drivers/java/}
+                module=${module%%/*}
+                if [[ ! -f "$REPO_ROOT/drivers/java/$module/pom.xml" || "$path" != "drivers/java/$module/src/test/java/"* ]]; then
+                    non_e2e_paths+=("$path")
+                fi
                 ;;
             worker-rs/*)
                 if stack_is_runnable "kafka-rs"; then
@@ -560,10 +580,7 @@ if [[ "$suite" != "testcontainers" ]]; then
         stack=${row%%|*}
         stack_is_runnable "$stack" || continue
         if [[ "$select_all_compose" == "true" ]] || contains_item "$selected_compose_stacks" "$stack"; then
-            cases=$(cases_for_stack "$stack")
-            if [[ -n "$cases" ]]; then
-                compose_items+=("{\"name\":\"$stack\",\"stack\":\"$stack\",\"cases\":\"$cases\"}")
-            fi
+            add_compose_stack "$stack"
         fi
     done
 fi

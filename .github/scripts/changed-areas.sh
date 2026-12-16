@@ -58,6 +58,13 @@ while IFS= read -r path; do
         .github/workflows/pr-build-and-test.yml | .github/scripts/*changed-areas.sh) build_everything ;;
         .github/*) ;;
 
+        # Only test sources in the default reactors. Keep shared protocol fixtures,
+        # opt-in modules and unknown paths on their normal build paths.
+        sdk/java/sdk-java/src/test/java/*.java | sdk/java/worker-protocol/src/test/java/*.java \
+            | sdk/java/metrics-otlp/src/test/java/*.java | sdk/java/architecture-rules/src/test/java/*.java)
+            sdk=true ;;
+        framework/benchmark-framework/src/test/java/*.java | framework/tool/src/test/java/*.java)
+            framework=true ;;
         sdk/java/*) build_everything ;;
         framework/* | bin/*) framework=true distribution=true performance=true ;;
         # YamlValidationTest reads these

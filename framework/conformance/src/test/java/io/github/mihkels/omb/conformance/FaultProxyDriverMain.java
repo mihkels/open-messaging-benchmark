@@ -214,6 +214,16 @@ public final class FaultProxyDriverMain {
                         request.header(header, value);
                     }
                 }
+                // "skip" answers an empty 200 without forwarding, so the driver never sees the request
+                int pending = calls.getOrDefault(method + " " + path, new AtomicInteger()).get() + 1;
+                if (faults.stream()
+                        .anyMatch(fault ->
+                                "skip".equals(fault.action())
+                                        && fault.applies(initYaml.get(), inits.get(), method, path, pending))) {
+                    calls.computeIfAbsent(method + " " + path, _ -> new AtomicInteger()).incrementAndGet();
+                    exchange.sendResponseHeaders(200, -1);
+                    return;
+                }
                 HttpResponse<byte[]> response;
                 try {
                     response = client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());

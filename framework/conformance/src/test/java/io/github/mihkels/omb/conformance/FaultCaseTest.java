@@ -52,7 +52,8 @@ class FaultCaseTest {
         REORDERING,
         DROP_STAMP,
         CAPTURE,
-        STATS_ERRORS
+        STATS_ERRORS,
+        PAUSE
     }
 
     static Stream<Arguments> faults() {
@@ -119,6 +120,8 @@ class FaultCaseTest {
                 of(Target.LATENCY, CUMULATIVE + "1|json:/publishDelayLatency=" + histogram(4, 30_000)),
                 of(Target.LATENCY, CUMULATIVE + "1|json:/endToEndLatency=" + empty),
                 of(Target.LATENCY, CUMULATIVE + "1|json:/endToEndLatency=" + histogram(4, 0, 0, 0)),
+                // A no-op pause: delivery keeps flowing, so it never settles while "paused"
+                of(Target.PAUSE, "*|POST /pause-consumers|0|skip"),
                 of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/verifiedSent=1"),
                 of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/delivered=99999"),
                 of(Target.CLEAN_DELIVERY, COUNTERS + "0|json:/duplicated=1"),
@@ -190,6 +193,10 @@ class FaultCaseTest {
             case LATENCY -> assertFails(semantics.checkInDriverStallAndDelayLatency(bundle));
             case CAPTURE -> assertFails(semantics.checkKeysHeadersAndPayloadWeightsCapture(bundle));
             case STATS_ERRORS -> assertFails(semantics.checkResetStatsAndAsyncSendErrors(bundle));
+            case PAUSE ->
+                    assertFails(
+                            semantics.checkPauseResumeBackpressure(
+                                    bundle, ConformanceKit.loopbackYaml(bundle, "mode: sync\n")));
             case CLEAN_DELIVERY ->
                     assertThatThrownBy(() -> semantics.verifyCleanDeliveryAndStamps(bundle))
                             .isInstanceOf(IllegalStateException.class)

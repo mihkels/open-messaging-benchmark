@@ -860,7 +860,7 @@ final class SemanticsSuite {
         }
     }
 
-    private CheckResult checkPauseResumeBackpressure(PluginBundle bundle, String driverYaml) {
+    CheckResult checkPauseResumeBackpressure(PluginBundle bundle, String driverYaml) {
         List<String> clauses = List.of("SEM-MSG-08");
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {

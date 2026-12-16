@@ -15,7 +15,7 @@
 
 # Closes a pull request from an outside contributor unless it closes an open issue in this
 # repository that a maintainer labelled `accepted`. A PR closed this way gets the
-# `no-accepted-issue` label; once its description links an accepted issue, the next `edited` event
+# `no-accepted-issue` label; once its description links an accepted issue, the next scheduled scan
 # reopens it. Maintainers (OWNER, MEMBER, COLLABORATOR) and GitHub Apps installed on the repository
 # (Dependabot, release-please, Copilot) are skipped.
 #
@@ -101,7 +101,7 @@ if [[ -z "$already_commented" ]]; then
   body="$MARKER
 Thanks for the pull request. Pull requests from outside contributors must close an open issue that a maintainer has labelled \`$ACCEPTED_LABEL\`, so this one was closed automatically without review.
 
-- If an accepted issue exists, add \`Closes #<issue>\` to the description. The pull request reopens on its own.
+- If an accepted issue exists, add \`Closes #<issue>\` to the description. The pull request reopens on its own within about 15 minutes.
 - If not, open a bug report, or start a discussion for features and new drivers, and wait for a maintainer to accept it.
 
 See [Before you start]($CONTRIBUTING)."

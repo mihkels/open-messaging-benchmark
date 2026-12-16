@@ -1,35 +1,31 @@
 name: Pull request intake
 
 # Pull requests from outside contributors must close an open issue labelled `accepted`; others are
-# closed with a comment and reopened once the description links an accepted issue. See
+# closed with a comment and reopened once the description links an accepted issue. See ADR 0019,
 # .github/scripts/pr-intake.sh and CONTRIBUTING.md.
 #
-# pull_request_target is needed because fork pull requests get a read-only token under
-# pull_request and could not be commented on or closed. It is safe here: the job checks out only the
-# base branch (the default for this event), never the pull request's code, and reads the pull
-# request through the API.
+# Runs on a schedule instead of on pull request events: GitHub blocks pull_request_target on public
+# repositories by default, and under pull_request a fork's token cannot comment on or close the pull
+# request. The scan runs the workflow and script from main, never checks out pull request code and
+# reads pull requests only through the API.
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] base branch only, PR code is never checked out
-    types:
-      - opened
-      - reopened
-      - edited
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
   intake:
-    # Skip bots and maintainers without starting a runner; pr-intake.sh repeats these checks
-    if: >-
-      github.event.pull_request.user.type != 'Bot'
-      && !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    # Forks have no contributors to check
+    if: github.repository == 'mihkels/open-messaging-benchmark'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: read
@@ -41,9 +37,21 @@ jobs:
           sparse-checkout: .github/scripts
           sparse-checkout-cone-mode: false
 
+      # Open pull requests may need closing; closed ones this check labelled may need reopening.
+      # pr-intake.sh skips maintainers and apps itself.
       - name: Require an accepted issue
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: .github/scripts/pr-intake.sh
+        run: |
+          numbers=$(
+            gh pr list -R "$REPO" --state open --limit 500 --json number --jq '.[].number'
+            gh pr list -R "$REPO" --state closed --label no-accepted-issue --limit 500 --json number --jq '.[].number'
+          )
+          status=0
+          for number in $numbers; do
+            echo "::group::#$number"
+            PR_NUMBER=$number .github/scripts/pr-intake.sh || status=1
+            echo "::endgroup::"
+          done
+          exit $status

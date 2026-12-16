@@ -30,6 +30,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -234,6 +235,16 @@ final class DriverChildProcess implements AutoCloseable {
 
     long pid() {
         return process.pid();
+    }
+
+    long[] processTreePids() {
+        long pid = process.pid();
+        return LongStream.concat(
+                        LongStream.of(pid),
+                        ProcessHandle.of(pid).stream()
+                                .flatMap(ProcessHandle::descendants)
+                                .mapToLong(ProcessHandle::pid))
+                .toArray();
     }
 
     Path workDir() {

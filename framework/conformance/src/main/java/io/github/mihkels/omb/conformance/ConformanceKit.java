@@ -110,4 +110,29 @@ public final class ConformanceKit {
         all.addAll(new SemanticsSuite(validator).runBroker(bundle, driverConfigPath, capabilities));
         return new ConformanceReport("broker", bundle.directory(), info, all);
     }
+
+    /**
+     * Runs the cross-SDK comparison matrix using default options (3 repetitions, strict mode, default
+     * tolerances, all 6 scenarios).
+     *
+     * @param baselineBundle baseline driver bundle directory (Java reference)
+     * @param candidateBundle candidate driver bundle directory
+     * @return aggregated cross-SDK comparison report
+     */
+    public CrossSdkReport compare(Path baselineBundle, Path candidateBundle) {
+        return compare(baselineBundle, candidateBundle, CrossSdkComparison.Options.defaults());
+    }
+
+    /**
+     * Runs the cross-SDK comparison matrix with explicit options.
+     *
+     * @param baselineBundle baseline driver bundle directory (Java reference)
+     * @param candidateBundle candidate driver bundle directory
+     * @param options comparison options
+     * @return aggregated cross-SDK comparison report
+     */
+    public CrossSdkReport compare(
+            Path baselineBundle, Path candidateBundle, CrossSdkComparison.Options options) {
+        return new CrossSdkComparison(validator).compare(baselineBundle, candidateBundle, options);
+    }
 }

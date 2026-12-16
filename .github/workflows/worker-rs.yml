@@ -7,14 +7,12 @@ on:
       - main
     paths:
       - 'worker-rs/**'
-      - 'sdk/java/worker-protocol/**'
+      - 'sdk/java/**'
+      - 'docs/reference/driver-protocol*'
       - 'framework/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/**'
       # Java hot loop outside the worker package: rate limiter, keys, payloads, driver SPI
       - 'framework/benchmark-framework/src/main/java/io/github/mihkels/omb/utils/**'
-      - 'sdk/java/sdk-java/src/main/**'
       - 'framework/performance-harness/**'
-      # The Java loopback driver the cross-worker contract test runs
-      - 'sdk/java/loopback/**'
       # Embedded in a worker-rs test
       - 'drivers/java/kafka/configuration/kafka-exactly-once.yaml'
       - '.github/workflows/worker-rs.yml'
@@ -23,14 +21,12 @@ on:
       - main
     paths:
       - 'worker-rs/**'
-      - 'sdk/java/worker-protocol/**'
+      - 'sdk/java/**'
+      - 'docs/reference/driver-protocol*'
       - 'framework/benchmark-framework/src/main/java/io/github/mihkels/omb/worker/**'
       # Java hot loop outside the worker package: rate limiter, keys, payloads, driver SPI
       - 'framework/benchmark-framework/src/main/java/io/github/mihkels/omb/utils/**'
-      - 'sdk/java/sdk-java/src/main/**'
       - 'framework/performance-harness/**'
-      # The Java loopback driver the cross-worker contract test runs
-      - 'sdk/java/loopback/**'
       # Embedded in a worker-rs test
       - 'drivers/java/kafka/configuration/kafka-exactly-once.yaml'
       - '.github/workflows/worker-rs.yml'

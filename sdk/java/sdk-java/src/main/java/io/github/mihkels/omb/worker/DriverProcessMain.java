@@ -142,12 +142,17 @@ public final class DriverProcessMain {
                 };
         Runtime.getRuntime().addShutdownHook(new Thread(shutdown, "driver-process-shutdown"));
 
-        Path tmp = portFile.resolveSibling(portFile.getFileName() + ".tmp");
-        Files.writeString(tmp, Integer.toString(port), StandardCharsets.US_ASCII);
-        Files.move(tmp, portFile, StandardCopyOption.ATOMIC_MOVE);
+        publishPort(portFile, port);
         log.info("Driver process listening on 127.0.0.1:{}", port);
 
         supervisorMonitor.join();
+    }
+
+    // PROTO-LAUNCH-05: writes a temp sibling, then renames it onto the port file in one step
+    static void publishPort(Path portFile, int port) throws IOException {
+        Path tmp = portFile.resolveSibling(portFile.getFileName() + ".tmp");
+        Files.writeString(tmp, Integer.toString(port), StandardCharsets.US_ASCII);
+        Files.move(tmp, portFile, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /**

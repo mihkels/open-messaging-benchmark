@@ -16,6 +16,7 @@ package io.github.mihkels.omb.performance;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver;
 import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.worker.BearerTokenAuth;
 import io.github.mihkels.omb.worker.HttpWorkerClient;
@@ -108,7 +109,7 @@ class CrossWorkerContractTest {
         Files.writeString(
                 driver,
                 "name: synthetic\ndriver: synthetic\ndriverClass: "
-                        + SyntheticDriver.class.getName()
+                        + LoopbackBenchmarkDriver.class.getName()
                         + "\nmode: sync\n");
 
         Measurement java = measureJava(driver);

@@ -16,6 +16,8 @@ package io.github.mihkels.omb.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mihkels.omb.Workload;
+import io.github.mihkels.omb.conformance.FunctionalSmoke;
+import io.github.mihkels.omb.conformance.SmokeResult;
 import io.github.mihkels.omb.worker.ProcessWorker;
 import java.nio.file.Path;
 import org.junit.jupiter.api.extension.ExtendWith;

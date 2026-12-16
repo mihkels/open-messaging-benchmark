@@ -198,3 +198,53 @@ func TestLoopbackBundleSubprocessHandshakeAndStdinEOF(t *testing.T) {
 		t.Fatalf("process did not exit within 5s after stdin EOF (stderr=%s)", stderr.String())
 	}
 }
+
+// PROTO-LAUNCH-05: a rename replaces the file a reader may hold with a new one, while a direct
+// write rewrites the same file in place, where a reader can see it partial.
+func TestWritePortAtomicRenamesATempFileOntoThePortFile(t *testing.T) {
+	dir := t.TempDir()
+	portFile := filepath.Join(dir, "port")
+	if err := omb.WritePortAtomic(portFile, 8080); err != nil {
+		t.Fatal(err)
+	}
+	assertPortFile(t, portFile, "8080")
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "port" {
+		t.Fatalf("expected only the port file, got %v (%v)", entries, err)
+	}
+
+	before := statFile(t, portFile)
+	if err := omb.WritePortAtomic(portFile, 9090); err != nil {
+		t.Fatal(err)
+	}
+	assertPortFile(t, portFile, "9090")
+	if os.SameFile(before, statFile(t, portFile)) {
+		t.Fatal("port file was rewritten in place instead of replaced by a rename")
+	}
+
+	// Negative case: an in-place write keeps the file identity this test rejects
+	direct := statFile(t, portFile)
+	if err := os.WriteFile(portFile, []byte("7070"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(direct, statFile(t, portFile)) {
+		t.Fatal("expected a direct write to keep the file identity")
+	}
+}
+
+func assertPortFile(t *testing.T, portFile, want string) {
+	t.Helper()
+	got, err := os.ReadFile(portFile)
+	if err != nil || string(got) != want {
+		t.Fatalf("port file = %q (%v), want %q", got, err, want)
+	}
+}
+
+func statFile(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}

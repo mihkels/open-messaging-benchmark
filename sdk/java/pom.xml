@@ -32,6 +32,7 @@
         <module>metrics-otlp</module>
         <module>worker-protocol</module>
         <module>sdk-java</module>
+        <module>loopback</module>
     </modules>
     <properties>
         <sonar.projectKey>mihkels_open-messaging-benchmark_sdk-java</sonar.projectKey>
@@ -77,6 +78,11 @@
                 <groupId>com.networknt</groupId>
                 <artifactId>json-schema-validator</artifactId>
                 <version>${json.schema.validator.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.mihkels.omb</groupId>
+                <artifactId>loopback</artifactId>
+                <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.mihkels.omb</groupId>

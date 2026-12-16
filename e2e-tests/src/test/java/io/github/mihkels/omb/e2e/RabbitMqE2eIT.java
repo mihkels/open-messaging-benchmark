@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import io.github.mihkels.omb.Workload;
+import io.github.mihkels.omb.conformance.SmokeResult;
 import io.github.mihkels.omb.driver.ConsumerCallback;
 import io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver;
 import java.io.IOException;

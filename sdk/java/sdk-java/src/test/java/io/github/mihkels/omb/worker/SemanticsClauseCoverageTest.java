@@ -56,8 +56,6 @@ class SemanticsClauseCoverageTest {
                     "NO_KEY absence verified via loopback captureFile in conformance (#633)",
                     "PROTO-LAUNCH-04",
                     "127.0.0.1 ephemeral port bind verified via child process in conformance (#633)",
-                    "PROTO-LAUNCH-05",
-                    "Atomic port-file temp+rename handshake verified via child process in conformance (#633)",
                     "PROTO-LAUNCH-06",
                     "Stdin EOF clean exit status 0 verified via child process in conformance (#633)");
 

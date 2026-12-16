@@ -658,7 +658,17 @@ async fn loopback_sync_capture_delivery_verify_pause_drain_and_faults() {
         http_call(&app, authed_post("/adjust-publish-rate", &token, "application/json", "500.0")).await;
     assert_eq!(status, StatusCode::OK);
 
-    tokio::time::sleep(Duration::from_millis(120)).await;
+    // A slot parked under the clamped 1 ops/s schedule may finish before the 500 ops/s one takes
+    // over, so wait for progress instead of a fixed interval
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let (_, _, body) = http_call(&app, authed_get("/counters-stats", &token)).await;
+        let progress: CountersStats = serde_json::from_str(&body).unwrap();
+        if progress.verified_sent >= 6 || Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 
     // SEM-MSG-08: pause consumers, wait briefly, then resume
     let (status, _, _) = http_call(&app, authed_post("/pause-consumers", &token, "application/json", "{}")).await;
@@ -1280,4 +1290,28 @@ fn loopback_async_queue_full_counts_send_error_and_pause_blocks_after_recording(
     let _ = stats;
     assert!(errs.load(Ordering::Relaxed) > 0, "expected queue-full rejections");
     assert!(oks.load(Ordering::Relaxed) > 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn port_file_is_published_by_rename() {
+    // PROTO-LAUNCH-05: a rename replaces the file a reader may hold with a new inode, while a direct
+    // write rewrites the same inode in place, where a reader can see it partial
+    use std::os::unix::fs::MetadataExt;
+    let dir = TempDir::new("omb-rust-port");
+    let port_file = dir.path().join("port");
+    omb_sdk::launch::write_port_atomic(&port_file, 8080).unwrap();
+    assert_eq!(std::fs::read_to_string(&port_file).unwrap(), "8080");
+    let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("port")]);
+
+    let before = std::fs::metadata(&port_file).unwrap().ino();
+    omb_sdk::launch::write_port_atomic(&port_file, 9090).unwrap();
+    assert_eq!(std::fs::read_to_string(&port_file).unwrap(), "9090");
+    assert_ne!(std::fs::metadata(&port_file).unwrap().ino(), before);
+
+    // Negative case: an in-place write keeps the inode this test rejects
+    let direct = std::fs::metadata(&port_file).unwrap().ino();
+    std::fs::write(&port_file, "7070").unwrap();
+    assert_eq!(std::fs::metadata(&port_file).unwrap().ino(), direct);
 }

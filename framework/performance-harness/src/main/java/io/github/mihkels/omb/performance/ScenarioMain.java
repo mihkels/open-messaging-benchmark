@@ -16,6 +16,7 @@ package io.github.mihkels.omb.performance;
 import io.github.mihkels.omb.Workload;
 import io.github.mihkels.omb.WorkloadGenerator;
 import io.github.mihkels.omb.driver.Failures;
+import io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver;
 import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.worker.DistributedWorkersEnsemble;
 import io.github.mihkels.omb.worker.HttpWorkerClient;
@@ -172,7 +173,7 @@ public final class ScenarioMain {
             Map<String, Object> config = new LinkedHashMap<>();
             config.put("name", "framework-fixture");
             config.put("driver", "synthetic");
-            config.put("driverClass", SyntheticDriver.class.getName());
+            config.put("driverClass", LoopbackBenchmarkDriver.class.getName());
             config.put("mode", scenario.mode());
             config.put("queueCapacity", scenario.queueCapacity());
             config.put("threads", scenario.threads());

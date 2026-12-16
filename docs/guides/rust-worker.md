@@ -77,13 +77,14 @@ connections. It serves HTTP/1.1 and h2c on one port, as the coordinator expects.
 
 ## Loopback driver
 
-The built-in driver is the equivalent of the `SyntheticDriver` of `performance-harness`. Either
-`driverClass: io.github.mihkels.omb.performance.SyntheticDriver` or `driverClass: synthetic`
-selects it, so one driver file runs against both workers:
+The built-in driver is the equivalent of the Java SDK's `LoopbackBenchmarkDriver`.
+`driverClass: io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver`, the former
+`io.github.mihkels.omb.performance.SyntheticDriver`, or `driverClass: synthetic` selects it, so one
+driver file runs against both workers:
 
 ```yaml
 name: synthetic
-driverClass: io.github.mihkels.omb.performance.SyntheticDriver
+driverClass: io.github.mihkels.omb.loopback.LoopbackBenchmarkDriver
 mode: sync
 # For consumer-only workers of a distributed run: an independent receive stream at this rate
 receiveRate: 0

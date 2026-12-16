@@ -437,15 +437,16 @@ dependents. These files alone do not trigger image builds or broker tests. Test 
 shared protocol fixtures) and the opt-in performance harness keep the rules below. For mixed changes,
 CI combines the checks for every changed path in the pull request.
 
-|                                                     Changed path                                                      |                                      Builds                                      |
-|-----------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| `drivers/java/<name>/**`                                                                                              | That driver and the drivers that depend on it (`kop` needs `kafka` and `pulsar`) |
-| `drivers/java/<name>/configuration/*.yaml`, `drivers/java/<name>/pom.xml`, `workloads/`, `payload/`, `local-test/`    | Also the framework, whose tests read them                                        |
-| `drivers/java/pom.xml`                                                                                                | Every driver, and the distribution                                               |
-| `framework/**`, `bin/**`                                                                                              | The framework and the distribution                                               |
-| `docs/reference/**`                                                                                                   | The SDK and the framework, whose tests read the protocol documents and schemas   |
-| Other docs and Markdown, `deployment/`, `docker/`, `worker-rs/`, `sdk/rust/`, `sdk/go/`, `examples/`, other workflows | No root                                                                          |
-| Anything else, such as `sdk/java/**`, the top `pom.xml`, `etc/`, `mise.toml`, `package/`, `e2e-tests/`                | Everything                                                                       |
+|                                                             Changed path                                                             |                                      Builds                                      |
+|--------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `drivers/java/<name>/**`                                                                                                             | That driver and the drivers that depend on it (`kop` needs `kafka` and `pulsar`) |
+| `drivers/java/<name>/configuration/*.yaml`, `drivers/java/<name>/pom.xml`, `workloads/`, `payload/`, `local-test/`                   | Also the framework, whose tests read them                                        |
+| `drivers/java/pom.xml`                                                                                                               | Every driver, and the distribution                                               |
+| `framework/**`, `bin/**`                                                                                                             | The framework and the distribution                                               |
+| `docs/reference/**`                                                                                                                  | The SDK and the framework, whose tests read the protocol documents and schemas   |
+| `sdk/rust/tests/*.rs`, `sdk/go/*_test.go`                                                                                            | The framework, whose clause traceability test reads them                         |
+| Other docs and Markdown, `deployment/`, `docker/`, `worker-rs/`, other `sdk/rust/` and `sdk/go/` files, `examples/`, other workflows | No root                                                                          |
+| Anything else, such as `sdk/java/**`, the top `pom.xml`, `etc/`, `mise.toml`, `package/`, `e2e-tests/`                               | Everything                                                                       |
 
 [`.github/scripts/changed-areas.sh`](https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/scripts/changed-areas.sh)
 holds these rules, and `test-changed-areas.sh` next to it checks them. A path no rule knows builds

@@ -351,7 +351,8 @@ jobs:
             done
             docker run --rm "$image" sh -c "$check_script"
             test "$(docker run --rm "$image" sh -c 'ls drivers | grep -c "^driver-"')" -eq $((expected_total + 1))
-            test "$(docker run --rm "$image" sh -c 'find drivers/java -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l')" -eq "$expected_java"
+            # The runtime image has no find (findutils)
+            test "$(docker run --rm "$image" sh -c 'ls -d drivers/java/*/ 2>/dev/null | wc -l')" -eq "$expected_java"
           }
 
           check_image omb-check:dist "$DRIVERS"

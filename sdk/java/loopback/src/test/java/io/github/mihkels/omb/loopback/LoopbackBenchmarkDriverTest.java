@@ -668,40 +668,72 @@ class LoopbackBenchmarkDriverTest {
     }
 
     /*
-     * Full windows reach the consumer as consecutive runs of `window` deliveries, each reversed. A
-     * producer adds its sequences in order, so within a run its sequences descend, and every sequence
-     * of a later run exceeds every sequence of an earlier run; batches flushed out of drain order
-     * break the second rule even when the lag stays under one window.
+     * Each delivered batch is a reversed, contiguous slice of drain order, so a producer's sequences in
+     * one batch form a contiguous descending range of at most `window` values, and its batches ascend
+     * without gaps. Batch boundaries are inferred per producer from the ascents, so idle-flushed partial
+     * windows cannot cause a false failure.
      */
     private static @Nullable String batchOrderViolation(List<long[]> deliveries, int window) {
-        Map<Long, Long> previousRunMax = new HashMap<>();
-        for (int start = 0; start < deliveries.size(); start += window) {
-            Map<Long, Long> runMax = new HashMap<>();
-            Map<Long, Long> lastInRun = new HashMap<>();
-            for (long[] delivery :
-                    deliveries.subList(start, Math.min(start + window, deliveries.size()))) {
-                long producer = delivery[0];
-                long seq = delivery[1];
-                Long last = lastInRun.put(producer, seq);
-                if (last != null && seq >= last) {
-                    return "run at " + start + ": producer " + producer + " seq " + seq + " after " + last;
+        // producer -> {top, bottom, base}: the current descending run and the next sequence it must end
+        // at
+        Map<Long, long[]> runs = new HashMap<>();
+        for (long[] delivery : deliveries) {
+            long producer = delivery[0];
+            long seq = delivery[1];
+            long[] run = runs.get(producer);
+            if (run != null && seq == run[1] - 1) {
+                if (run[0] - seq >= window) {
+                    return "producer " + producer + " run from " + run[0] + " exceeds the window at " + seq;
                 }
-                Long earlier = previousRunMax.get(producer);
-                if (earlier != null && seq <= earlier) {
-                    return "run at "
-                            + start
-                            + ": producer "
-                            + producer
-                            + " seq "
-                            + seq
-                            + " after earlier run reached "
-                            + earlier;
-                }
-                runMax.merge(producer, seq, Math::max);
+                run[1] = seq;
+                continue;
             }
-            previousRunMax.putAll(runMax);
+            long base = 0;
+            if (run != null) {
+                if (run[1] != run[2]) {
+                    return "producer " + producer + " run " + run[0] + ".." + run[1] + " misses " + run[2];
+                }
+                base = run[0] + 1;
+            }
+            if (seq < base) {
+                return "producer " + producer + " seq " + seq + " after a batch reached " + (base - 1);
+            }
+            runs.put(producer, new long[] {seq, seq, base});
+        }
+        for (Map.Entry<Long, long[]> entry : runs.entrySet()) {
+            long[] run = entry.getValue();
+            if (run[1] != run[2]) {
+                return "producer "
+                        + entry.getKey()
+                        + " last run "
+                        + run[0]
+                        + ".."
+                        + run[1]
+                        + " misses "
+                        + run[2];
+            }
         }
         return null;
+    }
+
+    @Test
+    void batchOrderViolationAcceptsPartialWindowsAndRejectsSwappedBatches() {
+        // Producer 1 interleaves; a partial idle-flushed window {2} sits between full windows
+        List<long[]> valid =
+                List.of(
+                        new long[] {0, 1},
+                        new long[] {1, 0},
+                        new long[] {0, 0},
+                        new long[] {0, 2},
+                        new long[] {0, 4},
+                        new long[] {1, 1},
+                        new long[] {0, 3});
+        assertThat(batchOrderViolation(valid, 3)).isNull();
+        List<long[]> swapped =
+                List.of(new long[] {0, 3}, new long[] {0, 2}, new long[] {0, 1}, new long[] {0, 0});
+        assertThat(batchOrderViolation(swapped, 2)).contains("exceeds the window");
+        List<long[]> gap = List.of(new long[] {0, 1}, new long[] {0, 3}, new long[] {0, 2});
+        assertThat(batchOrderViolation(gap, 2)).contains("misses 0");
     }
 
     @ParameterizedTest

@@ -60,9 +60,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # Restores the tools "Build and test" caches on main (same list and prefix), so runs do not all
+      # download Maven from Central at once and get 429
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          install_args: java http:maven ${{ matrix.sdk }}
+          install_args: java http:maven python
+          cache_save: false
+          cache_key_prefix: mise-v1-jvm
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: ${{ matrix.sdk }}
           cache: false
 
       - name: Restore Maven repository

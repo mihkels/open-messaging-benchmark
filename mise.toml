@@ -12,6 +12,10 @@
 # limitations under the License.
 #
 
+[settings]
+# Maven Central answers bursts of CI downloads with 429; the default 3 retries give up within seconds
+http_retries = 8
+
 [tools]
 java = "27"
 # From Maven Central: the default backend downloads from archive.apache.org, which throttles CI

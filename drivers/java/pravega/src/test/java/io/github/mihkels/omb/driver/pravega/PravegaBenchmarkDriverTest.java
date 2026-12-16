@@ -190,8 +190,13 @@ class PravegaBenchmarkDriverTest {
                         }
                     });
             assertThat(closing.await(5, TimeUnit.SECONDS)).isTrue();
-            closeThread.get().interrupt();
+            // Interrupt only once close() waits for the creation, so nothing before the wait consumes it
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (closeThread.get().getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+            }
+            assertThat(closeThread.get().getState()).isEqualTo(Thread.State.WAITING);
+            closeThread.get().interrupt();
             while (closeThread.get().isInterrupted() && System.nanoTime() < deadline) {
                 LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
             }

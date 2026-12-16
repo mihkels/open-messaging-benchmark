@@ -31,7 +31,13 @@
           "path": "sdk/rust/Cargo.lock",
           "jsonpath": "$.package[?(@.name.value=='omb-sdk')].version"
         },
-        { "type": "generic", "path": "sdk/go/driver.go" }
+        { "type": "generic", "path": "sdk/go/driver.go" },
+        { "type": "generic", "path": "drivers/rust/kafka/Cargo.toml" },
+        {
+          "type": "toml",
+          "path": "drivers/rust/kafka/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='omb-sdk')].version"
+        }
       ]
     }
   }

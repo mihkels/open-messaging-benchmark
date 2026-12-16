@@ -878,10 +878,11 @@ final class SemanticsSuite {
                             KeyDistributorType.NO_KEY,
                             null,
                             true));
-            // SEM-MSG-08: the first load message to arrive is recorded, then delivery blocks
+            // SEM-MSG-08: the first load message to arrive is recorded, then delivery blocks. Counted by
+            // delivered, which only stamped load messages raise, so a late readiness probe cannot pass
             awaitCounters(
                     client,
-                    s -> s.messagesReceived() > beforePause.messagesReceived(),
+                    s -> s.delivered() > beforePause.delivered(),
                     SETTLE_TIMEOUT,
                     "a load message recorded while consumers are paused");
             // Concurrent callbacks may each record one arrival before blocking, so require delivery

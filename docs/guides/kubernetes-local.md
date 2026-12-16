@@ -172,7 +172,7 @@ multi-platform image. Published images are multi-platform.
   with `mise run k8s:down <stack>`. Docker needs about 8 GB of memory for the larger stacks.
 - **Pods are `OOMKilled` or restart during a case**: the kind nodes report the whole Docker VM
   memory as their own, so Kubernetes does not see other containers. Stop other containers, such as
-  the `local-test` Compose stack (`docker compose -f local-test/docker-compose.yaml down`), or give
+  the Quickstart Compose stack (`docker compose -f examples/quickstart/docker-compose.yaml down`), or give
   Docker more memory. `k8s:run` lists other running containers before it starts.
 - **A case fails**: read `e2e-tests/target/k8s/<case>/coordinator.log` and the worker logs next to
   it. Run with `OMB_K8S_KEEP=1` to keep the namespace, then use `mise run k8s:logs <stack>`,

@@ -34,7 +34,7 @@ class YamlValidationTest {
     @TempDir Path directory;
 
     static Stream<Path> bundledWorkloads() throws IOException {
-        return yamlFiles("workloads", "local-test/workloads", "e2e-tests/compose/workloads");
+        return yamlFiles("workloads", "e2e-tests/compose/workloads");
     }
 
     static Stream<Path> bundledDrivers() throws IOException {
@@ -49,7 +49,7 @@ class YamlValidationTest {
         }
         return Stream.concat(
                 yamlFiles(directories.toArray(String[]::new)),
-                yamlFiles("local-test/drivers", "e2e-tests/compose/drivers"));
+                yamlFiles("examples/quickstart/drivers", "e2e-tests/compose/drivers"));
     }
 
     @ParameterizedTest
@@ -203,7 +203,8 @@ class YamlValidationTest {
     private static Stream<Path> yamlFiles(String... directories) throws IOException {
         Stream.Builder<Path> files = Stream.builder();
         for (String directory : directories) {
-            try (Stream<Path> listing = Files.list(ROOT.resolve(directory))) {
+            // walk: workloads/ groups its files in subfolders
+            try (Stream<Path> listing = Files.walk(ROOT.resolve(directory))) {
                 listing.filter(path -> path.toString().endsWith(".yaml")).sorted().forEach(files);
             }
         }

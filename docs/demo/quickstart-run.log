@@ -16,7 +16,7 @@
     "messageSizeDistribution" : null,
     "name" : "Simple Workload 1 producer on 1 topic",
     "partitionsPerTopic" : 10,
-    "payloadFile" : "/payload/payload-1Kb.data",
+    "payloadFile" : "payload/payload-1Kb.data",
     "producerRate" : 500,
     "producersPerTopic" : 1,
     "randomBytesRatio" : 0.0,
@@ -38,7 +38,7 @@
 20:59:21.382 [main] INFO WorkloadGenerator - Waiting for consumers to be ready
 20:59:21.548 [main] INFO WorkloadGenerator - Waiting for topics to be ready -- Sent: 1, Received: 1
 20:59:21.548 [main] INFO WorkloadGenerator - All consumers are ready
-20:59:21.551 [main] INFO WorkloadGenerator - Prepared 1 payloads from /payload/payload-1Kb.data in 3685.049627 ms
+20:59:21.551 [main] INFO WorkloadGenerator - Prepared 1 payloads from payload/payload-1Kb.data in 3685.049627 ms
 20:59:21.598 [main] INFO WorkloadGenerator - ----- Starting warm-up traffic (1m) ------
 20:59:32.268 [main] INFO WorkloadGenerator - Pub rate   472.8 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   470.9 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  1.9 - 50%:  1.8 - 99%:  4.1 - 99.9%: 31.2 - Max: 32.6 | Pub Delay Latency (us) avg: 364.1 - 50%: 261.0 - 99%: 773.0 - 99.9%: 13229.0 - Max: 23116.0
 20:59:42.810 [main] INFO WorkloadGenerator - Pub rate   508.2 msg/s /  0.5 MB/s | Pub err     0.0 err/s | Cons rate   512.5 msg/s /  0.5 MB/s | Backlog:  0.0 K | Pub Latency (ms) avg:  2.0 - 50%:  1.6 - 99%: 15.9 - 99.9%: 67.8 - Max: 87.0 | Pub Delay Latency (us) avg: 677.4 - 50%: 238.0 - 99%: 6489.0 - 99.9%: 70675.0 - Max: 80421.0

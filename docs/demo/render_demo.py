@@ -52,7 +52,7 @@ HEADER = """{#-
 """
 
 COMMANDS = [
-    "cd local-test && docker compose up -d",
+    "cd examples/quickstart && docker compose up -d",
 ]
 COMPOSE_OUTPUT = [
     " ✔ Container kafka         Started",

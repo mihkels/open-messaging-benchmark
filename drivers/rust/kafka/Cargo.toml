@@ -26,7 +26,7 @@ name = "omb-driver-kafka"
 path = "src/main.rs"
 
 [dependencies]
-omb-sdk = { version = "0.6.0", path = "../../../sdk/rust" }
+omb-sdk = { version = "0.6.0", path = "../../../sdk/rust" } # x-release-please-version
 # librdkafka built from source and linked statically, so /info reports the exact client version
 rdkafka = { version = "0.40", default-features = false, features = ["libz-static", "zstd"] }
 serde = { version = "1", features = ["derive"] }

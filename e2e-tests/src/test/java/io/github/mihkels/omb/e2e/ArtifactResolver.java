@@ -29,6 +29,8 @@ import java.util.HexFormat;
 import java.util.List;
 
 final class ArtifactResolver {
+    private static final int DOWNLOAD_ATTEMPTS = 6;
+
     private ArtifactResolver() {}
 
     static synchronized Path resolve(String name) throws Exception {
@@ -70,14 +72,21 @@ final class ArtifactResolver {
                             .build()) {
                 HttpRequest request =
                         HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(5)).GET().build();
-                HttpResponse<InputStream> response =
-                        client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-                try (InputStream input = response.body()) {
-                    if (response.statusCode() != 200) {
-                        throw new IllegalStateException(
-                                "Downloading " + uri + " failed with HTTP " + response.statusCode());
+                // Maven Central throttles CI runners with 429, so throttling and server errors are retried
+                for (int attempt = 1; ; attempt++) {
+                    HttpResponse<InputStream> response =
+                            client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                    int status = response.statusCode();
+                    try (InputStream input = response.body()) {
+                        if (status == 200) {
+                            Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING);
+                            break;
+                        }
                     }
-                    Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING);
+                    if ((status != 429 && status < 500) || attempt == DOWNLOAD_ATTEMPTS) {
+                        throw new IllegalStateException("Downloading " + uri + " failed with HTTP " + status);
+                    }
+                    Thread.sleep(Duration.ofSeconds(10L * attempt));
                 }
             }
             verify(temporary, checksum);

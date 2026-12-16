@@ -56,7 +56,7 @@ The image runs as a non-root user and `/benchmark` is read-only; results go to `
 
 ## 2. Start the environment
 
-The [`local-test`](https://github.com/mihkels/open-messaging-benchmark/tree/main/local-test)
+The [`examples/quickstart`](https://github.com/mihkels/open-messaging-benchmark/tree/main/examples/quickstart)
 directory contains a Compose file with:
 
 |            Service             |                              Role                              |
@@ -66,15 +66,15 @@ directory contains a Compose file with:
 | `omb-worker-1`, `omb-worker-2` | Benchmark workers serving HTTPS on port 8080                   |
 | `omb-driver`                   | Idle container used to run the coordinator                     |
 
-It mounts `local-test/drivers`, `local-test/workloads` and `local-test/payload` into the
-coordinator container as `/drivers`, `/workloads` and `/payload`.
+It mounts `examples/quickstart/drivers` and the repository's `workloads/` into the coordinator
+container as `/drivers` and `/workloads`. Payload files come from the image's own `payload/`.
 
 The benchmark services use the image `openmessaging-benchmark:local` by default. To use an existing
 Java 27 benchmark image instead of building one, set `OMB_IMAGE` before starting the environment,
 for example `OMB_IMAGE=mihkels/open-messaging-benchmark:<tag> docker compose up -d`.
 
 ```bash
-cd local-test
+cd examples/quickstart
 docker compose up -d
 docker compose ps
 ```
@@ -103,7 +103,7 @@ docker exec -it omb-driver bash -lc \
 ```
 
 The coordinator runs in `/benchmark` inside the container and writes results to `/results`. The workload
-[`simple.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/local-test/workloads/simple.yaml)
+[`simple.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/workloads/simple.yaml)
 publishes 500 messages per second of 1 KiB to one topic with 10 partitions, with one producer and
 one consumer, for a one-minute warm-up followed by three measured minutes.
 
@@ -167,7 +167,7 @@ measured, see [Workloads](../guides/workloads.md).
 docker compose down -v
 ```
 
-Run it from `local-test`. The command removes the containers, the network and Kafka's data.
+Run it from `examples/quickstart`. The command removes the containers, the network and Kafka's data.
 
 ## Next steps
 

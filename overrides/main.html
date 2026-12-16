@@ -14,5 +14,22 @@
   Pages cannot start with YAML front matter because the license header comes first, so the
   home page template is chosen here instead of with "template: home.html". Zensical does not
   expose page.is_homepage, so the home page is matched by its empty URL.
+
+  extra.noindex is set by .github/scripts/publish-docs.sh for every version except latest/,
+  so search engines index one copy of each page.
 -#}
 {% extends ("home.html" if page and page.url == "" else "base.html") %}
+
+{% block extrahead %}
+  {{ super() }}
+  {% if config.extra.noindex %}
+    <meta name="robots" content="noindex">
+  {% endif %}
+{% endblock %}
+
+{% block outdated %}
+  These docs are for an older or unreleased version.
+  {# site.js falls back to the first Docs page of the latest release when this page is not in it;
+     latest/ itself redirects to the landing page. #}
+  <a href="{{ '../' ~ base_url ~ '/latest/' ~ page.url }}" data-omb-latest="{{ '../' ~ base_url ~ '/latest/getting-started/quickstart/' }}">Read this page in the latest release</a>
+{% endblock %}

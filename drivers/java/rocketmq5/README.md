@@ -21,8 +21,7 @@ server and brokers. It can also send delay messages.
 
 - Plugin ID: `rocketmq5`
 - `driverClass`: `io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver`
-- Config: [`rocketmq.yaml`](rocketmq.yaml). The file has the same name as the classic plugin's
-  config, so always use the full path `drivers/java/rocketmq5/rocketmq.yaml`.
+- Config: [`rocketmq5.yaml`](configuration/rocketmq5.yaml).
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/rocketmq5/>
 
@@ -51,7 +50,7 @@ From the repository root (after `package/build-dist.sh`) or from `/benchmark` in
 image:
 
 ```bash
-bin/benchmark --drivers drivers/java/rocketmq5/rocketmq.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/rocketmq5/configuration/rocketmq5.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 ## Smoke check

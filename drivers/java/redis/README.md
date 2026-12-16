@@ -25,7 +25,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/redis.md#local-docker-
 
 - Plugin ID: `redis`
 - `driverClass`: `io.github.mihkels.omb.driver.redis.RedisBenchmarkDriver`
-- Shipped config: [`redis.yaml`](redis.yaml) (`127.0.0.1:6379`)
+- Shipped config: [`redis.yaml`](configuration/redis.yaml) (`127.0.0.1:6379`)
 - Tested with: `redis:7.4-alpine` ([stack file](../../../e2e-tests/compose/stacks/redis.yaml))
 
 ## Prerequisites
@@ -48,7 +48,7 @@ Edit `redisHost` and `redisPort` in `redis.yaml`, then run from the repository r
 `package/build-dist.sh`) or from `/benchmark` in the container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/redis/redis.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/redis/configuration/redis.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):

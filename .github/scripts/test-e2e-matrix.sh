@@ -159,6 +159,11 @@ check_pr "pr rabbitmq" \
     true "rabbitmq" \
     drivers/java/rabbitmq/src/main/java/RabbitMqDriver.java
 
+check_pr "pr rabbitmq example" \
+    true "rabbitmq" \
+    true "rabbitmq" \
+    drivers/java/rabbitmq/configuration/rabbitmq.yaml
+
 out=$(printf '%s\n' drivers/java/rabbitmq/src/main/java/RabbitMqDriver.java | ./e2e-matrix.sh --event pull_request)
 parse_output "$out"
 assert_eq "pr rabbitmq tests" "RabbitMqE2eIT,RabbitMq41E2eIT" "$(json_field_for "$tc_json" rabbitmq tests)"

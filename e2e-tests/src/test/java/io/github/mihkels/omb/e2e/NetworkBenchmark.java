@@ -174,23 +174,22 @@ final class NetworkBenchmark implements AutoCloseable {
     }
 
     void verifyOrderedPayloads(String plugin, String driverClass, Path config) throws Exception {
-        runProbe(plugin, driverClass, List.of(), config, null, false);
+        runProbe(plugin, driverClass, config, null, false);
     }
 
     void verifyOrderedPayloadsAndTimestamps(String plugin, String driverClass, Path config)
             throws Exception {
-        runProbe(plugin, driverClass, List.of(), config, null, true);
+        runProbe(plugin, driverClass, config, null, true);
     }
 
     void verifySelector(String plugin, String driverClass, Path config, String unmatchedConfig)
             throws Exception {
-        runProbe(plugin, driverClass, List.of(), config, unmatchedConfig, false);
+        runProbe(plugin, driverClass, config, unmatchedConfig, false);
     }
 
     private void runProbe(
             String plugin,
             String driverClass,
-            List<String> delegates,
             Path config,
             String unmatchedConfig,
             boolean checkTimestamps)
@@ -210,24 +209,7 @@ final class NetworkBenchmark implements AutoCloseable {
         }
         String configPath = root + "/driver.yaml";
         copy(config, configPath);
-        StringBuilder classpath = new StringBuilder(root).append(":/benchmark/lib/*");
-        List<String> pluginIds = new ArrayList<>();
-        pluginIds.add(plugin);
-        pluginIds.addAll(delegates);
-        for (String id : pluginIds) {
-            if (!id.matches("[a-z0-9-]+")) {
-                throw new IllegalArgumentException("Invalid plugin name: " + id);
-            }
-            String pluginDir = "/benchmark/drivers/driver-" + id;
-            classpath
-                    .append(':')
-                    .append(pluginDir)
-                    .append("/*:")
-                    .append(pluginDir)
-                    .append("/lib/*:")
-                    .append(pluginDir)
-                    .append("/ext/*");
-        }
+        String classpath = root + pluginClasspath(plugin);
         List<String> command =
                 new ArrayList<>(
                         List.of(
@@ -240,7 +222,7 @@ final class NetworkBenchmark implements AutoCloseable {
                         "--add-opens",
                         "java.base/jdk.internal.misc=ALL-UNNAMED",
                         "-cp",
-                        classpath.toString(),
+                        classpath,
                         DriverMessageProbe.class.getName(),
                         driverClass,
                         configPath));
@@ -254,6 +236,23 @@ final class NetworkBenchmark implements AutoCloseable {
         Container.ExecResult result = container.execInContainer(command.toArray(String[]::new));
         requireSuccessfulRun(result.getExitCode(), result.getStdout() + "\n" + result.getStderr());
         log.info("Completed {} driver message probe", plugin);
+    }
+
+    // The same jars in the same order as bin/run.sh, so the probe loads the classes the driver loads
+    private String pluginClasspath(String plugin) throws IOException, InterruptedException {
+        if (!plugin.matches("[a-z0-9-]+")) {
+            throw new IllegalArgumentException("Invalid plugin name: " + plugin);
+        }
+        Container.ExecResult jars =
+                container.execInContainer(
+                        "sh",
+                        "-c",
+                        "set -eu; export LC_ALL=C; cd /benchmark/drivers/driver-"
+                                + plugin
+                                + "; for jar in lib/*.jar ext/*.jar; do "
+                                + "[ -f \"$jar\" ] || continue; printf ':%s' \"$PWD/$jar\"; done");
+        requireSuccessfulRun(jars.getExitCode(), jars.getStdout() + jars.getStderr());
+        return jars.getStdout();
     }
 
     void installJmsDelegate(String delegatePlugin) throws IOException, InterruptedException {

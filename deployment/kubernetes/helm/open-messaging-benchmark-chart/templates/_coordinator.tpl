@@ -12,10 +12,6 @@
 # limitations under the License.
 #
 
-{{- $mode := .Values.coordinator.mode }}
-{{- if not (has $mode (list "interactive" "job")) }}
-{{- fail "coordinator.mode must be interactive or job" }}
-{{- end }}
 {{- define "omb.coordinatorPod" -}}
 metadata:
   labels:
@@ -126,37 +122,4 @@ spec:
   affinity:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-{{- end }}
-{{- if eq $mode "job" }}
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: {{ include "omb.coordinatorName" . }}
-  labels:
-    {{- include "omb.labels" . | nindent 4 }}
-    app.kubernetes.io/component: coordinator
-spec:
-  backoffLimit: {{ .Values.coordinator.job.backoffLimit }}
-  ttlSecondsAfterFinished: {{ .Values.coordinator.job.ttlSecondsAfterFinished }}
-  {{- with .Values.coordinator.job.activeDeadlineSeconds }}
-  activeDeadlineSeconds: {{ . }}
-  {{- end }}
-  template:
-    {{- include "omb.coordinatorPod" . | nindent 4 }}
-{{- else }}
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: {{ include "omb.coordinatorName" . }}
-  labels:
-    {{- include "omb.labels" . | nindent 4 }}
-    app.kubernetes.io/component: coordinator
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      {{- include "omb.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: coordinator
-  template:
-    {{- include "omb.coordinatorPod" . | nindent 4 }}
 {{- end }}

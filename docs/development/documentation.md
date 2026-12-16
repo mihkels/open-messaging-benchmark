@@ -163,7 +163,7 @@ blocks:
 - Do not publish performance numbers or comparisons between systems.
 - State whether paths are relative to the repository root (source checkout) or to the distribution
   directory (`/benchmark` in the container images). Driver YAML files are at
-  `drivers/java/*/*.yaml` in both; the `drivers/driver-*` directories of the distribution are plugin bundles.
+  `drivers/java/*/configuration/*.yaml` in both; the `drivers/driver-*` directories of the distribution are plugin bundles.
 - Each driver page includes **Local Docker Compose** and **Local kind cluster** quickstarts using
   registered contract cases, with prerequisites, results, cleanup and platform restrictions.
   Link both from the driver's README and the [driver index](../drivers/index.md#local-quickstarts).
@@ -273,14 +273,37 @@ The rest of the post.
 ## Publishing
 
 The site is published to <https://mihkels.github.io/open-messaging-benchmark/> by the GitHub Actions
-workflow `.github/workflows/docs.yml`:
+workflow `.github/workflows/docs.yml`. Every release keeps its own copy of the documentation pages, and a
+version selector in the header of those pages switches between them. The landing page and the blog are not
+versioned:
 
-- Pushes to `main` that change `docs/`, `overrides/`, `mkdocs.yml` or the workflow build the site and deploy it to
-  GitHub Pages, together with `llms.txt` at
-  <https://mihkels.github.io/open-messaging-benchmark/llms.txt>. The workflow can also be started manually from the Actions tab; only runs on `main`
-  deploy the site.
+|      Path       |                                      Content                                      |
+|-----------------|-----------------------------------------------------------------------------------|
+| `latest/`       | The newest release. The only copy search engines index                            |
+| `X.Y.Z/`        | Every release from 0.7.0 on                                                       |
+| `dev/`          | `main`, not released yet                                                          |
+| `versions.json` | The list the version selector reads                                               |
+| `/`, `blog/`    | The landing page and the blog, built from `main` without a version selector       |
+| Any other path  | Redirects to the same page under `latest/`, so links from before 0.7.0 still work |
+
+- A release tag `vX.Y.Z` builds that release into `X.Y.Z/`, and into `latest/` when it is the newest release.
+  Release docs do not change after the tag.
+- Pushes to `main` that change `docs/`, `overrides/`, `mkdocs.yml` or the workflow rebuild `dev/`, the landing
+  page and the blog. Documentation pages outside `latest/` show a banner that points to the same page in the
+  latest release and carry `noindex`. The copies of the landing page and blog inside each version redirect to
+  the root ones.
+- `extra.scope` in `mkdocs.yml` keeps cookie consent and the colour scheme for the whole site, so they carry
+  over between versions.
+- Each version also has its own `llms.txt`, for example
+  <https://mihkels.github.io/open-messaging-benchmark/latest/llms.txt>.
+- The workflow can be started manually from the Actions tab: on `main` it rebuilds `dev/`, on a release tag it
+  rebuilds that release.
 - Pull requests to `main` that change those paths only build the site, so broken links and
   navigation errors are reported before a merge, but nothing is deployed.
+
+All versions are kept in the `gh-pages` branch, which `.github/scripts/publish-docs.sh` updates and the workflow
+force-pushes as a single commit. GitHub Pages deploys that branch from `main` runs only, so a release run asks
+`main` to deploy after it pushes. Do not edit `gh-pages` by hand.
 
 `site_url`, `repo_url` and `edit_uri` in `mkdocs.yml` point at this repository, so the "Edit this page" action
 opens the page on the `main` branch.

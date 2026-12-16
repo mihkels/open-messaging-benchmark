@@ -26,7 +26,7 @@ ships a tarball; for an older version, see
 
 Find your system in the [driver overview](../drivers/index.md) and open its page. Each page lists:
 
-- the shipped configuration files, for example `drivers/java/pulsar/pulsar.yaml`;
+- the shipped configuration files, for example `drivers/java/pulsar/configuration/pulsar.yaml`;
 - what must exist on the broker side before a run, such as a namespace, an admin endpoint, a
   stream storage type or a provider jar;
 - the configuration keys the driver reads and their defaults.
@@ -39,7 +39,7 @@ in the image and the distribution under `drivers/`.
 Copy the shipped file and change the endpoints. For example, for Kafka:
 
 ```bash
-cp drivers/java/kafka/kafka-latency.yaml my-kafka.yaml
+cp drivers/java/kafka/configuration/kafka-latency.yaml my-kafka.yaml
 ```
 
 ```yaml

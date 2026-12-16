@@ -129,10 +129,10 @@ summary's medians.
 
 ```bash
 # Local run
-bin/benchmark -d drivers/java/kafka/kafka-latency.yaml workloads/1-topic-16-partitions-1kb.yaml
+bin/benchmark -d drivers/java/kafka/configuration/kafka-latency.yaml workloads/1-topic-16-partitions-1kb.yaml
 
 # Distributed run, two drivers, two workloads
-bin/benchmark -d drivers/java/kafka/kafka-latency.yaml,drivers/java/pulsar/pulsar.yaml -wf workers.yaml \
+bin/benchmark -d drivers/java/kafka/configuration/kafka-latency.yaml,drivers/java/pulsar/configuration/pulsar.yaml -wf workers.yaml \
   workloads/1-topic-16-partitions-1kb.yaml workloads/1-topic-100-partitions-1kb.yaml
 
 # Convert results to CSV
@@ -208,7 +208,7 @@ gets `401` from a worker that requires one.
 ```bash
 export OMB_WORKER_TOKEN="$(openssl rand -hex 32)"
 bin/benchmark-worker                                        # on each worker host, same token
-bin/benchmark -d drivers/java/kafka/kafka-latency.yaml -w http://w1:8080,http://w2:8080 workloads/simple.yaml
+bin/benchmark -d drivers/java/kafka/configuration/kafka-latency.yaml -w http://w1:8080,http://w2:8080 workloads/simple.yaml
 ```
 
 A worker without a token refuses to start on a non-loopback `--bind` address, such as the default

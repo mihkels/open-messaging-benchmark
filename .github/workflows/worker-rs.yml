@@ -14,7 +14,7 @@ on:
       - 'sdk/java/sdk-java/src/main/**'
       - 'framework/performance-harness/**'
       # Embedded in a worker-rs test
-      - 'drivers/java/kafka/kafka-exactly-once.yaml'
+      - 'drivers/java/kafka/configuration/kafka-exactly-once.yaml'
       - '.github/workflows/worker-rs.yml'
   push:
     branches:
@@ -28,7 +28,7 @@ on:
       - 'sdk/java/sdk-java/src/main/**'
       - 'framework/performance-harness/**'
       # Embedded in a worker-rs test
-      - 'drivers/java/kafka/kafka-exactly-once.yaml'
+      - 'drivers/java/kafka/configuration/kafka-exactly-once.yaml'
       - '.github/workflows/worker-rs.yml'
 
 permissions:

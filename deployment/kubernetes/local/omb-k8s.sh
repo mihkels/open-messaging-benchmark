@@ -468,7 +468,7 @@ cmd_list() {
 }
 
 cmd_lint() {
-    local rendered k8s_version=1.31.0 dir
+    local rendered k8s_version=1.31.0 dir default_driver mode
     rendered="$OUT_DIR/lint"
     rm -rf "$rendered"
     mkdir -p "$rendered"
@@ -487,7 +487,33 @@ cmd_lint() {
     done
 
     log "Rendering the chart"
+    default_driver=$(sed -n 's/^driver: //p' "$CHART_DIR/values.yaml")
+    [[ -n "$default_driver" && -f "$ROOT/$default_driver" ]] \
+        || die "default chart driver does not exist: $default_driver"
+    for mode in interactive job; do
+        helm template "$RELEASE" "$CHART_DIR" --set coordinator.mode="$mode" \
+            --set workers.tls.enabled=true --set grafana.dashboard.enabled=true \
+            --set-file driverConfig="$SUITE_DIR/drivers/kafka.yaml" > "$rendered/order-$mode.yaml"
+        python3 - "$rendered/order-$mode.yaml" <<'PY'
+import re
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as rendered:
+    documents = rendered.read().split("\n---")
+sources = []
+for document in documents:
+    source = re.search(r"^# Source: .*/templates/(\d{3})-[^\n]+", document, re.MULTILINE)
+    if source and re.search(r"^kind: ", document, re.MULTILINE):
+        sources.append(source.group(1))
+expected = [f"{number:03}" for number in range(10) if number != (9 if sys.argv[1].endswith("interactive.yaml") else 7)]
+if sources != sorted(sources) or sorted(set(sources)) != expected:
+    raise SystemExit(f"unexpected Helm resource order: {sources}, expected {expected}")
+PY
+    done
     helm template "$RELEASE" "$CHART_DIR" > "$rendered/default.yaml"
+    helm template "$RELEASE" "$CHART_DIR" --set coordinator.mode=job > "$rendered/default-job.yaml"
+    grep -Fq "value: \"$default_driver\"" "$rendered/default-job.yaml" \
+        || die "default job does not use the packaged driver configuration"
     helm template "$RELEASE" "$CHART_DIR" --set coordinator.mode=job --set networkPolicy.enabled=false \
         --set image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 \
         --set-file driverConfig="$SUITE_DIR/drivers/kafka.yaml" \

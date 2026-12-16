@@ -22,7 +22,7 @@ ledger API.
 
 - Plugin ID: `bookkeeper`
 - `driverClass`: `io.github.mihkels.omb.driver.bookkeeper.DlogBenchmarkDriver`
-- Config: [`bookkeeper.yaml`](bookkeeper.yaml) (`dlogUri` plus a `dlogConf` properties block)
+- Config: [`bookkeeper.yaml`](configuration/bookkeeper.yaml) (`dlogUri` plus a `dlogConf` properties block)
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/bookkeeper/>
 

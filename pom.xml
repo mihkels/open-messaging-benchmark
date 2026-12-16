@@ -385,7 +385,7 @@
                         <licenseSet>
                             <header>${maven.multiModuleProjectDirectory}/etc/APACHE-2.txt</header>
                             <excludes>
-                                <exclude>LICENSE</exclude>
+                                <exclude>**/LICENSE</exclude>
                                 <exclude>NOTICE</exclude>
                                 <exclude>payload/**</exclude>
                                 <exclude>docs/demo/quickstart-*</exclude>

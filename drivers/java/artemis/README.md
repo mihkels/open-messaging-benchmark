@@ -31,7 +31,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/artemis.md#local-docke
 
 - Plugin ID: `artemis`
 - `driverClass`: `io.github.mihkels.omb.driver.artemis.ArtemisBenchmarkDriver`
-- Configuration: [`artemis.yaml`](artemis.yaml), with a single key, `brokerAddress`
+- Configuration: [`artemis.yaml`](configuration/artemis.yaml), with a single key, `brokerAddress`
   (`tcp://localhost:61616`). It accepts Artemis client URL parameters.
 
 The driver fixes `confirmationWindowSize` at 1 MiB and sets `blockOnDurableSend`,
@@ -58,7 +58,7 @@ Local mode, from the repository root or from `/benchmark` in the container (in t
 `localhost` with an address reachable from it):
 
 ```bash
-bin/benchmark --drivers drivers/java/artemis/artemis.yaml -o artemis-1-topic.json \
+bin/benchmark --drivers drivers/java/artemis/configuration/artemis.yaml -o artemis-1-topic.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
 

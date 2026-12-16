@@ -1,0 +1,170 @@
+name: Publish SDKs
+
+# Publishes the Rust SDK (omb-sdk) to crates.io and tags the Go module (sdk/go/vX.Y.Z) from
+# release tags (#640).
+#
+# Rust publishing is gated on the repository variable CRATES_IO_ENABLED == "true" and uses the
+# crates-io environment (secret CARGO_REGISTRY_TOKEN). Go module tagging uses the release
+# environment GitHub App token so the sdk/go/vX.Y.Z tag points at the vX.Y.Z commit. Release
+# tags use no caches, so nothing a pull request writes can end up in a published artifact.
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, e.g. v0.7.0'
+        required: true
+        type: string
+      force:
+        description: 'Run publish steps manually for the specified tag'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish-rust:
+    if: vars.CRATES_IO_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag and versions
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            echo "Not a release tag: $TAG" >&2
+            exit 1
+          fi
+          git checkout --detach "refs/tags/$TAG"
+          GITHUB_REF="refs/tags/$TAG" .github/scripts/check-versions.sh
+
+      - name: Install Rust
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: rust
+          cache: false
+
+      - name: Check crates.io for existing version
+        id: crates_io
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          body=$(mktemp)
+          status=$(curl -sS -o "$body" -w '%{http_code}' \
+            -A "open-messaging-benchmark-ci (https://github.com/mihkels/open-messaging-benchmark)" \
+            "https://crates.io/api/v1/crates/omb-sdk/${version}")
+          if [[ "$status" == "200" ]]; then
+            # A yanked version still answers 200, but Cargo will not resolve it for new projects.
+            if [[ "$(jq -r '.version.yanked' "$body")" != "false" ]]; then
+              echo "omb-sdk ${version} is yanked on crates.io; restore it with cargo yank --undo --version ${version} omb-sdk" >&2
+              exit 1
+            fi
+            echo "omb-sdk ${version} is already published on crates.io; skipping" >> "$GITHUB_STEP_SUMMARY"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$status" == "404" ]]; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Unexpected HTTP status $status from crates.io for omb-sdk ${version}" >&2
+            exit 1
+          fi
+
+      - name: Publish Rust SDK to crates.io
+        if: steps.crates_io.outputs.published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cargo publish --locked --manifest-path sdk/rust/Cargo.toml
+          echo "Published omb-sdk ${TAG#v} to crates.io" >> "$GITHUB_STEP_SUMMARY"
+
+  tag-go-module:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          # The App ID works here as well as the Client ID; both identify the app in the token request
+          client-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag and versions
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            echo "Not a release tag: $TAG" >&2
+            exit 1
+          fi
+          git checkout --detach "refs/tags/$TAG"
+          GITHUB_REF="refs/tags/$TAG" .github/scripts/check-versions.sh
+          # Older tags carry a check-versions.sh without the Go SDK check.
+          go_sdk=$(sed -n 's/.*SDKVersion = "\([^"]*\)".*/\1/p' sdk/go/driver.go 2>/dev/null | head -n 1)
+          if [[ ! -f sdk/go/go.mod || "$go_sdk" != "${TAG#v}" ]]; then
+            echo "sdk/go at $TAG is missing or reports SDKVersion '$go_sdk'" >&2
+            exit 1
+          fi
+
+      - name: Tag Go module
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          go_tag="sdk/go/$TAG"
+          askpass=$(mktemp)
+          trap 'rm -f "$askpass"' EXIT
+          cat <<'EOF' > "$askpass"
+          #!/usr/bin/env bash
+          case "$1" in
+            *Username*) echo "x-access-token" ;;
+            *Password*) printf '%s\n' "$GH_TOKEN" ;;
+          esac
+          EOF
+          chmod 700 "$askpass"
+          target_commit=$(git rev-parse "refs/tags/$TAG^{commit}")
+          rc=0
+          # The peeled ^{} entry, listed last, is the commit an annotated tag points at.
+          remote=$(GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 \
+              git ls-remote --exit-code --tags origin "refs/tags/$go_tag" "refs/tags/$go_tag^{}") || rc=$?
+          if [[ $rc -eq 0 ]]; then
+            existing_commit=$(tail -n 1 <<< "$remote" | cut -f 1)
+            if [[ "$existing_commit" != "$target_commit" ]]; then
+              echo "Tag $go_tag points at $existing_commit, not $TAG ($target_commit)" >&2
+              exit 1
+            fi
+            echo "Tag $go_tag already exists at $target_commit; skipping" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          elif [[ $rc -ne 2 ]]; then
+            exit "$rc"
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              tag -a "$go_tag" "$target_commit" -m "Go SDK $TAG"
+          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 \
+              git push origin "refs/tags/$go_tag"
+          echo "Created and pushed tag $go_tag at $target_commit" >> "$GITHUB_STEP_SUMMARY"

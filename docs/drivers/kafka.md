@@ -18,16 +18,16 @@ The Kafka driver benchmarks Apache Kafka, or a broker that speaks the Kafka prot
 official Java client `kafka-clients` 4.4.0. It creates topics through the Kafka Admin API, produces
 with `KafkaProducer` and consumes with one `KafkaConsumer` per benchmark consumer.
 
-|       Item        |                                                   Value                                                   |
-|-------------------|-----------------------------------------------------------------------------------------------------------|
-| Plugin ID         | `kafka`                                                                                                   |
-| Module            | `driver-kafka`                                                                                            |
-| `driverClass`     | `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`                                                 |
-| Example configs   | 14 files `drivers/java/kafka/kafka-*.yaml`, see [Shipped configurations](#shipped-configurations)         |
-| Client library    | `org.apache.kafka:kafka-clients` 4.4.0                                                                    |
-| Tested broker     | `apache/kafka:4.4.0`, single KRaft node (Compose stack `kafka`)                                           |
-| Regression cases  | `kafka-contract`, `kafka-partitioned-lz4`, `kafka-idempotent-fanout`, `kafka-size-distribution`           |
-| Known limitations | No transactions; topics are not deleted after a run; offsets are committed asynchronously (at-least-once) |
+|       Item        |                                                      Value                                                      |
+|-------------------|-----------------------------------------------------------------------------------------------------------------|
+| Plugin ID         | `kafka`                                                                                                         |
+| Module            | `driver-kafka`                                                                                                  |
+| `driverClass`     | `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`                                                       |
+| Example configs   | 14 files `drivers/java/kafka/configuration/kafka-*.yaml`, see [Shipped configurations](#shipped-configurations) |
+| Client library    | `org.apache.kafka:kafka-clients` 4.4.0                                                                          |
+| Tested broker     | `apache/kafka:4.4.0`, single KRaft node (Compose stack `kafka`)                                                 |
+| Regression cases  | `kafka-contract`, `kafka-partitioned-lz4`, `kafka-idempotent-fanout`, `kafka-size-distribution`                 |
+| Known limitations | No transactions; topics are not deleted after a run; offsets are committed asynchronously (at-least-once)       |
 
 The Kafka plugin is also the admin delegate of the [JMS driver](jms.md) for the Confluent Kafka JMS
 client, and the [KoP driver](kop.md) reuses its producer and consumer classes.
@@ -102,7 +102,7 @@ for functional checks; for measurements, see [Fair comparisons](../methodology/f
 ## Minimal configuration and benchmark command
 
 A single-broker test needs replication factor 1. Save this as `my-kafka.yaml`; it is
-`drivers/java/kafka/kafka-latency.yaml` with the replication settings reduced:
+`drivers/java/kafka/configuration/kafka-latency.yaml` with the replication settings reduced:
 
 ```yaml
 name: Kafka
@@ -146,7 +146,7 @@ bin/benchmark --drivers my-kafka.yaml -o kafka-1-topic.json workloads/1-topic-1-
 ```
 
 On a cluster with at least three brokers you can pass a shipped file unchanged, for example
-`--drivers drivers/java/kafka/kafka-latency.yaml`. `workloads/1-topic-1-partition-1kb.yaml` runs for
+`--drivers drivers/java/kafka/configuration/kafka-latency.yaml`. `workloads/1-topic-1-partition-1kb.yaml` runs for
 15 minutes at 50,000 messages/s; copy it and lower `producerRate` and `testDurationMinutes` for a quick
 check (see [Workloads](../guides/workloads.md)). For remote workers, see
 [Distributed runs](../getting-started/distributed-runs.md); for pointing the benchmark at an existing
@@ -194,7 +194,7 @@ All other properties are passed unchanged to the Kafka client. See the official
 
 ## Shipped configurations
 
-All files in `drivers/java/kafka/` share `replicationFactor: 3`, topic `min.insync.replicas=2`,
+All files in `drivers/java/kafka/configuration/` share `replicationFactor: 3`, topic `min.insync.replicas=2`,
 `bootstrap.servers=localhost:9092`, producer `acks=all`, and consumer `auto.offset.reset=earliest`,
 `enable.auto.commit=false` and `max.partition.fetch.bytes=10485760`. They differ as follows:
 
@@ -338,7 +338,7 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 Source and configuration files:
 
 - Driver source: [`drivers/java/kafka/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kafka/src/main/java/io/github/mihkels/omb/driver/kafka)
-- Shipped configurations: [`drivers/java/kafka/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kafka)
+- Shipped configurations: [`drivers/java/kafka/configuration/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/kafka/configuration)
 - Regression driver configs:
   [`kafka.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kafka.yaml),
   [`kafka-lz4.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/kafka-lz4.yaml),

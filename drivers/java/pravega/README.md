@@ -20,7 +20,7 @@ routing keys. Producers write events directly or, optionally, in transactions.
 
 - Plugin ID: `pravega`
 - `driverClass`: `io.github.mihkels.omb.driver.pravega.PravegaBenchmarkDriver`
-- Configs: [`pravega.yaml`](pravega.yaml), [`pravega-exactly-once.yaml`](pravega-exactly-once.yaml)
+- Configs: [`pravega.yaml`](configuration/pravega.yaml), [`pravega-exactly-once.yaml`](configuration/pravega-exactly-once.yaml)
 
 `pravega-exactly-once.yaml` enables transactional writes. Its `eventPerTransaction: 1` key is
 misspelled and ignored, so it runs with the default of 100 events per transaction. It does not make
@@ -51,7 +51,7 @@ From the repository root (after `package/build-dist.sh`) or from `/benchmark` in
 image:
 
 ```bash
-bin/benchmark --drivers drivers/java/pravega/pravega.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/pravega/configuration/pravega.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 ## Smoke check

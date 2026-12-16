@@ -26,7 +26,7 @@ Local quickstarts: [Docker Compose](../../../docs/drivers/nats.md#local-docker-c
 
 - Plugin ID: `nats`
 - `driverClass`: `io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver`
-- Shipped config: [`nats.yaml`](nats.yaml) (`localhost:4222`, `replicationFactor: 3`)
+- Shipped config: [`nats.yaml`](configuration/nats.yaml) (`localhost:4222`, `replicationFactor: 3`)
 - Tested with: `nats:2.11-alpine -js` ([stack file](../../../e2e-tests/compose/stacks/nats.yaml))
 
 ## Prerequisites
@@ -49,7 +49,7 @@ in `nats.yaml`, then run from the repository root (after `package/build-dist.sh`
 container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/nats/nats.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/nats/configuration/nats.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Smoke check against a server started by Docker Compose (see [`e2e-tests/compose/README.md`](../../../e2e-tests/compose/README.md)):

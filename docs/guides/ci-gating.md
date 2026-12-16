@@ -46,7 +46,7 @@ messages it counts with `maxLostMessages` and `maxDuplicatedMessages`; see
 Run the workload as usual in CI and use its process status as the gate:
 
 ```bash
-bin/benchmark --drivers drivers/java/kafka/kafka-latency.yaml \
+bin/benchmark --drivers drivers/java/kafka/configuration/kafka-latency.yaml \
   --output result.json ci-workload.yaml
 ```
 

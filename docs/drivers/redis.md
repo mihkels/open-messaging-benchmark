@@ -24,7 +24,7 @@ Redis endpoint.
 | Plugin ID              | `redis`                                                                                                                                                                                                     |
 | Module                 | `driver-redis`                                                                                                                                                                                              |
 | `driverClass`          | `io.github.mihkels.omb.driver.redis.RedisBenchmarkDriver`                                                                                                                                                   |
-| Example config shipped | `drivers/java/redis/redis.yaml` (`127.0.0.1:6379`)                                                                                                                                                          |
+| Example config shipped | `drivers/java/redis/configuration/redis.yaml` (`127.0.0.1:6379`)                                                                                                                                            |
 | Tested broker          | `redis:7.4-alpine` (Compose stack `redis`, Redis 7.4)                                                                                                                                                       |
 | Regression cases       | `redis-contract`, `redis-fanout`, `redis-random-payload`                                                                                                                                                    |
 | Known limitations      | Partitions are ignored (one stream per topic); keys are stored but not used; single node only, no Cluster, Sentinel or TLS; synchronous sends; trimming can discard unread entries; streams are not deleted |
@@ -77,7 +77,7 @@ limit (see [Tuning examples](#tuning-examples) below).
 
 ## Minimal configuration and benchmark command
 
-The shipped `drivers/java/redis/redis.yaml`:
+The shipped `drivers/java/redis/configuration/redis.yaml`:
 
 ```yaml
 name: Redis
@@ -95,7 +95,7 @@ Run a local-mode benchmark from the repository root (after `package/build-dist.s
 in the container image:
 
 ```bash
-bin/benchmark --drivers drivers/java/redis/redis.yaml workloads/1-topic-1-partition-1kb.yaml
+bin/benchmark --drivers drivers/java/redis/configuration/redis.yaml workloads/1-topic-1-partition-1kb.yaml
 ```
 
 Host names depend on where the benchmark runs:
@@ -243,7 +243,7 @@ General advice is in [Troubleshooting](../guides/troubleshooting.md); result int
 Source and configuration files:
 
 - Driver source: [`drivers/java/redis/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/redis/src/main/java/io/github/mihkels/omb/driver/redis)
-- Shipped config: [`drivers/java/redis/redis.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/redis/redis.yaml)
+- Shipped config: [`drivers/java/redis/configuration/redis.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/redis/configuration/redis.yaml)
 - Regression config: [`e2e-tests/compose/drivers/redis.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/redis.yaml)
 - Stack file: [`e2e-tests/compose/stacks/redis.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/redis.yaml)
 

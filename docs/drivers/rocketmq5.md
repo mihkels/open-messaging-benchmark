@@ -24,7 +24,7 @@ and the brokers directly. For the classic remoting client, see [RocketMQ](rocket
 | Plugin ID         | `rocketmq5`                                                                                                                                 |
 | Module            | `driver-rocketmq5`                                                                                                                          |
 | `driverClass`     | `io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver`                                                                            |
-| Shipped config    | `drivers/java/rocketmq5/rocketmq.yaml` (the file is named `rocketmq.yaml`, like the classic plugin's)                                       |
+| Shipped config    | `drivers/java/rocketmq5/configuration/rocketmq5.yaml`                                                                                       |
 | Client library    | `rocketmq-client-java` 5.0.7 (gRPC); `rocketmq-tools` 5.1.0 for administration                                                              |
 | Tested broker     | `apache/rocketmq:5.3.2`: name server, one broker and a proxy (Compose stack `rocketmq5`)                                                    |
 | Regression cases  | `rocketmq5-contract`                                                                                                                        |
@@ -35,7 +35,7 @@ and the brokers directly. For the classic remoting client, see [RocketMQ](rocket
 |                   |                        `rocketmq` (classic)                         |                         `rocketmq5`                          |
 |-------------------|---------------------------------------------------------------------|--------------------------------------------------------------|
 | Client protocol   | Remoting protocol, directly to brokers                              | gRPC to the proxy (`grpcEndpoint`)                           |
-| Shipped config    | `drivers/java/rocketmq/rocketmq.yaml`                               | `drivers/java/rocketmq5/rocketmq.yaml`                       |
+| Shipped config    | `drivers/java/rocketmq/configuration/rocketmq.yaml`                 | `drivers/java/rocketmq5/configuration/rocketmq5.yaml`        |
 | Topic name prefix | `RocketMQ-Benchmark`                                                | `Benchmark`                                                  |
 | Topic attributes  | `+queue.type=BatchCQ` when `batchCQ`                                | `+message.type=NORMAL` or `DELAY`                            |
 | Producers         | One shared producer per worker                                      | One producer per benchmark producer                          |
@@ -125,7 +125,7 @@ Run a local-mode benchmark from the repository root after `package/build-dist.sh
 
 ```bash
 bin/benchmark \
-  --drivers drivers/java/rocketmq5/rocketmq.yaml \
+  --drivers drivers/java/rocketmq5/configuration/rocketmq5.yaml \
   -o rocketmq5-1-topic-1-partition-1kb.json \
   workloads/1-topic-1-partition-1kb.yaml
 ```
@@ -229,7 +229,7 @@ See also [Troubleshooting](../guides/troubleshooting.md) and [Results](../guides
 Source and configuration files:
 
 - Driver source: [`drivers/java/rocketmq5/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/rocketmq5/src/main/java/io/github/mihkels/omb/driver/rocketmq)
-- Shipped config: [`drivers/java/rocketmq5/rocketmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/rocketmq5/rocketmq.yaml)
+- Shipped config: [`drivers/java/rocketmq5/configuration/rocketmq5.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/drivers/java/rocketmq5/configuration/rocketmq5.yaml)
 - Compose driver config: [`drivers/rocketmq5.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/drivers/rocketmq5.yaml)
 - Compose stacks: [`stacks/rocketmq.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/rocketmq.yaml), [`stacks/rocketmq5-proxy.yaml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/rocketmq5-proxy.yaml)
 

@@ -20,7 +20,7 @@ deduplication policies, and partitioned topics.
 
 - Plugin ID: `pulsar`
 - `driverClass`: `io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver`
-- Configs: [`pulsar.yaml`](pulsar.yaml), [`pulsar-effectively-once.yaml`](pulsar-effectively-once.yaml)
+- Configs: [`pulsar.yaml`](configuration/pulsar.yaml), [`pulsar-effectively-once.yaml`](configuration/pulsar-effectively-once.yaml)
   (broker-side deduplication only; no transactions)
 
 Full documentation: <https://mihkels.github.io/open-messaging-benchmark/drivers/pulsar/>

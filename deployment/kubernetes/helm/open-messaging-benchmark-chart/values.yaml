@@ -12,42 +12,44 @@
 # limitations under the License.
 #
 
-nameOverride: ""
-fullnameOverride: ""
+# --- What to run -------------------------------------------------------------------------------
 
-image:
-  repository: docker.io/mihkels/open-messaging-benchmark
-  # Defaults to the chart appVersion
-  tag: ""
-  # Empty for the image with every driver, or a driver name (for example kafka) for the slim
-  # single-driver image tagged <tag>-<driver>
-  variant: ""
-  # Pin an image digest (sha256:...); takes precedence over tag and variant
-  digest: ""
-  pullPolicy: IfNotPresent
+# Driver configuration and workload. Paths are relative to /benchmark in the image. When
+# driverConfig or workloadConfig holds YAML text it is mounted from a Secret at /config and used
+# instead of the path (helm install --set-file driverConfig=my-kafka.yaml). Examples moved to
+# drivers/java/<driver>/configuration/; helm upgrade --reuse-values keeps the old default
+# drivers/java/kafka/kafka-latency.yaml, so set driver to the new path when upgrading.
+driver: drivers/java/kafka/configuration/kafka-latency.yaml
+workload: workloads/1-topic-16-partitions-1kb.yaml
+driverConfig: ""
+workloadConfig: ""
 
-imagePullSecrets: []
+# --- Coordinator -------------------------------------------------------------------------------
 
-serviceAccount:
-  create: true
-  # Generated from the release name when empty
-  name: ""
-  annotations: {}
+coordinator:
+  # interactive: a long-running pod to exec into and start runs by hand
+  # job: a Job that runs driver + workload once and prints the result JSON to its log
+  mode: interactive
+  heapOpts: "-Xmx512m"
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      memory: 1Gi
+  job:
+    backoffLimit: 0
+    ttlSecondsAfterFinished: 86400
+    # Upper bound for the whole run in seconds; empty for no limit
+    activeDeadlineSeconds: ""
+  # Extra arguments passed to bin/benchmark, for example ["--service-version", "x"]
+  extraArgs: []
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
 
-podSecurityContext:
-  runAsNonRoot: true
-  runAsUser: 10001
-  runAsGroup: 10001
-  fsGroup: 10001
-  seccompProfile:
-    type: RuntimeDefault
-
-securityContext:
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: true
-  capabilities:
-    drop:
-      - ALL
+# --- Workers -----------------------------------------------------------------------------------
 
 workers:
   replicas: 2
@@ -96,46 +98,27 @@ workers:
     # auth.token applies: helm template, Argo CD and Flux render a new one each time)
     existingSecret: ""
 
-coordinator:
-  # interactive: a long-running pod to exec into and start runs by hand
-  # job: a Job that runs driver + workload once and prints the result JSON to its log
-  mode: interactive
-  heapOpts: "-Xmx512m"
-  resources:
-    requests:
-      cpu: 250m
-      memory: 1Gi
-    limits:
-      memory: 1Gi
-  job:
-    backoffLimit: 0
-    ttlSecondsAfterFinished: 86400
-    # Upper bound for the whole run in seconds; empty for no limit
-    activeDeadlineSeconds: ""
-  # Extra arguments passed to bin/benchmark, for example ["--service-version", "x"]
-  extraArgs: []
-  podAnnotations: {}
-  nodeSelector: {}
-  tolerations: []
-  affinity: {}
-
-# Driver configuration and workload. Paths are relative to /benchmark in the image. When
-# driverConfig or workloadConfig holds YAML text it is mounted from a Secret at /config and used
-# instead of the path (helm install --set-file driverConfig=my-kafka.yaml).
-driver: drivers/java/kafka/kafka-latency.yaml
-workload: workloads/1-topic-16-partitions-1kb.yaml
-driverConfig: ""
-workloadConfig: ""
-
-# Grafana dashboard of the worker metrics, by run id, workload and worker. Grafana must read a
-# Prometheus that scrapes the workers (see networkPolicy.metricsFrom)
-grafana:
-  dashboard:
-    # Create a ConfigMap labeled grafana_dashboard: "1", which the Grafana dashboard sidecar loads
-    enabled: false
+# --- Results -----------------------------------------------------------------------------------
 
 # Size limit of the emptyDir volume that receives result files
 resultsSizeLimit: 1Gi
+
+# --- Image -------------------------------------------------------------------------------------
+
+image:
+  repository: docker.io/mihkels/open-messaging-benchmark
+  # Defaults to the chart appVersion
+  tag: ""
+  # Pin an image digest (sha256:...); takes precedence over tag and variant
+  digest: ""
+  # Empty for the image with every driver, or a driver name (for example kafka) for the slim
+  # single-driver image tagged <tag>-<driver>
+  variant: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# --- Security ----------------------------------------------------------------------------------
 
 # Restrict ingress to the worker port 8080 to the coordinator of this release. The worker API loads
 # arbitrary driver configurations; keep this on even with workers.auth.enabled, as defense in depth.
@@ -145,9 +128,48 @@ networkPolicy:
   # scraping /metrics. The same port serves the worker API, so allow only trusted peers.
   metricsFrom: []
 
+serviceAccount:
+  create: true
+  # Generated from the release name when empty
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# --- Observability -----------------------------------------------------------------------------
+
+# Grafana dashboard of the worker metrics, by run id, workload and worker. Grafana must read a
+# Prometheus that scrapes the workers (see networkPolicy.metricsFrom)
+grafana:
+  dashboard:
+    # Create a ConfigMap labeled grafana_dashboard: "1", which the Grafana dashboard sidecar loads
+    enabled: false
+
+# --- Extension hooks ---------------------------------------------------------------------------
+
+# Added to workers and the coordinator
 extraEnv: []
+# Added to workers and the coordinator
 extraVolumes: []
 # Mounted into workers and the coordinator
 extraVolumeMounts: []
 # Added to the worker pods, for example to download JMS provider jars into an extra volume
 extraInitContainers: []
+
+# --- Naming ------------------------------------------------------------------------------------
+
+nameOverride: ""
+fullnameOverride: ""

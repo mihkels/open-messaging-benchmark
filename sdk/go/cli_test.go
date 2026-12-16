@@ -27,6 +27,7 @@ import (
 
 	omb "github.com/mihkels/open-messaging-benchmark/sdk/go"
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/protocol"
+	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/repofile"
 )
 
 // PROTO-LAUNCH-01, PROTO-LAUNCH-02: missing/repeated --port-file/--token-file fails with exit 2; --tag key=value accepted repeatedly
@@ -93,6 +94,8 @@ func TestReadAndDeleteToken(t *testing.T) {
 // spawns descriptor v2 bundle loopback/bin/run.sh as a real child process and verifies handshake,
 // exit 2 on bad flags, loopback bind, atomic port file, token deletion, /info, and exit 0 on stdin EOF
 func TestLoopbackBundleSubprocessHandshakeAndStdinEOF(t *testing.T) {
+	// Module downloads drop the executable bit of bin/run.sh, so this runs only in the checkout.
+	repofile.Find(t, filepath.Join("sdk", "go", "loopback", "bin", "run.sh"))
 	bundleDir, err := filepath.Abs("loopback")
 	if err != nil {
 		t.Fatal(err)

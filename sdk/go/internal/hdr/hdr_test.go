@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/hdr"
+	"github.com/mihkels/open-messaging-benchmark/sdk/go/internal/repofile"
 )
 
 type histogramClampsVector struct {
@@ -43,21 +44,7 @@ type histogramClampsVector struct {
 func resolveGoldenPath(t *testing.T, parts ...string) string {
 	t.Helper()
 	rel := filepath.Join(append([]string{"sdk", "java", "worker-protocol", "src", "test", "resources", "golden", "driver-protocol"}, parts...)...)
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		candidate := filepath.Join(dir, rel)
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatalf("cannot locate golden path %s", rel)
-		}
-		dir = parent
-	}
+	return repofile.Find(t, rel)
 }
 
 // SEM-LAT-05, SEM-LAT-06, SEM-LAT-07: 4-digit HdrHistogram clamping, skew handling, and V2 base64

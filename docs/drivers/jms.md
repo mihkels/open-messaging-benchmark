@@ -24,7 +24,7 @@ Pulsar driver, for providers that cannot create topics through JMS.
 | Plugin ID         | `jms`                                                                                                                                                                                   |
 | Module            | `driver-jms`                                                                                                                                                                            |
 | `driverClass`     | `io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver`                                                                                                                                   |
-| Example configs   | `drivers/java/jms/artemis-jms.yaml`, `artemis-jms-transactions.yaml`, `pulsar-jms.yaml`, `pulsar-jms-selectors.yaml`, `pulsar-jms-transactions.yaml`, `kafka-jms.yaml`                  |
+| Example configs   | `drivers/java/jms/configuration/jms-artemis.yaml`, `jms-artemis-transactions.yaml`, `jms-pulsar.yaml`, `jms-pulsar-selectors.yaml`, `jms-pulsar-transactions.yaml`, `jms-kafka.yaml`    |
 | Client library    | `jakarta.jms-api` 2.0.3 (package `javax.jms`) plus a provider jar you supply                                                                                                            |
 | Tested providers  | `artemis-jms-client-all` 2.57.0 with Artemis 2.57.0; `pulsar-jms-all` 6.0.11 with Pulsar 4.0.6; Confluent `kafka-jms-client` (user-built) with Kafka 4.4.0                              |
 | Regression cases  | `jms-artemis-contract`, `jms-artemis-transactions`, `jms-pulsar-contract`, `jms-pulsar-selectors`, `jms-pulsar-transactions`, `jms-kafka-contract`                                      |
@@ -140,7 +140,7 @@ topic prefix is `topicNamePrefix`.
 
 ## Minimal configuration and benchmark command
 
-Copy `drivers/java/jms/artemis-jms.yaml` to `my-artemis-jms.yaml` and give it a distinct `name` (the shipped
+Copy `drivers/java/jms/configuration/jms-artemis.yaml` to `my-artemis-jms.yaml` and give it a distinct `name` (the shipped
 file uses `name: JMS`). It needs only the Artemis provider jar:
 
 ```yaml
@@ -207,12 +207,12 @@ that Confluent's JMS jar bundles. Give tokens and credentials inline.
 
 |              File               |      Provider       | `use20api` | Transactions | Delegate |                                   Notes                                    |      Regression case       |
 |---------------------------------|---------------------|------------|--------------|----------|----------------------------------------------------------------------------|----------------------------|
-| `artemis-jms.yaml`              | Artemis             | `true`     | no           | none     |                                                                            | `jms-artemis-contract`     |
-| `artemis-jms-transactions.yaml` | Artemis             | `true`     | yes          | none     | The regression config uses `use20api: false` (synchronous transacted send) | `jms-artemis-transactions` |
-| `pulsar-jms.yaml`               | Pulsar JMS          | `true`     | no           | Pulsar   |                                                                            | `jms-pulsar-contract`      |
-| `pulsar-jms-selectors.yaml`     | Pulsar JMS          | `true`     | no           | Pulsar   | Property `foo=bar`, selector `foo = 'bar'`, client-side emulation          | `jms-pulsar-selectors`     |
-| `pulsar-jms-transactions.yaml`  | Pulsar JMS          | `true`     | yes          | Pulsar   | `enableTransaction: true`; needs Pulsar transactions on the broker         | `jms-pulsar-transactions`  |
-| `kafka-jms.yaml`                | Confluent Kafka JMS | `false`    | no           | Kafka    | `replicationFactor: 3`, `min.insync.replicas=2`; needs three brokers       | `jms-kafka-contract`       |
+| `jms-artemis.yaml`              | Artemis             | `true`     | no           | none     |                                                                            | `jms-artemis-contract`     |
+| `jms-artemis-transactions.yaml` | Artemis             | `true`     | yes          | none     | The regression config uses `use20api: false` (synchronous transacted send) | `jms-artemis-transactions` |
+| `jms-pulsar.yaml`               | Pulsar JMS          | `true`     | no           | Pulsar   |                                                                            | `jms-pulsar-contract`      |
+| `jms-pulsar-selectors.yaml`     | Pulsar JMS          | `true`     | no           | Pulsar   | Property `foo=bar`, selector `foo = 'bar'`, client-side emulation          | `jms-pulsar-selectors`     |
+| `jms-pulsar-transactions.yaml`  | Pulsar JMS          | `true`     | yes          | Pulsar   | `enableTransaction: true`; needs Pulsar transactions on the broker         | `jms-pulsar-transactions`  |
+| `jms-kafka.yaml`                | Confluent Kafka JMS | `false`    | no           | Kafka    | `replicationFactor: 3`, `min.insync.replicas=2`; needs three brokers       | `jms-kafka-contract`       |
 
 ## Providers
 
@@ -343,7 +343,7 @@ subscriptions and delegate-created namespaces are not deleted.
 ### Selectors and message properties
 
 `properties` adds fixed string properties to every message, and `messageSelector` sets a JMS selector on
-every consumer. `pulsar-jms-selectors.yaml` sets `foo=bar` and the selector `foo = 'bar'`, so every message
+every consumer. `jms-pulsar-selectors.yaml` sets `foo=bar` and the selector `foo = 'bar'`, so every message
 matches; the run measures the cost of evaluating the selector, not of filtering. It also sets
 `jms.enableClientSideEmulation: true`, which makes the Pulsar JMS client evaluate selectors on the client.
 To measure filtering, send properties that only some consumers match; the driver has no option to vary
@@ -412,7 +412,8 @@ See also [Troubleshooting](../guides/troubleshooting.md).
 Source and configuration files:
 
 - Driver source: [`drivers/java/jms/src/main/java`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms/src/main/java/io/github/mihkels/omb/driver/jms)
-- Shipped configurations and packaging scripts: [`drivers/java/jms/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms)
+- Shipped configurations: [`drivers/java/jms/configuration/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms/configuration)
+- Packaging scripts: [`drivers/java/jms/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms)
 - Regression driver configs: [`e2e-tests/compose/drivers/`](https://github.com/mihkels/open-messaging-benchmark/tree/main/e2e-tests/compose/drivers)
 - Related drivers: [Apache ActiveMQ Artemis](artemis.md), [Kafka](kafka.md), [Pulsar](pulsar.md)
 

@@ -120,6 +120,30 @@
   background-color: var(--md-primary-fg-color--dark);
 }
 
+/* Version banner on docs pages that are not the latest release (overrides/main.html). It sits in a
+   container pinned to the light scheme, so it uses the primary colours, which both schemes share. */
+.md-banner--warning {
+  background-color: var(--md-primary-fg-color--light);
+  border-bottom: 1px solid var(--md-accent-fg-color);
+  color: var(--md-primary-bg-color--light);
+}
+
+.md-banner--warning .md-banner__inner {
+  margin-block: var(--omb-space-2);
+  font-size: 0.7rem;
+}
+
+.md-banner--warning a {
+  margin-inline-start: var(--omb-space-1);
+  color: var(--md-accent-fg-color);
+  font-weight: 600;
+}
+
+.md-banner--warning a:hover,
+.md-banner--warning a:focus {
+  color: var(--md-primary-bg-color);
+}
+
 .omb-site-name,
 .omb-site-name:hover,
 .omb-site-name:focus {

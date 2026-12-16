@@ -18,6 +18,8 @@ on:
     paths:
       - 'bin/**'
       - 'sdk/java/**'
+      - 'sdk/rust/**'
+      - 'sdk/go/**'
       - 'framework/**'
       - 'drivers/**'
       # Java unit-test sources are absent from both the distribution and image.
@@ -61,6 +63,7 @@ jobs:
     outputs:
       variants: ${{ steps.variants.outputs.variants }}
       drivers: ${{ steps.drivers.outputs.drivers }}
+      native_drivers: ${{ steps.drivers.outputs.native_drivers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,13 +103,23 @@ jobs:
           drivers=all
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
-            if ! grep -qE '^(docker/|docker-bake\.hcl$|\.dockerignore$|\.github/workflows/docker\.yml$)' "$RUNNER_TEMP/changed"; then
+            if ! grep -qE '^(docker/|docker-bake\.hcl$|\.dockerignore$|\.github/workflows/docker\.yml$|package/)' "$RUNNER_TEMP/changed"; then
               areas=$(.github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed")
               drivers=$(sed -n 's/^drivers=//p' <<< "$areas")
+              if [[ "$drivers" != all ]]; then
+                if grep -qE '^(drivers/rust/kafka/|sdk/rust/)' "$RUNNER_TEMP/changed"; then
+                  drivers="${drivers:+$drivers,}kafka-rs"
+                fi
+                if grep -qE '^(drivers/go/nats/|sdk/go/)' "$RUNNER_TEMP/changed"; then
+                  drivers="${drivers:+$drivers,}nats-go"
+                fi
+              fi
               drivers=${drivers:-kafka}
             fi
           fi
           echo "drivers=$drivers" | tee -a "$GITHUB_OUTPUT"
+          native_drivers=$(docker/select-drivers.sh native-drivers "$drivers" | paste -s -d, -)
+          echo "native_drivers=$native_drivers" | tee -a "$GITHUB_OUTPUT"
 
       # Release tags run the full verification; pull requests are verified by the
       # "Build and test" workflow, so here only the distribution is packaged.
@@ -139,9 +152,103 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  native-bundles:
+    name: Build native bundles (${{ matrix.os }}/${{ matrix.arch }})
+    needs: dist
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && needs.dist.outputs.native_drivers != '')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            arch: amd64
+            runner: ubuntu-latest
+          - os: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
+          - os: darwin
+            arch: arm64
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: ${{ matrix.os == 'darwin' && 'rust go' || 'go' }}
+          cache: false
+
+      - name: Build native driver bundles
+        env:
+          NATIVE_DRIVERS: ${{ needs.dist.outputs.native_drivers }}
+          TARGET_OS: ${{ matrix.os }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p "native-bundles/$TARGET_OS-$TARGET_ARCH" native-tarballs
+          if [[ "$TARGET_OS" == darwin ]]; then
+            package/build-native-bundle.sh \
+              --driver "$NATIVE_DRIVERS" \
+              --os darwin \
+              --arch "$TARGET_ARCH" \
+              --out-dir "native-bundles/darwin-$TARGET_ARCH" \
+              --tarball-dir native-tarballs
+          else
+            if [[ ",$NATIVE_DRIVERS," == *,nats-go,* ]]; then
+              package/build-native-bundle.sh \
+                --driver nats-go \
+                --os linux \
+                --arch "$TARGET_ARCH" \
+                --out-dir "native-bundles/linux-$TARGET_ARCH" \
+                --tarball-dir native-tarballs
+            fi
+            if [[ ",$NATIVE_DRIVERS," == *,kafka-rs,* ]]; then
+              docker run --rm \
+                -e TARGET_ARCH="$TARGET_ARCH" \
+                -e HOST_UID="$(id -u)" \
+                -e HOST_GID="$(id -g)" \
+                -v "$PWD:/src" \
+                -w /src \
+                rust:1.97.0-alpine@sha256:ec9c91e77119ce498cd1e87d96d77e0f75b2cee21655a29bc2bf75a51a2b20a4 \
+                sh -ec '
+                  apk add --no-cache build-base perl bash
+                  CARGO_TARGET_DIR=/tmp/cargo-target package/build-native-bundle.sh \
+                    --driver kafka-rs \
+                    --os linux \
+                    --arch "$TARGET_ARCH" \
+                    --out-dir "native-bundles/linux-$TARGET_ARCH" \
+                    --tarball-dir native-tarballs
+                  chown -R "$HOST_UID:$HOST_GID" "native-bundles/linux-$TARGET_ARCH" native-tarballs
+                '
+            fi
+            tar -cf "native-bundles-linux-$TARGET_ARCH.tar" -C native-bundles "linux-$TARGET_ARCH"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.os == 'linux'
+        with:
+          name: native-bundles-linux-${{ matrix.arch }}
+          path: native-bundles-linux-${{ matrix.arch }}.tar
+          retention-days: 1
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: native-tarballs-${{ matrix.os }}-${{ matrix.arch }}
+          path: native-tarballs/*.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
   check:
     name: Check image
-    needs: dist
+    needs: [dist, native-bundles]
+    if: ${{ !cancelled() && needs.dist.result == 'success' && (needs.native-bundles.result == 'success' || needs.native-bundles.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -157,6 +264,21 @@ jobs:
           name: dist
           path: dist
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.dist.outputs.native_drivers != ''
+        with:
+          name: native-bundles-linux-amd64
+          path: native-bundles-tmp
+
+      - name: Stage native bundles
+        env:
+          NATIVE_DRIVERS: ${{ needs.dist.outputs.native_drivers }}
+        run: |
+          mkdir -p native-bundles/linux-amd64 native-bundles/linux-arm64
+          if [[ -n "$NATIVE_DRIVERS" ]]; then
+            tar -xf native-bundles-tmp/native-bundles-linux-amd64.tar -C native-bundles
+          fi
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # One image with every driver of the distribution and one with a single driver
@@ -169,13 +291,20 @@ jobs:
           echo "SINGLE=$single" >> "$GITHUB_ENV"
           IMAGE=omb-check:dist docker buildx bake check
           DRIVERS=$single IMAGE=omb-check:single docker buildx bake check
+          if [[ "$DRIVERS" == all ]]; then
+            DRIVERS=kafka-rs IMAGE=omb-check:kafka-rs docker buildx bake check
+            DRIVERS=nats-go IMAGE=omb-check:nats-go docker buildx bake check
+          fi
 
       - name: Smoke test
         env:
           DRIVERS: ${{ needs.dist.outputs.drivers }}
         run: |
           set -euo pipefail
-          for image in omb-check:dist omb-check:single; do
+          all_drivers=$(grep -v -E '^[[:space:]]*(#|$)' docker/drivers.txt | paste -s -d, -)
+
+          check_image() {
+            local image="$1" selected="$2"
             test "$(docker run --rm "$image" id -u)" = 10001
             docker run --rm --read-only --tmpfs /tmp --tmpfs /results "$image" benchmark --help > /dev/null
             docker run --rm --read-only --tmpfs /tmp --tmpfs /results "$image" benchmark-worker --help > /dev/null
@@ -183,27 +312,55 @@ jobs:
               echo "/benchmark must not be writable in $image" >&2
               exit 1
             fi
-          done
-          # drivers/driver-* are the installed plugins (every image also keeps driver-loopback),
-          # drivers/java/* their configurations
-          expected_single_drivers=$(printf '%s\n' "drivers/driver-$SINGLE" drivers/driver-loopback | sort | tr '\n' ' ')
-          test "$(docker run --rm omb-check:single sh -c 'echo drivers/driver-* drivers/java/*')" = "${expected_single_drivers}drivers/java/$SINGLE"
-          for image in omb-check:dist omb-check:single; do
-            docker run --rm "$image" sh -c '
-              set -e
-              for d in drivers/java/*; do set -- "$d"/configuration/*.yaml; test -f "$1" || exit 1; done
+            if [[ "$selected" == all ]]; then
+              selected="$all_drivers"
+            fi
+            local expected_total expected_java=0
+            expected_total=$(tr ',' '\n' <<< "$selected" | wc -l | tr -d ' ')
+            IFS=',' read -r -a drv_arr <<< "$selected"
+            local check_script="set -e
               test -f drivers/driver-loopback/plugin.yaml
               test -f drivers/driver-loopback/configuration/loopback.yaml
               test -x drivers/driver-loopback/bin/run.sh
-            '
-          done
+            "
+            for d in "${drv_arr[@]}"; do
+              check_script+="
+                test -f drivers/driver-$d/plugin.yaml
+                test -x drivers/driver-$d/bin/run.sh
+              "
+              case "$d" in
+                kafka-rs)
+                  check_script+="
+                    test -x drivers/driver-kafka-rs/bin/omb-driver-kafka
+                    set -- drivers/rust/kafka/configuration/*.yaml; test -f \"\$1\"
+                  "
+                  ;;
+                nats-go)
+                  check_script+="
+                    test -x drivers/driver-nats-go/bin/omb-driver-nats-go
+                    set -- drivers/go/nats/configuration/*.yaml; test -f \"\$1\"
+                  "
+                  ;;
+                *)
+                  expected_java=$((expected_java + 1))
+                  check_script+="
+                    set -- drivers/java/$d/configuration/*.yaml; test -f \"\$1\"
+                  "
+                  ;;
+              esac
+            done
+            docker run --rm "$image" sh -c "$check_script"
+            test "$(docker run --rm "$image" sh -c 'ls drivers | grep -c "^driver-"')" -eq $((expected_total + 1))
+            # The runtime image has no find (findutils)
+            test "$(docker run --rm "$image" sh -c 'ls -d drivers/java/*/ 2>/dev/null | wc -l')" -eq "$expected_java"
+          }
+
+          check_image omb-check:dist "$DRIVERS"
+          check_image omb-check:single "$SINGLE"
           if [[ "$DRIVERS" == all ]]; then
-            expected=$(grep -c -v -E '^[[:space:]]*(#|$)' docker/drivers.txt)
-          else
-            expected=$(tr ',' '\n' <<< "$DRIVERS" | wc -l)
+            check_image omb-check:kafka-rs kafka-rs
+            check_image omb-check:nats-go nats-go
           fi
-          test "$(docker run --rm omb-check:dist ls drivers/java | wc -l)" -eq "$expected"
-          test "$(docker run --rm omb-check:dist ls drivers | grep -c '^driver-')" -eq $((expected + 1))
 
       - name: Loopback workload smoke test
         run: |
@@ -277,6 +434,7 @@ jobs:
     if: github.event_name == 'push'
     needs:
       - dist
+      - native-bundles
       - check
     runs-on: ubuntu-latest
     environment: dockerhub
@@ -298,6 +456,22 @@ jobs:
         with:
           name: dist
           path: dist
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-bundles-linux-amd64
+          path: native-bundles-tmp
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-bundles-linux-arm64
+          path: native-bundles-tmp
+
+      - name: Stage native bundles
+        run: |
+          mkdir -p native-bundles
+          tar -xf native-bundles-tmp/native-bundles-linux-amd64.tar -C native-bundles
+          tar -xf native-bundles-tmp/native-bundles-linux-arm64.tar -C native-bundles
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
@@ -438,7 +612,7 @@ jobs:
     if: github.ref_type == 'tag'
     # The tarball is verified by `package/build-dist.sh --verify` on tags; the image scan covers base image packages that
     # are not part of it, so a scan finding blocks the images but not the distribution
-    needs: dist
+    needs: [dist, native-bundles]
     runs-on: ubuntu-latest
     permissions:
       # Upload release assets and remove them from releases past the retention window
@@ -456,6 +630,12 @@ jobs:
           name: dist
           path: dist
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-tarballs-*
+          merge-multiple: true
+          path: dist
+
       # release-please creates the release together with the tag, so it already exists here
       - name: Upload distribution
         env:
@@ -467,13 +647,13 @@ jobs:
           tarball="openmessaging-benchmark-${TAG#v}-bin.tar.gz"
           cd dist
           mv dist.tar.gz "$tarball"
-          sha256sum "$tarball" > SHA256SUMS
-          gh release upload "$TAG" "$tarball" SHA256SUMS --clobber
-          echo "Attached $tarball and SHA256SUMS to release $TAG" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum openmessaging-benchmark-*.tar.gz > SHA256SUMS
+          gh release upload "$TAG" openmessaging-benchmark-*.tar.gz SHA256SUMS --clobber
+          echo "Attached release tarballs and SHA256SUMS to release $TAG" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/openmessaging-benchmark-*-bin.tar.gz
+          subject-path: dist/openmessaging-benchmark-*.tar.gz
 
       - name: Keep the distribution on the latest release only
         env:

@@ -58,13 +58,21 @@ for bundle in drivers/java/*/target/omb-plugin; do
     fi
 done
 # shellcheck disable=SC2086
-build drivers/java/pom.xml $driver_args
+if [[ "$driver_args" != "--none" ]]; then
+    build drivers/java/pom.xml $driver_args
+fi
 # Leave exactly one tarball, also after a version change
 rm -f package/target/openmessaging-benchmark-*-bin.tar.gz
 build package/pom.xml
 
 # bin.xml lists the bundles by name and Maven leaves out a missing one without an error
-bundles=$(find drivers/java/*/target/omb-plugin sdk/java/loopback/target/omb-plugin -name plugin.yaml | wc -l)
+# A native-only selection builds no Java bundle, where find would fail on the unmatched glob
+bundles=0
+for plugin in drivers/java/*/target/omb-plugin/plugin.yaml sdk/java/loopback/target/omb-plugin/plugin.yaml; do
+    if [[ -f "$plugin" ]]; then
+        bundles=$((bundles + 1))
+    fi
+done
 # Listed once into a variable: piping tar into an early-exiting grep -q kills tar with SIGPIPE, which
 # pipefail turns into a false failure
 listing=$(tar -tvzf package/target/openmessaging-benchmark-*-bin.tar.gz)

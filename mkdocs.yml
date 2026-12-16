@@ -162,10 +162,12 @@ nav:
         - Apache ActiveMQ Artemis: drivers/artemis.md
         - Apache BookKeeper (DistributedLog): drivers/bookkeeper.md
         - Apache Kafka: drivers/kafka.md
+        - Apache Kafka (Rust, librdkafka): drivers/kafka-rs.md
         - Kafka-on-Pulsar (KoP): drivers/kop.md
         - MQTT 5: drivers/mqtt5.md
         - JMS: drivers/jms.md
         - NATS JetStream: drivers/nats.md
+        - NATS JetStream (Go, nats.go): drivers/nats-go.md
         - NATS Streaming (legacy): drivers/nats-streaming.md
         - NSQ: drivers/nsq.md
         - Pravega: drivers/pravega.md

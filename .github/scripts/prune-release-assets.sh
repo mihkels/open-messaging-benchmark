@@ -32,7 +32,9 @@ old_tags=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1000 
 
 for tag in $old_tags; do
     for asset in $(gh release view "$tag" --json assets --jq '.assets[].name'); do
-        if [[ "$asset" == openmessaging-benchmark-*-bin.tar.gz || "$asset" == SHA256SUMS ]]; then
+        if [[ "$asset" == openmessaging-benchmark-*-bin.tar.gz \
+            || "$asset" == openmessaging-benchmark-driver-*.tar.gz \
+            || "$asset" == SHA256SUMS ]]; then
             if [[ "$dry_run" == 1 ]]; then
                 echo "Would remove $asset from $tag"
             else

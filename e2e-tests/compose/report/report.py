@@ -295,14 +295,17 @@ def validate_result(case, cdir):
     checks.append(check("End-to-end latency recorded",
                         bool(e2e) or (result.get("aggregatedEndToEndLatencyAvg") or 0) > 0,
                         "average %.2f ms" % float(result.get("aggregatedEndToEndLatencyAvg") or 0)))
-    if str(case.get("stack", "")).endswith("-rs"):
-        # Stacks named *-rs run Rust drivers under omb-sdk; the result must say so and pass the validity verdict
+    stack_name = str(case.get("stack", ""))
+    if stack_name.endswith("-rs") or stack_name.endswith("-go"):
+        # Native worker stacks run drivers under omb-sdk (Rust) or sdk/go (Go); verify runtime metadata and validity
+        expected_runtime = "rust" if stack_name.endswith("-rs") else "go"
+        label = "Rust worker recorded" if expected_runtime == "rust" else "Go worker recorded"
         metadata = result.get("metadata") if isinstance(result.get("metadata"), dict) else {}
         runtime, client = metadata.get("workerRuntime"), metadata.get("workerClient")
         sdk = metadata.get("workerSdk")
-        sdk_ok = sdk is None or (isinstance(sdk, str) and sdk.startswith("rust "))
-        checks.append(check("Rust worker recorded",
-                            runtime == "rust" and isinstance(client, str) and bool(client) and sdk_ok,
+        sdk_ok = sdk is None or (isinstance(sdk, str) and sdk.startswith(expected_runtime + " "))
+        checks.append(check(label,
+                            runtime == expected_runtime and isinstance(client, str) and bool(client) and sdk_ok,
                             "workerRuntime %s, workerSdk %s, workerClient %s" % (runtime, sdk, client)))
         validity = result.get("validity") if isinstance(result.get("validity"), dict) else {}
         status = validity.get("status")

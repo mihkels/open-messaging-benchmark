@@ -73,16 +73,18 @@ target "multiarch-arm64" {
 # Tags and labels come from docker/metadata-action in CI; empty for local use.
 target "docker-metadata-action" {}
 
-# CI: published image. The distribution is built once on the runner and passed as the prebuilt
-# context, so every driver variant reuses the same tarball.
+# CI: published image. The distribution and native driver bundles are built once on native runners
+# and passed as prebuilt contexts, so every driver variant reuses the same artifacts without QEMU.
 target "release" {
   inherits  = ["app", "docker-metadata-action"]
   platforms = ["linux/amd64", "linux/arm64"]
   args = {
-    DIST_SOURCE = "prebuilt"
+    DIST_SOURCE   = "prebuilt"
+    NATIVE_SOURCE = "prebuilt-native"
   }
   contexts = {
-    prebuilt = "dist"
+    prebuilt        = "dist"
+    prebuilt-native = "native-bundles"
   }
   attest = [
     "type=provenance,mode=max",
@@ -96,9 +98,11 @@ target "check" {
   tags     = ["${IMAGE}"]
   output   = ["type=docker"]
   args = {
-    DIST_SOURCE = "prebuilt"
+    DIST_SOURCE   = "prebuilt"
+    NATIVE_SOURCE = "prebuilt-native"
   }
   contexts = {
-    prebuilt = "dist"
+    prebuilt        = "dist"
+    prebuilt-native = "native-bundles"
   }
 }

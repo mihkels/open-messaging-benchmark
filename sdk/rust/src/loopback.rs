@@ -638,6 +638,7 @@ impl RunContext {
         completion: SendCompletion,
         guard: InFlightGuard,
     ) {
+        let publish_millis = wall_millis();
         let n = self.send_seq.fetch_add(1, Ordering::Relaxed) + 1;
         self.apply_fault_delays(n);
 
@@ -653,7 +654,6 @@ impl RunContext {
 
         let copies =
             if self.config.duplicate_every > 0 && n.is_multiple_of(self.config.duplicate_every) { 2 } else { 1 };
-        let publish_millis = wall_millis();
 
         if let Some(ref reorder) = self.reorder {
             completion.complete(Ok(SendResult::UNKNOWN));

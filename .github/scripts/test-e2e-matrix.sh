@@ -80,6 +80,10 @@ tmp_root=$(mktemp -d)
 trap 'rm -rf "$tmp_root"' EXIT
 mkdir -p "$tmp_root/drivers/java" "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e" "$tmp_root/e2e-tests/compose"
 cp -R "$REPO_ROOT/drivers/java/"* "$tmp_root/drivers/java/"
+if [[ -d "$REPO_ROOT/drivers/rust" ]]; then
+    mkdir -p "$tmp_root/drivers/rust"
+    cp -R "$REPO_ROOT/drivers/rust/"* "$tmp_root/drivers/rust/"
+fi
 cp -R "$REPO_ROOT/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/"* "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/"
 cp "$REPO_ROOT/e2e-tests/compose/stacks.txt" "$REPO_ROOT/e2e-tests/compose/cases.txt" "$REPO_ROOT/e2e-tests/compose/artifacts.txt" "$tmp_root/e2e-tests/compose/"
 export E2E_MATRIX_ROOT="$tmp_root"
@@ -178,7 +182,7 @@ assert_eq "pr rabbitmq compose cases" "rabbitmq-classic-fanout,rabbitmq-stream" 
 # Kafka driver PR -> includes dependent kop
 check_pr "pr kafka" \
     true "kafka,kop" \
-    true "contract-kafka,kafka,kafka-2,kafka-rs,kop,kop-2" \
+    true "contract-kafka,kafka,kafka-2,kop,kop-2" \
     drivers/java/kafka/src/main/java/KafkaDriver.java
 
 # Pulsar driver PR -> includes dependent kop
@@ -302,10 +306,20 @@ check_pr "pr compose driver yaml" \
     true "contract-redis,redis" \
     e2e-tests/compose/drivers/redis.yaml
 
-check_pr "pr worker-rs" \
+check_pr "pr drivers/rust/kafka" \
     false "" \
     true "kafka-rs" \
-    worker-rs/src/main.rs
+    drivers/rust/kafka/src/main.rs
+
+check_pr "pr drivers/rust/kafka config" \
+    false "" \
+    true "kafka-rs" \
+    drivers/rust/kafka/configuration/kafka-rs.yaml
+
+check_pr "pr compose kafka-rs driver yaml" \
+    false "" \
+    true "kafka-rs" \
+    e2e-tests/compose/drivers/kafka-rs.yaml
 
 check_pr "pr e2e workflow" \
     true "$expected_pr_tc" \

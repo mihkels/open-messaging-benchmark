@@ -40,7 +40,7 @@ content here, link to it.
 | `framework/benchmark-framework`                        | Coordinator, workers, workload generation, reports, plugin loading  |
 | `framework/tool`, `framework/performance-harness`      | CLI tools, framework efficiency harness (`-Pperformance`)           |
 | `drivers/java/*`                                       | One Java driver plugin per broker, artifactId `driver-<broker>`     |
-| `worker-rs`                                            | Optional Rust worker behind the worker HTTP API (ADR 0021), cargo   |
+| `drivers/rust/*`                                       | Rust driver bundles (`omb-sdk`), built with cargo                   |
 | `e2e-tests`                                            | Testcontainers contracts and the Docker Compose regression suite    |
 | `package`                                              | Distribution tarball                                                |
 | `deployment`, `docker`                                 | Helm chart, local kind setup, image build                           |
@@ -62,9 +62,9 @@ suppress only verified false positives at the smallest scope, with a comment exp
   `.github/scripts/changed-areas.sh`.
 - In a linked Git worktree the license check fails because JGit cannot read worktrees. Append `-Dlicense.skip` (or set `MAVEN_ARGS=-Dlicense.skip`) locally, and still add license headers to new files covered by the root `pom.xml` license check.
 - After editing Markdown run the root formatter, which the other roots skip: `mvn -q spotless:apply`.
-- Rust and Go SDKs use separate path-filtered CI workflows (`.github/workflows/sdk-rust.yml` and
-  `.github/workflows/sdk-go.yml`), so Java builds never need Rust or Go. Run the Rust gates in
-  `sdk/rust` and Go gates in `sdk/go` as documented in [`CONTRIBUTING.md`](CONTRIBUTING.md#rust-and-go-sdk-checks).
+- Rust and Go SDKs and drivers use separate path-filtered CI workflows (`.github/workflows/sdk-rust.yml`,
+  `.github/workflows/sdk-go.yml`, and `.github/workflows/drivers-rust.yml`), so Java builds never need Rust or Go. Run the Rust gates in
+  `sdk/rust` and `drivers/rust/kafka`, and Go gates in `sdk/go`, as documented in [`CONTRIBUTING.md`](CONTRIBUTING.md#rust-and-go-sdk-checks).
 - Docs changes: build the site with `zensical build --clean --strict` from a virtual environment
   outside the checkout (see `CONTRIBUTING.md`).
 - e2e needs Docker: `package/build-dist.sh`, then `mvn -f e2e-tests -De2e verify` and `e2e-tests/compose/run-e2e.sh --cases <case>`.

@@ -14,7 +14,7 @@ limitations under the License.
 
 # ADR 0023: Run drivers in any language behind a driver process protocol and language SDKs
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-02
 - **Issue:** [#622](https://github.com/mihkels/open-messaging-benchmark/issues/622), clarified in
   [#651](https://github.com/mihkels/open-messaging-benchmark/issues/651), part of the epic

@@ -135,19 +135,17 @@ exit 1
         (target / "openmessaging-benchmark-test-bin.tar.gz").write_bytes(b"fixture")
         (self.root / "pom.xml").write_text("<revision>test</revision>\n", encoding="utf-8")
 
-    def test_cancel_parallel_image_builds(self):
+    def test_cancel_sequential_image_builds(self):
         self.prepare_rust_build()
         self.executable("docker", """#!/bin/sh
 case "$1" in
     info|version) exit 0 ;;
     build) image=runner ;;
     run)
-        # The report must not start until both image processes have finished.
-        for image in runner worker; do
-            if [ "$image" != "$FINISHED" ] && [ ! -f "$HOME/$image.stopped" ]; then
-                touch "$HOME/early-report"
-            fi
-        done
+        # The report must not start while an active image build process has not stopped.
+        if [ "$PHASE" = "$image" ] && [ ! -f "$HOME/$PHASE.stopped" ]; then
+            touch "$HOME/early-report"
+        fi
         exit 1 ;;
     compose)
         case "$*" in
@@ -156,8 +154,7 @@ case "$1" in
         esac ;;
     *) exit 1 ;;
 esac
-if [ "$image" = "$FINISHED" ]; then
-    touch "$HOME/$image.ready"
+if [ "$PHASE" != "$image" ]; then
     exit 0
 fi
 trap 'sleep 0.3; touch "$HOME/$image.stopped"; exit 143' TERM
@@ -165,25 +162,23 @@ touch "$HOME/$image.ready"
 for i in $(seq 1 100); do sleep 0.1; done
 exit 1
 """)
-        for finished in ("runner", "worker", "neither"):
-            with self.subTest(finished=finished), tempfile.TemporaryDirectory() as home:
+        for phase in ("runner", "worker"):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as home:
                 with subprocess.Popen(
                     [str(self.suite / "run-e2e.sh"), "--build", "skip", "--stacks", "kafka-rs"],
-                    cwd=self.root, env=dict(self.env, HOME=home, FINISHED=finished),
+                    cwd=self.root, env=dict(self.env, HOME=home, PHASE=phase),
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
                 ) as process:
                     try:
                         deadline = time.monotonic() + 10
-                        while not all((Path(home) / f"{image}.ready").exists() for image in ("runner", "worker")):
+                        while not (Path(home) / f"{phase}.ready").exists():
                             if process.poll() is not None or time.monotonic() >= deadline:
-                                self.fail("Image builds did not start")
+                                self.fail(f"{phase} image build did not start")
                             time.sleep(0.05)
                         process.terminate()
                         self.assertEqual(process.wait(timeout=10), 130)
                         self.assertFalse((Path(home) / "early-report").exists())
-                        for image in ("runner", "worker"):
-                            if image != finished:
-                                self.assertTrue((Path(home) / f"{image}.stopped").exists(), image)
+                        self.assertTrue((Path(home) / f"{phase}.stopped").exists(), phase)
                     finally:
                         # Also stop an orphaned fake builder if the regression returns.
                         try:

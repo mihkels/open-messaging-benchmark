@@ -43,7 +43,7 @@ below.
 - JDK 27 and Maven 3.9 or newer (3.10.0 recommended). `mise install` installs the versions pinned in
   [`mise.toml`](mise.toml).
 - Rust 1.97 (with `rustfmt` and `clippy`) and Go 1.27.5, also pinned in [`mise.toml`](mise.toml),
-  only when working on `sdk/rust` (or `worker-rs`) or `sdk/go`. The Java build does not need either
+  only when working on `sdk/rust`, `drivers/rust/*`, or `sdk/go`. The Java build does not need either
   toolchain.
 - Python 3, only to preview the documentation site.
 - Docker, only to build images and run the end-to-end suites.
@@ -127,8 +127,7 @@ CI also generates `llms.txt` from the built site. To check it locally:
 If `cargo audit` is unavailable, install it with
 `cargo install --locked --version 0.23.0 cargo-audit`.
 
-Run the Rust checks inside `sdk/rust` (and `worker-rs`, which uses `worker-rs/rust-toolchain.toml`
-until migrated):
+Run the Rust checks inside `sdk/rust` and each Rust driver directory (such as `drivers/rust/kafka`):
 
 ```bash
 cargo fmt --check

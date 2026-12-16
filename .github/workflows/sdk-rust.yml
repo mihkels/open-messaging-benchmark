@@ -80,3 +80,87 @@ jobs:
         run: |
           cargo install --locked --version "$CARGO_AUDIT_VERSION" cargo-audit
           cargo audit --deny warnings
+
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java http:maven rust
+          cache: false
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-framework-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-framework-
+      - name: Build Java SDK, conformance kit, and framework
+        env:
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
+        run: |
+          package/build-dist.sh --sdk-only
+          mvn -f framework -pl conformance,benchmark-framework -am \
+            -DskipTests -Djacoco.skip=true -Derrorprone.skip=true -Dcheckstyle.skip=true \
+            -Dspotbugs.skip=true -Dspotless.check.skip=true -Dlicense.skip=true \
+            compile dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+      - name: Build Rust loopback bundle
+        working-directory: sdk/rust
+        run: cargo build --locked --release
+      - name: Run driver conformance suite
+        run: |
+          conformance_cp="framework/conformance/target/classes:$(cat framework/conformance/target/classpath.txt)"
+          java -cp "$conformance_cp" io.github.mihkels.omb.conformance.ConformanceMain \
+            --bundle sdk/rust/loopback
+      - name: Run loopback benchmark and validate result schema and metadata
+        run: |
+          framework_cp="framework/benchmark-framework/target/classes:$(cat framework/benchmark-framework/target/classpath.txt)"
+          java -cp "$framework_cp" io.github.mihkels.omb.Benchmark \
+            --drivers sdk/java/loopback/configuration/loopback.yaml \
+            --driver-location sdk/rust/loopback \
+            --output "$RUNNER_TEMP/rust-loopback-result.json" \
+            e2e-tests/compose/workloads/contract.yaml
+          cat <<'JAVA' > "$RUNNER_TEMP/ValidateResult.java"
+          import com.networknt.schema.Schema;
+          import com.networknt.schema.SchemaRegistry;
+          import com.networknt.schema.SpecificationVersion;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          import tools.jackson.databind.JsonNode;
+          import tools.jackson.databind.ObjectMapper;
+
+          public class ValidateResult {
+              public static void main(String[] args) throws Exception {
+                  ObjectMapper mapper = new ObjectMapper();
+                  JsonNode result = mapper.readTree(Path.of(args[0]));
+                  try (var schemaIn = Files.newInputStream(Path.of(args[1]))) {
+                      Schema schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+                              .getSchema(schemaIn);
+                      var errors = schema.validate(result);
+                      if (!errors.isEmpty()) {
+                          throw new IllegalStateException("Result JSON failed schema validation: " + errors);
+                      }
+                  }
+                  JsonNode meta = result.get("metadata");
+                  String runtime = meta.path("workerRuntime").asString("");
+                  String sdk = meta.path("workerSdk").asString("");
+                  String client = meta.path("workerClient").asString("");
+                  if (!"rust".equals(runtime)) {
+                      throw new IllegalStateException("Expected workerRuntime=rust, got " + runtime);
+                  }
+                  if (!sdk.startsWith("rust ")) {
+                      throw new IllegalStateException("Expected workerSdk starting with 'rust ', got " + sdk);
+                  }
+                  if (client.isEmpty()) {
+                      throw new IllegalStateException("Expected non-empty workerClient");
+                  }
+              }
+          }
+          JAVA
+          java -cp "$framework_cp" "$RUNNER_TEMP/ValidateResult.java" \
+            "$RUNNER_TEMP/rust-loopback-result.json" docs/reference/results-schema.json

@@ -56,7 +56,9 @@ while IFS= read -r path; do
         deployment/* | docker/* | docker-bake.hcl | .dockerignore) ;;
         # The conformance ClauseTraceabilityTest scans the Rust and Go SDK tests for clause IDs
         sdk/rust/tests/*.rs | sdk/go/*_test.go) framework=true ;;
-        worker-rs/* | sdk/rust/* | sdk/go/*) ;;
+        # YamlValidationTest reads sample driver configurations under drivers/{rust,go}/*/configuration/*.yaml
+        drivers/rust/*/configuration/*.yaml | drivers/go/*/configuration/*.yaml) framework=true ;;
+        drivers/rust/* | drivers/go/* | sdk/rust/* | sdk/go/*) ;;
         .github/workflows/pr-build-and-test.yml | .github/scripts/*changed-areas.sh) build_everything ;;
         .github/*) ;;
 

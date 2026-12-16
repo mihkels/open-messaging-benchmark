@@ -1,6 +1,0 @@
-# The worker-rs image build only needs the sources
-target
-
-# The Kafka Compose builder already ships Rust 1.97. Avoid downloading a second
-# toolchain and development components for a release-only build.
-rust-toolchain.toml

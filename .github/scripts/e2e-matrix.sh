@@ -141,6 +141,26 @@ is_known_driver() {
     return 1
 }
 
+known_native_plugins=()
+while IFS= read -r plugin_id; do
+    [[ -n "$plugin_id" ]] && known_native_plugins+=("$plugin_id")
+done < <(
+    for yaml in "$REPO_ROOT"/drivers/rust/*/plugin.yaml "$REPO_ROOT"/drivers/go/*/plugin.yaml; do
+        [[ -f "$yaml" ]] || continue
+        sed -n 's/^id:[[:space:]]*//p' "$yaml" | head -n 1
+    done | LC_ALL=C sort -u
+)
+
+is_known_native_plugin() {
+    local target="$1" p
+    for p in "${known_native_plugins[@]-}"; do
+        if [[ "$p" == "$target" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 contains_item() {
     local csv="$1" item="$2"
     [[ -n "$csv" ]] && [[ ",$csv," == *",$item,"* ]]
@@ -323,7 +343,7 @@ for row in "${case_rows[@]}"; do
         echo "Compose case '${row%%|*}' references unknown stack '$stack'" >&2
         exit 1
     fi
-    if ! is_known_driver "$plugin"; then
+    if ! is_known_driver "$plugin" && ! is_known_native_plugin "$plugin"; then
         echo "Compose case '${row%%|*}' references unknown driver plugin '$plugin'" >&2
         exit 1
     fi
@@ -434,11 +454,12 @@ selected_compose_stacks=""
 
 add_driver_selection() {
     local d="$1" stacks stack
-    if ! is_known_driver "$d"; then
+    if is_known_driver "$d"; then
+        selected_tc_drivers=$(append_unique "$selected_tc_drivers" "$d")
+    elif ! is_known_native_plugin "$d"; then
         echo "Unknown driver '$d'" >&2
         exit 1
     fi
-    selected_tc_drivers=$(append_unique "$selected_tc_drivers" "$d")
     stacks=$(stacks_for_plugin "$d")
     if [[ -n "$stacks" ]]; then
         IFS=',' read -r -a stack_arr <<< "$stacks"
@@ -481,8 +502,8 @@ else
                     non_e2e_paths+=("$path")
                 fi
                 ;;
-            worker-rs/*)
-                if stack_is_runnable "kafka-rs"; then
+            drivers/rust/* | drivers/go/*)
+                if [[ "$path" == drivers/rust/kafka/* ]] && stack_is_runnable "kafka-rs"; then
                     selected_compose_stacks=$(append_unique "$selected_compose_stacks" "kafka-rs")
                 fi
                 non_e2e_paths+=("$path")

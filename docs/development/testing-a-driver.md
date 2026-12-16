@@ -342,7 +342,7 @@ runs both the Testcontainers and Docker Compose end-to-end suites in GitHub Acti
   If a scheduled run fails, the `notify-failure` job opens or updates the `Nightly E2E suite failed`
   tracking issue.
 - **Pull requests to `main`:** Selects only the affected lanes from the changed paths (delegating to
-  `.github/scripts/changed-areas.sh` alongside rules for `e2e-tests/`, `worker-rs/`, and `e2e.yml`).
+  `.github/scripts/changed-areas.sh` alongside rules for `e2e-tests/`, `drivers/rust/`, `drivers/go/`, and `e2e.yml`).
   For example, a runtime change in `drivers/java/rabbitmq/` runs only `RabbitMqE2eIT,RabbitMq41E2eIT` and the
   `rabbitmq` Compose cases; a change in `drivers/java/kafka/` also includes dependent `kop`; a
   runtime change in `sdk/java/` or `framework/`, or a change to `e2e.yml`, runs the full matrix.

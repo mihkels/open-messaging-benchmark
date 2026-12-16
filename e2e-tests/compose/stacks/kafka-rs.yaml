@@ -12,40 +12,33 @@
 # limitations under the License.
 #
 
-# Replaces the Java workers with worker-rs built with the Kafka driver (ADR 0021), on top of
-# kafka.yaml. The Java coordinator drives them unchanged. The image is built locally for the suite
-# and never pushed; the published worker-rs image is tracked in #606.
+# Installs the compiled Rust Kafka driver bundle (drivers/rust/kafka, id: kafka-rs) onto the Java
+# runner image so both workers run the standard Java supervisor (bin/benchmark-worker) on top of
+# kafka.yaml. The image is built locally for the suite and never pushed.
 
-x-worker-rs: &worker-rs
-  image: omb-e2e-worker-rs:local
+x-kafka-rs-worker: &kafka-rs-worker
+  image: omb-e2e-kafka-rs:local
   # Rebuilt from the checkout for every run; layer caching keeps unchanged sources fast
   pull_policy: build
   build:
-    context: ../../worker-rs
+    context: ../..
     dockerfile_inline: |
-      FROM rust:1.97.0-slim-trixie AS build
-      # librdkafka is built from source by rdkafka-sys and linked statically
-      RUN apt-get update && apt-get install -y --no-install-recommends make g++ perl && rm -rf /var/lib/apt/lists/*
+      FROM rust:1.97.0-alpine AS build
+      # librdkafka is built from source by rdkafka-sys and linked statically into a static musl binary
+      RUN apk add --no-cache build-base perl bash
       WORKDIR /src
-      COPY . .
-      RUN cargo build --release --locked --features kafka
+      COPY sdk/rust sdk/rust
+      COPY drivers/rust/kafka drivers/rust/kafka
+      RUN cargo build --release --locked --manifest-path drivers/rust/kafka/Cargo.toml
 
-      FROM debian:trixie-slim
-      # curl for the health check and the suite's log collection
-      RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
-      COPY --from=build /src/target/release/worker-rs /usr/local/bin/worker-rs
-      USER 10001
-      ENTRYPOINT []
-  command: ["worker-rs", "--port", "8080"]
-  healthcheck:
-    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/health"]
-    interval: 2s
-    timeout: 5s
-    retries: 60
+      FROM ${OMB_E2E_IMAGE:-omb-e2e-runner:local}
+      COPY --from=build --chown=10001:10001 /src/drivers/rust/kafka/plugin.yaml /benchmark/drivers/driver-kafka-rs/plugin.yaml
+      COPY --from=build --chown=10001:10001 /src/drivers/rust/kafka/bin/run.sh /benchmark/drivers/driver-kafka-rs/bin/run.sh
+      COPY --from=build --chown=10001:10001 /src/drivers/rust/kafka/target/release/omb-driver-kafka /benchmark/drivers/driver-kafka-rs/bin/omb-driver-kafka
 
 services:
   worker-1:
-    <<: *worker-rs
+    <<: *kafka-rs-worker
 
   worker-2:
-    <<: *worker-rs
+    <<: *kafka-rs-worker

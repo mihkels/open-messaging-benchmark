@@ -16,12 +16,15 @@ limitations under the License.
 
 **Status:** the Java SDK ships this driver as `LoopbackBenchmarkDriver` in `sdk/java/loopback`
 (artifact `io.github.mihkels.omb:loopback`), packaged as the descriptor v2 bundle `loopback`. It
-supports every option and fault switch described here. The Rust and Go SDKs do not ship it yet.
+supports every option and fault switch described here. The Rust and Go SDKs ship their own `loopback`
+bundles in `sdk/rust/loopback` and `sdk/go/loopback`.
 
 The loopback driver is an in-process, broker-less driver fixture shared across every language SDK
 (Java, Rust, Go). It replaces the former Java `SyntheticDriver` in `performance-harness` and matches
-the Rust `synthetic` driver in `worker-rs`, which supports only `mode: sync` and `mode: send-only` and
-rejects `mode: async`. It adds deterministic fault injection and payload capture so the
+the Rust `synthetic` driver in `worker-rs`. That driver supports only `mode: sync` and
+`mode: send-only`: it rejects `mode: async`, `captureFile`, and any nonzero fault option
+(`delayMillis`, `duplicateEvery`, `reorderWindow`, `dropStampEvery`, `stallAfterMessages`,
+`stallDurationMillis`). The loopback driver adds deterministic fault injection and payload capture so the
 conformance kit can verify [driver protocol](driver-protocol.md) and
 [driver protocol semantics](driver-protocol-semantics.md) behavior without an external broker.
 

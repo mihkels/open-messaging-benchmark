@@ -687,8 +687,9 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
                 remaining =
                         lastAddNanos + TimeUnit.MILLISECONDS.toNanos(REORDER_IDLE_MILLIS) - System.nanoTime();
                 if (remaining <= 0) {
-                    deliverReversed(drainLocked());
+                    // Cleared first: a synchronous callback that sends again must arm its own timer
                     idlePending = false;
+                    deliverReversed(drainLocked());
                     return;
                 }
             } finally {

@@ -61,6 +61,7 @@ final class SemanticsSuite {
     // 50 ops/s over a 400ms stall leaves ~15 slots overdue by >= 100ms; requiring 10 allows for the
     // stall boundary but rejects a scheduler that sends a few late slots and skips the rest
     private static final int MIN_CATCH_UP_SENDS = 10;
+    private static final int RANDOM_KEY_SAMPLE = 8;
     private static final int MAX_EXTRA_PARTIAL_WINDOWS = 3;
     private static final Duration BROKER_CATCH_UP = Duration.ofSeconds(10);
     private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
@@ -709,7 +710,7 @@ final class SemanticsSuite {
                             "randomnano.ndjson",
                             new ProducerWorkAssignment(
                                     List.of(new byte[32]), 80.0, KeyDistributorType.RANDOM_NANO),
-                            1);
+                            RANDOM_KEY_SAMPLE);
             if (randomNanoRecords.isEmpty()
                     || randomNanoRecords.stream()
                             .anyMatch(
@@ -719,7 +720,11 @@ final class SemanticsSuite {
             // Keys are drawn at random from a 10,000-key pool, so repeats among a few dozen are rare
             long distinctRandomKeys =
                     randomNanoRecords.stream().map(r -> r.path("key").asString("")).distinct().count();
-            if (randomNanoRecords.size() >= 4 && distinctRandomKeys * 2 < randomNanoRecords.size()) {
+            if (randomNanoRecords.size() < RANDOM_KEY_SAMPLE) {
+                return captureFailure(
+                        clauses, "RANDOM_NANO capture too small: " + randomNanoRecords.size() + " records");
+            }
+            if (distinctRandomKeys * 2 < randomNanoRecords.size()) {
                 return captureFailure(
                         clauses,
                         "RANDOM_NANO keys are not sampled from the pool: "
@@ -901,7 +906,8 @@ final class SemanticsSuite {
             // Concurrent callbacks may each record one arrival before blocking, so require delivery
             // to settle and then stay stopped, not a fixed bound on arrivals
             CountersStats paused = awaitStableReceived(client);
-            Thread.sleep(200);
+            // Load runs at 40 ops/s, so an unpaused consumer receives dozens of messages in this hold
+            Thread.sleep(1_000);
             CountersStats stillPaused = client.countersStats();
             if (stillPaused.messagesReceived() != paused.messagesReceived()) {
                 return CheckResult.fail(

@@ -61,6 +61,7 @@ final class SemanticsSuite {
     // 50 ops/s over a 400ms stall leaves ~15 slots overdue by >= 100ms; requiring 10 allows for the
     // stall boundary but rejects a scheduler that sends a few late slots and skips the rest
     private static final int MIN_CATCH_UP_SENDS = 10;
+    private static final Duration PAUSE_HOLD = Duration.ofSeconds(1);
     private static final int RANDOM_KEY_SAMPLE = 8;
     private static final int MAX_EXTRA_PARTIAL_WINDOWS = 3;
     private static final Duration BROKER_CATCH_UP = Duration.ofSeconds(10);
@@ -907,7 +908,7 @@ final class SemanticsSuite {
             // to settle and then stay stopped, not a fixed bound on arrivals
             CountersStats paused = awaitStableReceived(client);
             // Load runs at 40 ops/s, so an unpaused consumer receives dozens of messages in this hold
-            Thread.sleep(1_000);
+            Thread.sleep(PAUSE_HOLD.toMillis());
             CountersStats stillPaused = client.countersStats();
             if (stillPaused.messagesReceived() != paused.messagesReceived()) {
                 return CheckResult.fail(
@@ -918,11 +919,26 @@ final class SemanticsSuite {
             }
 
             client.resumeConsumers();
+            long resumedAt = System.nanoTime();
             awaitCounters(
                     client,
                     s -> s.messagesReceived() >= stillPaused.messagesReceived() + 5,
                     SETTLE_TIMEOUT,
                     "resume-consumers delivery flow");
+            // The stopped-progress hold only proves a pause if unpaused delivery is clearly faster:
+            // a driver whose messages naturally arrive further apart is inconclusive and fails
+            long intervalMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - resumedAt) / 5;
+            if (intervalMillis * 4 > PAUSE_HOLD.toMillis()) {
+                return CheckResult.fail(
+                        "sem-pause-resume",
+                        "Pause/resume consumer backpressure",
+                        clauses,
+                        "Unpaused delivery interval "
+                                + intervalMillis
+                                + " ms is too slow to tell a pause from natural spacing within "
+                                + PAUSE_HOLD.toMillis()
+                                + " ms");
+            }
             // Messages acknowledged while paused must still arrive once the backlog drains
             client.setPhase(RunPhase.DELIVERY_DRAIN);
             CountersStats drained =

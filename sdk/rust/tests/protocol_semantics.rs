@@ -658,7 +658,17 @@ async fn loopback_sync_capture_delivery_verify_pause_drain_and_faults() {
         http_call(&app, authed_post("/adjust-publish-rate", &token, "application/json", "500.0")).await;
     assert_eq!(status, StatusCode::OK);
 
-    tokio::time::sleep(Duration::from_millis(120)).await;
+    // A slot parked under the clamped 1 ops/s schedule may finish before the 500 ops/s one takes
+    // over, so wait for progress instead of a fixed interval
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let (_, _, body) = http_call(&app, authed_get("/counters-stats", &token)).await;
+        let progress: CountersStats = serde_json::from_str(&body).unwrap();
+        if progress.verified_sent >= 6 || Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 
     // SEM-MSG-08: pause consumers, wait briefly, then resume
     let (status, _, _) = http_call(&app, authed_post("/pause-consumers", &token, "application/json", "{}")).await;

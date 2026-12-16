@@ -31,7 +31,6 @@ import io.github.mihkels.omb.worker.commands.TopicSubscription;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.commands.WorkerLoad;
 import java.io.IOException;
-import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
@@ -238,7 +237,8 @@ final class ProtocolSuite {
             Enumeration<InetAddress> addresses = iface.getInetAddresses();
             while (addresses.hasMoreElements()) {
                 InetAddress addr = addresses.nextElement();
-                if (addr instanceof Inet4Address && !addr.isLoopbackAddress()) {
+                // IPv6 too: a driver bound to 127.0.0.1 may also expose the port on another family
+                if (!addr.isLoopbackAddress()) {
                     try (Socket probe = new Socket()) {
                         probe.connect(new InetSocketAddress(addr, port), 200);
                         throw new IllegalStateException(
@@ -404,6 +404,8 @@ final class ProtocolSuite {
                         "SEM-MSG-04",
                         "SEM-MSG-05",
                         "SEM-VER-01");
+        // Kept across the catch, so a later negative assertion does not discard valid metadata
+        DriverInfo postInit = null;
         try {
             if (loopbackMode) {
                 client.postExpectError(
@@ -417,7 +419,7 @@ final class ProtocolSuite {
             }
 
             client.initializeDriver(driverYaml);
-            DriverInfo postInit = client.info();
+            postInit = client.info();
             DriverCapabilities postInitCapabilities = postInit.capabilities();
             if (postInitCapabilities == null) {
                 return new InitializeResult(
@@ -515,7 +517,7 @@ final class ProtocolSuite {
                             "Inline YAML init, post-init /info, and 400 invalid_request checks",
                             clauses,
                             describe(e)),
-                    null);
+                    postInit);
         }
     }
 

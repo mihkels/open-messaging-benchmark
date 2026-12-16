@@ -192,16 +192,20 @@ class FaultCaseTest {
             case STATS_ERRORS -> assertFails(semantics.checkResetStatsAndAsyncSendErrors(bundle));
             case CLEAN_DELIVERY ->
                     assertThatThrownBy(() -> semantics.verifyCleanDeliveryAndStamps(bundle))
-                            .isInstanceOf(IllegalStateException.class);
+                            .isInstanceOf(IllegalStateException.class)
+                            .satisfies(e -> assertDetectedNotHarness(String.valueOf(e.getMessage())));
             case DUPLICATES ->
                     assertThatThrownBy(() -> semantics.verifyDuplicateFaultDelivery(bundle))
-                            .isInstanceOf(IllegalStateException.class);
+                            .isInstanceOf(IllegalStateException.class)
+                            .satisfies(e -> assertDetectedNotHarness(String.valueOf(e.getMessage())));
             case REORDERING ->
                     assertThatThrownBy(() -> semantics.verifyReorderWindowDelivery(bundle))
-                            .isInstanceOf(IllegalStateException.class);
+                            .isInstanceOf(IllegalStateException.class)
+                            .satisfies(e -> assertDetectedNotHarness(String.valueOf(e.getMessage())));
             case DROP_STAMP ->
                     assertThatThrownBy(() -> semantics.verifyDropStampDelivery(bundle))
-                            .isInstanceOf(IllegalStateException.class);
+                            .isInstanceOf(IllegalStateException.class)
+                            .satisfies(e -> assertDetectedNotHarness(String.valueOf(e.getMessage())));
             default -> throw new IllegalArgumentException("Unknown target " + target);
         }
     }
@@ -228,6 +232,15 @@ class FaultCaseTest {
 
     private static void assertFails(CheckResult result) {
         assertThat(result.passed()).as(result::toString).isFalse();
+        assertDetectedNotHarness(result.detail());
+    }
+
+    // A case only counts when the check caught the injected value; a proxy that rejects its fault
+    // syntax exits during startup
+    private static void assertDetectedNotHarness(String detail) {
+        assertThat(detail)
+                .doesNotContain("Driver exited during startup")
+                .doesNotContain("did not write port file");
     }
 
     private static Arguments proto(String expectedCheck, String... args) {

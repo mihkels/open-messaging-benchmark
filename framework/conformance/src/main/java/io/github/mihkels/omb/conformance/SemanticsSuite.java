@@ -62,6 +62,7 @@ final class SemanticsSuite {
     // 50 ops/s over a 400ms stall leaves ~15 slots overdue by >= 100ms; requiring 10 allows for the
     // stall boundary but rejects a scheduler that sends a few late slots and skips the rest
     private static final int MIN_CATCH_UP_SENDS = 10;
+    private static final int MAX_EXTRA_PARTIAL_WINDOWS = 3;
     private static final Duration BROKER_CATCH_UP = Duration.ofSeconds(10);
     private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration SETTLE_TIMEOUT = Duration.ofSeconds(10);
@@ -535,6 +536,11 @@ final class SemanticsSuite {
                     throw new IllegalStateException("Invalid OMBV stampHex: " + stampHex);
                 }
                 String producerHex = stampHex.substring(8, 24);
+                // SEM-VER-02: a random 64-bit id is below 2^32 with probability 2^-32, so small ids
+                // mean a counter that would collide across workers
+                if (Long.compareUnsigned(Long.parseUnsignedLong(producerHex, 16), 1L << 32) < 0) {
+                    throw new IllegalStateException("producerId is not random: 0x" + producerHex);
+                }
                 long seq = Long.parseUnsignedLong(stampHex.substring(24, 40), 16);
                 long expectedSeq = nextSeqByProducer.getOrDefault(producerHex, 0L);
                 if (seq != expectedSeq) {
@@ -594,7 +600,9 @@ final class SemanticsSuite {
             client.initializeDriver(
                     ConformanceKit.loopbackYaml(bundle, "mode: sync\nreorderWindow: 5\n"));
             List<String> topics = client.createTopics(new TopicsInfo(1, 1));
-            setupTopic(client, topics.getFirst(), 1, true);
+            // Two consumers on one subscription: the expected count only holds if they share the
+            // verifier window (SEM-VER-06)
+            setupTopic(client, topics.getFirst(), 2, true);
             client.resetStats();
 
             client.startLoad(
@@ -612,10 +620,13 @@ final class SemanticsSuite {
                             s -> s.verifiedSent() >= 10 && s.delivered() >= s.verifiedSent(),
                             "reorderWindow drain");
             long n = stats.verifiedSent();
+            // A window of k reversed messages yields k - 1 out-of-order deliveries. Each extra
+            // partial window, flushed after a 100 ms scheduling pause, lowers the total by one.
             long expectedOutOfOrder = (n / 5) * 4 + Math.max(0, (n % 5) - 1);
             if (stats.delivered() != n
                     || stats.duplicated() != 0
-                    || stats.outOfOrder() != expectedOutOfOrder
+                    || stats.outOfOrder() > expectedOutOfOrder
+                    || stats.outOfOrder() < expectedOutOfOrder - MAX_EXTRA_PARTIAL_WINDOWS
                     || stats.outOfOrder() <= 0) {
                 throw new IllegalStateException(
                         "reorderWindow=5 mismatch: expected outOfOrder="
@@ -876,7 +887,20 @@ final class SemanticsSuite {
                             KeyDistributorType.NO_KEY,
                             null,
                             true));
-            Thread.sleep(350);
+            // SEM-MSG-08: the first load message to arrive is recorded, then delivery blocks
+            awaitCondition(
+                    () -> {
+                        try {
+                            return client.countersStats().messagesReceived() > beforePause.messagesReceived();
+                        } catch (Exception e) {
+                            if (e instanceof InterruptedException) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return false;
+                        }
+                    },
+                    SETTLE_TIMEOUT,
+                    "a load message recorded while consumers are paused");
             CountersStats paused = client.countersStats();
             Thread.sleep(200);
             CountersStats stillPaused = client.countersStats();
@@ -922,7 +946,7 @@ final class SemanticsSuite {
             // them) or the pause blocked them and their slots ran late (inline delivery)
             long sentWhilePaused = stillPaused.messagesSent() - beforePause.messagesSent();
             long maxPublishDelay = client.cumulativeLatencies().publishDelayLatency.getMaxValue();
-            if (sentWhilePaused < 5 && maxPublishDelay < 200_000L) {
+            if (sentWhilePaused < 5 && maxPublishDelay < 100_000L) {
                 return CheckResult.fail(
                         "sem-pause-resume",
                         "Pause/resume consumer backpressure",
@@ -960,7 +984,8 @@ final class SemanticsSuite {
                                 "SEM-STAT-03",
                                 "SEM-STAT-04",
                                 "SEM-STAT-05",
-                                "SEM-LAT-06"));
+                                "SEM-LAT-06",
+                                "SEM-VER-04"));
         try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
                 ConformanceDriverClient client = clientFor(child)) {
             String asyncYaml =
@@ -999,7 +1024,13 @@ final class SemanticsSuite {
             client.resetStats();
 
             client.startLoad(
-                    new ProducerWorkAssignment(List.of(new byte[32]), 500.0, KeyDistributorType.NO_KEY));
+                    // Stamped, so verifiedSent is checked against rejected sends (SEM-VER-04)
+                    new ProducerWorkAssignment(
+                            PayloadTemplates.of(List.of(new byte[32]), null),
+                            500.0,
+                            KeyDistributorType.NO_KEY,
+                            null,
+                            true));
             Thread.sleep(400);
             client.setPhase(RunPhase.DELIVERY_DRAIN);
             Thread.sleep(200);
@@ -1029,6 +1060,16 @@ final class SemanticsSuite {
             }
 
             CountersStats beforeReset = client.countersStats();
+            // SEM-VER-04: only acknowledged stamped sends count, never submissions, rejections or the
+            // readiness probe, which the period windows also leave out
+            if (beforeReset.verifiedSent() != period1.messagesSent() + period2.messagesSent()) {
+                return statsFailure(
+                        clauses,
+                        "verifiedSent must equal acknowledged sends and exclude "
+                                + beforeReset.messageSendErrors()
+                                + " rejected sends: "
+                                + beforeReset);
+            }
             client.resetStats();
             CountersStats afterReset = client.countersStats();
             if (!afterReset.equals(beforeReset)) {

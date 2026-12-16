@@ -115,19 +115,33 @@ final class DriverChildProcess implements AutoCloseable {
                         : SecureTempFiles.createFile("omb-conformance-raw-", ".log");
         ProcessBuilder builder = buildProcessBuilder(bundle, argv, logFile);
         builder.directory(realBundleDir.toFile());
-        Process process = builder.start();
+        int exitCode;
         try {
-            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                throw new IllegalStateException(
-                        "Raw driver launch did not exit within " + timeout + ": " + argv);
+            Process process = builder.start();
+            try {
+                if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                    throw new IllegalStateException(
+                            "Raw driver launch did not exit within " + timeout + ": " + argv);
+                }
+                exitCode = process.exitValue();
+            } finally {
+                terminateProcess(process);
             }
-            return process.exitValue();
-        } finally {
-            terminateProcess(process);
+        } catch (IOException | InterruptedException | RuntimeException failure) {
+            // The launch failure stays primary; a log deletion failure is attached to it
             if (workDir == null) {
-                Files.deleteIfExists(logFile);
+                try {
+                    Files.deleteIfExists(logFile);
+                } catch (IOException deletion) {
+                    failure.addSuppressed(deletion);
+                }
             }
+            throw failure;
         }
+        if (workDir == null) {
+            Files.deleteIfExists(logFile);
+        }
+        return exitCode;
     }
 
     private static List<String> buildCommand(
@@ -329,6 +343,7 @@ final class DriverChildProcess implements AutoCloseable {
                 process.waitFor(5, TimeUnit.SECONDS);
             }
             descendants.forEach(ProcessHandle::destroyForcibly);
+            awaitExit(descendants);
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             if (descendants.isEmpty()) {
@@ -336,6 +351,13 @@ final class DriverChildProcess implements AutoCloseable {
             }
             process.destroyForcibly();
             descendants.forEach(ProcessHandle::destroyForcibly);
+        }
+    }
+
+    // Bounded wait that ignores interrupts, so killed descendants are gone before cleanup continues
+    private static void awaitExit(List<ProcessHandle> handles) {
+        for (ProcessHandle handle : handles) {
+            handle.onExit().completeOnTimeout(handle, 5, TimeUnit.SECONDS).join();
         }
     }
 

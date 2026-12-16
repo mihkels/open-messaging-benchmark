@@ -83,3 +83,119 @@ jobs:
         if: steps.sdk.outputs.exists == 'true'
         working-directory: sdk/go
         run: go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...
+
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java http:maven go
+          cache: false
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-framework-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-framework-
+
+      - name: Build Java SDK and framework
+        env:
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
+        run: |
+          package/build-dist.sh --sdk-only
+          mvn -f framework -pl benchmark-framework,conformance -am -DskipTests -Djacoco.skip=true \
+            -Derrorprone.skip=true -Dcheckstyle.skip=true -Dspotbugs.skip=true \
+            -Dspotless.check.skip=true -Dlicense.skip=true compile
+
+      - name: Build Go loopback bundle
+        working-directory: sdk/go
+        run: go build -o loopback/bin/loopback ./cmd/loopback
+
+      - name: Run conformance kit
+        run: |
+          classpath="framework/conformance/target/classes:$(cat framework/conformance/target/classpath.txt)"
+          java -cp "$classpath" io.github.mihkels.omb.conformance.ConformanceMain \
+            --bundle sdk/go/loopback
+
+      - name: Run end-to-end benchmark and validate result schema
+        run: |
+          set -euo pipefail
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf "$tmp_dir"' EXIT
+          cat <<'EOF' > "$tmp_dir/driver.yaml"
+          name: Go Loopback
+          driver: loopback
+          mode: sync
+          EOF
+          cat <<'EOF' > "$tmp_dir/workload.yaml"
+          name: Go Loopback smoke
+          topics: 1
+          partitionsPerTopic: 1
+          keyDistributor: "NO_KEY"
+          messageSize: 1024
+          payloadFile: "payload/payload-1Kb.data"
+          subscriptionsPerTopic: 1
+          consumerPerSubscription: 1
+          producersPerTopic: 1
+          producerRate: 200
+          consumerBacklogSizeGB: 0
+          warmupDurationMinutes: 0
+          testDurationMinutes: 1
+          EOF
+          classpath="framework/benchmark-framework/target/classes:$(cat framework/benchmark-framework/target/classpath.txt)"
+          java -cp "$classpath" -Domb.home="$PWD" io.github.mihkels.omb.Benchmark \
+            --driver-location sdk/go/loopback \
+            --drivers "$tmp_dir/driver.yaml" \
+            --include-histograms \
+            --output "$tmp_dir/result.json" \
+            "$tmp_dir/workload.yaml"
+          cat <<'EOF' > "$tmp_dir/ValidateResult.java"
+          import com.networknt.schema.Error;
+          import com.networknt.schema.Schema;
+          import com.networknt.schema.SchemaRegistry;
+          import com.networknt.schema.SpecificationVersion;
+          import java.io.InputStream;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          import java.util.List;
+          import tools.jackson.databind.JsonNode;
+          import tools.jackson.databind.ObjectMapper;
+
+          public class ValidateResult {
+              public static void main(String[] args) throws Exception {
+                  Path schemaPath = Path.of(args[0]);
+                  Path resultPath = Path.of(args[1]);
+                  ObjectMapper mapper = new ObjectMapper();
+                  Schema schema;
+                  try (InputStream in = Files.newInputStream(schemaPath)) {
+                      schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(in);
+                  }
+                  JsonNode doc = mapper.readTree(resultPath.toFile());
+                  List<Error> errors = schema.validate(doc);
+                  if (!errors.isEmpty()) {
+                      for (Error err : errors) {
+                          System.err.println(err.getInstanceLocation() + ": " + err.getMessage());
+                      }
+                      System.exit(1);
+                  }
+                  JsonNode meta = doc.path("metadata");
+                  String runtime = meta.path("workerRuntime").asString("");
+                  String sdk = meta.path("workerSdk").asString("");
+                  String client = meta.path("workerClient").asString("");
+                  if (!"go".equals(runtime) || !sdk.startsWith("go ") || client.isEmpty()) {
+                      System.err.println("Unexpected metadata: runtime=" + runtime + " sdk=" + sdk + " client=" + client);
+                      System.exit(1);
+                  }
+                  System.out.println("Schema validation PASSED; runtime=" + runtime + ", sdk=" + sdk + ", client=" + client);
+              }
+          }
+          EOF
+          java -cp "$classpath" "$tmp_dir/ValidateResult.java" docs/reference/results-schema.json "$tmp_dir/result.json"

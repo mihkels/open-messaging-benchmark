@@ -17,6 +17,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -40,6 +42,14 @@ const (
 	publishTimestampHeader = "omb-ts"
 	topicPrefix            = "Nats-benchmark"
 	consumerCloseTimeout   = 5 * time.Second
+	// A lost PubAck becomes a send error after this, instead of waiting until close
+	defaultPublishAckTimeout = 30 * time.Second
+	// The nats.go default, made explicit; shared by every producer of the driver
+	defaultPublishMaxPending = 4000
+	// How long a publish waits for room once maxPending acks are outstanding. The wait shows up as
+	// latency, like the Java client's blocking publish, and stays below the SDK's 10 s wait for
+	// producer tasks at stop-all.
+	publishStallWait = 5 * time.Second
 )
 
 type rawConfig struct {
@@ -52,6 +62,8 @@ type rawConfig struct {
 	MaxBytes          *int64  `yaml:"maxBytes"`
 	AckWait           *string `yaml:"ackWait"`
 	MaxAckPending     *int    `yaml:"maxAckPending"`
+	PublishAckTimeout *string `yaml:"publishAckTimeout"`
+	PublishMaxPending *int    `yaml:"publishMaxPending"`
 }
 
 // Config holds validated NATS JetStream driver settings.
@@ -62,6 +74,23 @@ type Config struct {
 	MaxBytes          int64
 	AckWait           time.Duration
 	MaxAckPending     int
+	PublishAckTimeout time.Duration
+	PublishMaxPending int
+}
+
+func parsePositiveDuration(name, value string) (time.Duration, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, omb.NewInvalidRequestError(name + " must not be blank")
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, omb.InvalidRequestError(fmt.Errorf("invalid %s %q: %w", name, value, err))
+	}
+	if d <= 0 {
+		return 0, omb.NewInvalidRequestError(name + " must be > 0")
+	}
+	return d, nil
 }
 
 // ParseConfig parses and validates raw driver YAML into Config.
@@ -76,6 +105,8 @@ func ParseConfig(configYAML []byte) (Config, error) {
 		StorageType:       jetstream.FileStorage,
 		ReplicationFactor: defaultReplication,
 		MaxBytes:          defaultMaxBytes,
+		PublishAckTimeout: defaultPublishAckTimeout,
+		PublishMaxPending: defaultPublishMaxPending,
 	}
 
 	if raw.NatsHostURL != nil {
@@ -114,18 +145,26 @@ func ParseConfig(configYAML []byte) (Config, error) {
 	}
 
 	if raw.AckWait != nil {
-		rawAckWait := strings.TrimSpace(*raw.AckWait)
-		if rawAckWait == "" {
-			return Config{}, omb.NewInvalidRequestError("ackWait must not be blank")
-		}
-		d, err := time.ParseDuration(rawAckWait)
+		d, err := parsePositiveDuration("ackWait", *raw.AckWait)
 		if err != nil {
-			return Config{}, omb.InvalidRequestError(fmt.Errorf("invalid ackWait %q: %w", rawAckWait, err))
-		}
-		if d <= 0 {
-			return Config{}, omb.NewInvalidRequestError("ackWait must be > 0")
+			return Config{}, err
 		}
 		cfg.AckWait = d
+	}
+
+	if raw.PublishAckTimeout != nil {
+		d, err := parsePositiveDuration("publishAckTimeout", *raw.PublishAckTimeout)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.PublishAckTimeout = d
+	}
+
+	if raw.PublishMaxPending != nil {
+		cfg.PublishMaxPending = *raw.PublishMaxPending
+		if cfg.PublishMaxPending < 1 {
+			return Config{}, omb.NewInvalidRequestError("publishMaxPending must be >= 1")
+		}
 	}
 
 	if raw.MaxAckPending != nil {
@@ -169,12 +208,31 @@ func (d *Driver) Initialize(ctx context.Context, configYAML []byte) error {
 		natsgo.ReconnectWait(time.Second),
 		natsgo.Timeout(5*time.Second),
 		natsgo.PingInterval(60*time.Second),
+		natsgo.ErrorHandler(func(_ *natsgo.Conn, _ *natsgo.Subscription, err error) {
+			logf("NATS connection error: %v", err)
+		}),
+		natsgo.DisconnectErrHandler(func(_ *natsgo.Conn, err error) {
+			if err != nil {
+				logf("NATS connection lost, reconnecting: %v", err)
+			}
+		}),
+		natsgo.ReconnectHandler(func(*natsgo.Conn) {
+			logf("NATS connection restored")
+		}),
 	)
 	if err != nil {
-		return fmt.Errorf("connect to NATS at %s: %w", cfg.NatsHostURL, err)
+		// A URL parse error quotes the whole URL, password included
+		var invalid *url.Error
+		if errors.As(err, &invalid) {
+			return fmt.Errorf("connect to NATS at %s: invalid server URL", redactURL(cfg.NatsHostURL))
+		}
+		return fmt.Errorf("connect to NATS at %s: %w", redactURL(cfg.NatsHostURL), err)
 	}
 
-	js, err := jetstream.New(nc)
+	js, err := jetstream.New(nc,
+		jetstream.WithPublishAsyncTimeout(cfg.PublishAckTimeout),
+		jetstream.WithPublishAsyncMaxPending(cfg.PublishMaxPending),
+	)
 	if err != nil {
 		nc.Close()
 		return fmt.Errorf("initialize JetStream context: %w", err)
@@ -295,6 +353,7 @@ func (d *Driver) CreateConsumer(
 	}
 
 	c := &consumer{}
+	durable, stream := consumerCfg.Durable, topic
 	consumeCtx, err := jsConsumer.Consume(func(msg jetstream.Msg) {
 		if c.closed.Load() {
 			return
@@ -303,7 +362,12 @@ func (d *Driver) CreateConsumer(
 		if !c.closed.Load() {
 			_ = msg.Ack()
 		}
-	})
+	}, jetstream.ConsumeErrHandler(func(_ jetstream.ConsumeContext, err error) {
+		// Missed heartbeats or a deleted consumer stop deliveries; without this nothing says why
+		if !c.closed.Load() {
+			logf("NATS consumer %q on %q: %v", durable, stream, err)
+		}
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("start JetStream consumer %q on %q: %w", consumerCfg.Durable, topic, err)
 	}
@@ -370,7 +434,7 @@ func (p *producer) SendAsync(
 		Data:    bytes.Clone(payload),
 	}
 
-	paf, err := p.js.PublishMsgAsync(msg)
+	paf, err := p.js.PublishMsgAsync(msg, jetstream.WithStallWait(publishStallWait))
 	if err != nil {
 		p.wg.Done()
 		ack(omb.SendResult{Partition: omb.UnknownPartition}, err)
@@ -480,4 +544,20 @@ func sanitizeNatsName(name string) string {
 		}
 	}
 	return b.String()
+}
+
+// logf writes a driver warning to stderr, which the supervisor keeps in its log, as the Java
+// driver's ErrorListener does.
+func logf(format string, args ...any) {
+	_, _ = fmt.Fprintf(os.Stderr, format+"\n", args...)
+}
+
+// redactURL hides a server list that carries credentials, because connect errors reach the HTTP
+// response and the supervisor log. The whole list, since a password may hold a comma or "@", and
+// no split of such a list tells where the credentials end.
+func redactURL(servers string) string {
+	if strings.Contains(servers, "@") {
+		return "<server list hidden>"
+	}
+	return servers
 }

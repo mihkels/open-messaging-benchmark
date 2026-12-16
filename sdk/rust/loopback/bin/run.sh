@@ -21,10 +21,9 @@ if [ -x "$bundle_dir/bin/omb-driver-loopback" ]; then
 fi
 
 sdk_dir=$(CDPATH= cd -- "$bundle_dir/.." && pwd)
-for profile in release debug; do
-  if [ -x "$sdk_dir/target/$profile/omb-driver-loopback" ]; then
-    exec "$sdk_dir/target/$profile/omb-driver-loopback" "$@"
-  fi
-done
+# Release only: a debug build would be measured without any sign of it in the result
+if [ -x "$sdk_dir/target/release/omb-driver-loopback" ]; then
+  exec "$sdk_dir/target/release/omb-driver-loopback" "$@"
+fi
 
-exec cargo run --quiet --locked --manifest-path "$sdk_dir/Cargo.toml" --bin omb-driver-loopback -- "$@"
+exec cargo run --quiet --locked --release --manifest-path "$sdk_dir/Cargo.toml" --bin omb-driver-loopback -- "$@"

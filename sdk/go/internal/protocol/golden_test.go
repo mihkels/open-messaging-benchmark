@@ -193,3 +193,37 @@ func TestGoldenFixturesRoundTrip(t *testing.T) {
 		assertGoldenRoundTrip[[]string](t, "topics-response.json", nil)
 	})
 }
+
+// A supervisor may add an optional request field without bumping protocolVersion (ADR 0023).
+func TestDecodeStrictJSONIgnoresUnknownFields(t *testing.T) {
+	var topics protocol.TopicsInfo
+	body := []byte(`{"numberOfTopics":2,"numberOfPartitionsPerTopic":3,"addedLater":true}`)
+	if err := protocol.DecodeStrictJSON(body, &topics); err != nil {
+		t.Fatalf("unknown field rejected: %v", err)
+	}
+	if topics.NumberOfTopics != 2 || topics.NumberOfPartitionsPerTopic != 3 {
+		t.Fatalf("decoded %+v", topics)
+	}
+}
+
+// With unknown keys ignored, a misspelled required key must still fail instead of decoding as zero.
+func TestDecodeStrictJSONRequiresFieldsWhoseZeroIsValid(t *testing.T) {
+	cases := []struct {
+		body string
+		dst  any
+	}{
+		{`{"numberOfTopic":2,"numberOfPartitionsPerTopic":3}`, &protocol.TopicsInfo{}},
+		{`{"numberOfTopics":null,"numberOfPartitionsPerTopic":3}`, &protocol.TopicsInfo{}},
+		{`{"payloadData":["YQ=="],"publishRate":1,"keyDistributorType":"ZIPFIAN","keyDistribution":{"keys":10}}`, &protocol.ProducerWorkAssignment{}},
+		{`{"payloadData":["YQ=="],"publishRate":1,"keyDistributorType":"NO_KEY","headers":{"count":1}}`, &protocol.ProducerWorkAssignment{}},
+	}
+	for _, c := range cases {
+		if err := protocol.DecodeStrictJSON([]byte(c.body), c.dst); err == nil {
+			t.Errorf("%s decoded without error", c.body)
+		}
+	}
+	var zero protocol.TopicsInfo
+	if err := protocol.DecodeStrictJSON([]byte(`{"numberOfTopics":0,"numberOfPartitionsPerTopic":1}`), &zero); err != nil {
+		t.Fatalf("explicit zero rejected: %v", err)
+	}
+}

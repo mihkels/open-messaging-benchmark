@@ -30,6 +30,7 @@ pub mod worker;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::oneshot;
 
@@ -40,6 +41,9 @@ pub use driver::{
 pub use loopback::LoopbackDriver;
 use server::BearerToken;
 use worker::Worker;
+
+/// How long the process may take to shut down after stdin EOF or a signal before it exits with 1.
+const SHUTDOWN_WATCHDOG: Duration = Duration::from_secs(10);
 
 /// Runs `driver` as a protocol v1 driver executable reading CLI flags from `std::env::args()`
 /// (`PROTO-LAUNCH-01`..`PROTO-LAUNCH-06`).
@@ -107,6 +111,13 @@ where
                 _ = eof_rx => {}
                 _ = shutdown_signal() => {}
             }
+            // Like the Java SDK: stop-all can wait far longer on a stuck broker than the supervisor
+            // waits, and the signal handler installed above keeps a later SIGTERM from ending us
+            std::thread::spawn(|| {
+                std::thread::sleep(SHUTDOWN_WATCHDOG);
+                eprintln!("Driver shutdown exceeded {SHUTDOWN_WATCHDOG:?}; forcing exit");
+                std::process::exit(1);
+            });
             let _ = tokio::task::spawn_blocking(move || shutdown_worker.stop_all()).await;
         };
 

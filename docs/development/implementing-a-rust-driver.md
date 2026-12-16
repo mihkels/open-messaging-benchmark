@@ -225,8 +225,9 @@ description: MyBroker Rust driver
 
 You can also use a `bin/run.sh` wrapper (mode `0755`) as `command: ["bin/run.sh"]` when running
 directly from a Cargo checkout (`sdk/rust/loopback/bin/run.sh` falls back from a prebuilt binary in
-`bin/` or `target/{release,debug}/` to `cargo run`). For distributed bundles across heterogeneous
-hosts, compile release binaries for the target OS and architecture (`cargo build --release --locked`).
+`bin/` or `target/release/` to `cargo run --release`, never a debug build). For distributed
+bundles across heterogeneous hosts, compile release binaries for the target OS and architecture
+(`cargo build --release --locked`).
 
 Create a driver YAML configuration selecting the bundle `id`:
 

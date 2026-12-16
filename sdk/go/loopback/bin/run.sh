@@ -26,7 +26,8 @@ if [ -x "$SDK_GO_DIR/bin/loopback" ]; then
   exec "$SDK_GO_DIR/bin/loopback" "$@"
 fi
 
-CACHE_DIR="${XDG_CACHE_HOME:-${TMPDIR:-/tmp}}/omb-go-loopback"
+# The user's own cache, never a shared temp folder where another user could swap the binary
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omb-go-loopback"
 mkdir -p "$CACHE_DIR"
 BIN="$CACHE_DIR/loopback"
 TMP_BIN=$(mktemp "$CACHE_DIR/loopback.XXXXXX")

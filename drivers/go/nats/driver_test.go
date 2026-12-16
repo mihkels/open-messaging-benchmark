@@ -46,6 +46,9 @@ func TestParseConfigDefaultsAndOverrides(t *testing.T) {
 	if cfg.AckWait != 0 || cfg.MaxAckPending != 0 {
 		t.Fatalf("expected zero optional ack settings, got ackWait=%v maxAckPending=%d", cfg.AckWait, cfg.MaxAckPending)
 	}
+	if cfg.PublishAckTimeout != 30*time.Second || cfg.PublishMaxPending != 4000 {
+		t.Fatalf("unexpected publish defaults: timeout=%v maxPending=%d", cfg.PublishAckTimeout, cfg.PublishMaxPending)
+	}
 
 	custom := `
 name: NATS (Go)
@@ -57,6 +60,8 @@ replicationFactor: 3
 maxBytes: 1048576
 ackWait: 45s
 maxAckPending: 256
+publishAckTimeout: 2s
+publishMaxPending: 20000
 `
 	cfg, err = ParseConfig([]byte(custom))
 	if err != nil {
@@ -79,6 +84,14 @@ maxAckPending: 256
 	}
 	if cfg.MaxAckPending != 256 {
 		t.Fatalf("unexpected maxAckPending: %d", cfg.MaxAckPending)
+	}
+	if cfg.PublishAckTimeout != 2*time.Second || cfg.PublishMaxPending != 20000 {
+		t.Fatalf("unexpected publish settings: timeout=%v maxPending=%d", cfg.PublishAckTimeout, cfg.PublishMaxPending)
+	}
+	for _, bad := range []string{"publishAckTimeout: 0s\n", "publishAckTimeout: soon\n", "publishMaxPending: 0\n"} {
+		if _, err := ParseConfig([]byte(bad)); err == nil {
+			t.Fatalf("ParseConfig(%q) accepted an invalid value", bad)
+		}
 	}
 }
 
@@ -256,3 +269,28 @@ func (f fakeMsg) NakWithDelay(time.Duration) error          { return nil }
 func (f fakeMsg) InProgress() error                         { return nil }
 func (f fakeMsg) Term() error                               { return nil }
 func (f fakeMsg) TermWithReason(string) error               { return nil }
+
+func TestConnectErrorsHideCredentials(t *testing.T) {
+	for in, want := range map[string]string{
+		"host-c:4222,nats://host-d:4222":                          "host-c:4222,nats://host-d:4222",
+		"nats://user:secret@host-a:4222, tls://token@host-b:4222": "<server list hidden>",
+		// A comma, "@", slash or question mark inside the password must not leave a piece of it behind
+		"nats://user:sec,ret@127.0.0.1:1":              "<server list hidden>",
+		"nats://user:pass@SECRETPART,rest@127.0.0.1:1": "<server list hidden>",
+		"nats://user:12/ret@127.0.0.1:1":               "<server list hidden>",
+		"nats://user:se?cret@127.0.0.1:1":              "<server list hidden>",
+		"nats://user:secret@127.0.0.1:bad":             "<server list hidden>",
+	} {
+		if got := redactURL(in); got != want {
+			t.Errorf("redactURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	for _, hostURL := range []string{"nats://user:secret@127.0.0.1:1", "nats://user:secret@127.0.0.1:bad"} {
+		err := New().Initialize(context.Background(), []byte("natsHostUrl: "+hostURL+"\n"))
+		if err == nil || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("Initialize(%s) error = %v, want a connect error without the password", hostURL, err)
+		}
+		t.Log(err)
+	}
+}

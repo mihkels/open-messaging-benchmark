@@ -41,7 +41,9 @@ use rdkafka::config::{NativeClientConfig, RDKafkaLogLevel};
 use rdkafka::consumer::{BaseConsumer, CommitMode, Consumer as _, ConsumerContext, RebalanceProtocol};
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
 use rdkafka::message::{Header, OwnedHeaders};
-use rdkafka::producer::{BaseProducer, BaseRecord, DeliveryResult, Producer as _, ProducerContext, ThreadedProducer};
+use rdkafka::producer::{
+    BaseProducer, BaseRecord, DeliveryResult, Producer as _, ProducerContext, PurgeConfig, ThreadedProducer,
+};
 use rdkafka::types::{RDKafkaConfRes, RDKafkaRespErr};
 use rdkafka::util::get_rdkafka_version;
 use rdkafka::{ClientConfig, ClientContext, Message, Offset, TopicPartitionList};
@@ -52,7 +54,16 @@ pub const TOPIC_PREFIX: &str = "test-topic";
 
 // How long topic creation, consumer assignment, and producer flush may take.
 const SETUP_TIMEOUT: Duration = Duration::from_secs(60);
-const FLUSH_TIMEOUT: Duration = Duration::from_secs(30);
+// One offset lookup of the poll thread; short, because stop is checked only between lookups and
+// the SDK closes consumers within 45 s. A lookup that fails is retried every RETRY_INTERVAL.
+// shortcut: the SDK closes consumers one after another, so with a broker gone N consumers can take N x 5 s; stop them together if a worker runs more than a handful
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+// Short, because close runs after the SDK sealed the callback gate: results no longer count, and the
+// SDK closes producers one by one within its 45 s resource close limit
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
+// Below the SDK's 10 s wait for producer tasks at stop-all, like Java's max.block.ms, so a stalled
+// broker turns into send errors instead of a producer task that never exits
+const QUEUE_FULL_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_TIMEOUT: Duration = Duration::from_millis(100);
 const COMMIT_INTERVAL: Duration = Duration::from_millis(100);
 const RETRY_INTERVAL: Duration = Duration::from_millis(500);
@@ -362,21 +373,25 @@ impl KafkaState {
         for spec in specs {
             let mut config = self.consumer.clone();
             config.set("group.id", &spec.subscription);
+            let stop = StopFlags {
+                global: self.stopping.clone(),
+                thread: Arc::new(AtomicBool::new(false)),
+                cancel: cancel.clone(),
+            };
+            let thread_stop = stop.thread.clone();
             let consumer: BaseConsumer<Receiving> = config
-                .create_with_context(Receiving::new(self.consuming.from_latest, spec.callback.clone()))
+                .create_with_context(Receiving::new(self.consuming.from_latest, spec.callback.clone(), stop))
                 .map_err(refused)?;
             consumer
                 .subscribe(&[&spec.topic])
                 .map_err(|e| DriverError::Internal(format!("Cannot subscribe to {}: {e}", spec.topic)))?;
             let context = consumer.context().clone();
-            let stop = Arc::new(AtomicBool::new(false));
-            let (global_stop, thread_stop, cancel_c, callback, consuming) =
-                (self.stopping.clone(), stop.clone(), cancel.clone(), spec.callback.clone(), self.consuming);
+            let (callback, consuming) = (spec.callback.clone(), self.consuming);
             let thread = thread::Builder::new()
                 .name(format!("consumer-{}", spec.subscription))
-                .spawn(move || consume(&consumer, &callback, &global_stop, &thread_stop, &cancel_c, consuming))
+                .spawn(move || consume(&consumer, &callback, consuming))
                 .map_err(|e| DriverError::Internal(format!("Cannot start consumer thread: {e}")))?;
-            started.push((Arc::new(ConsumerHandle { stop, thread: Mutex::new(Some(thread)) }), context));
+            started.push((Arc::new(ConsumerHandle { stop: thread_stop, thread: Mutex::new(Some(thread)) }), context));
         }
         let deadline = Instant::now() + self.setup_timeout;
         while !started.iter().all(|(_, c)| c.ready.load(Ordering::Acquire)) {
@@ -567,16 +582,25 @@ impl Producer for KafkaProducer {
             }
             record = record.headers(owned);
         }
+        let mut queue_full_since: Option<Instant> = None;
         loop {
             match self.inner.send(record) {
                 Ok(()) => return Ok(()),
                 Err((KafkaError::MessageProduction(RDKafkaErrorCode::QueueFull), returned)) => {
-                    if self.closing.load(Ordering::Acquire) {
+                    let since = *queue_full_since.get_or_insert_with(Instant::now);
+                    let failure = if self.closing.load(Ordering::Acquire) {
+                        Some("Kafka producer is closing".to_owned())
+                    } else if since.elapsed() >= QUEUE_FULL_TIMEOUT {
+                        Some(format!("Kafka producer queue stayed full for {QUEUE_FULL_TIMEOUT:?}"))
+                    } else {
+                        None
+                    };
+                    if let Some(message) = failure {
                         returned
                             .delivery_opaque
                             .into_inner()
                             .unwrap_or_else(PoisonError::into_inner)
-                            .complete(Err("Kafka producer is closing".into()));
+                            .complete(Err(message));
                         return Ok(());
                     }
                     record = returned;
@@ -600,6 +624,9 @@ impl Producer for KafkaProducer {
 
     fn close(&self) -> Result<(), DriverError> {
         self.closing.store(true, Ordering::Release);
+        // Without this, a broker that is down keeps flush waiting for messages nobody counts any more.
+        // Non-blocking, because a broker thread stuck in name resolution never acknowledges a purge
+        self.inner.purge(PurgeConfig::default().queue().inflight().non_blocking());
         if let Err(error) = self.inner.flush(FLUSH_TIMEOUT) {
             eprintln!("Kafka producer did not flush within {FLUSH_TIMEOUT:?}: {error}");
         }
@@ -626,16 +653,45 @@ struct Receiving {
     // The consumer knows where it starts reading in its current assignment
     ready: AtomicBool,
     callback: Option<Arc<dyn ConsumerCallback>>,
+    stop: StopFlags,
 }
 
 impl Receiving {
-    fn new(from_latest: bool, callback: Arc<dyn ConsumerCallback>) -> Self {
-        Self { from_latest, unpinned: Mutex::new(Vec::new()), ready: AtomicBool::new(false), callback: Some(callback) }
+    fn new(from_latest: bool, callback: Arc<dyn ConsumerCallback>, stop: StopFlags) -> Self {
+        Self {
+            from_latest,
+            unpinned: Mutex::new(Vec::new()),
+            ready: AtomicBool::new(false),
+            callback: Some(callback),
+            stop,
+        }
     }
 
     #[cfg(test)]
     fn noop(from_latest: bool) -> Self {
-        Self { from_latest, unpinned: Mutex::new(Vec::new()), ready: AtomicBool::new(false), callback: None }
+        Self {
+            from_latest,
+            unpinned: Mutex::new(Vec::new()),
+            ready: AtomicBool::new(false),
+            callback: None,
+            stop: StopFlags::default(),
+        }
+    }
+}
+
+/// Why a consumer's poll thread stops: stop-all of the driver, close of this consumer, or a failed setup.
+#[derive(Clone, Default)]
+struct StopFlags {
+    global: Arc<AtomicBool>,
+    thread: Arc<AtomicBool>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl StopFlags {
+    fn stopped(&self) -> bool {
+        self.global.load(Ordering::Acquire)
+            || self.thread.load(Ordering::Acquire)
+            || self.cancel.load(Ordering::Acquire)
     }
 }
 
@@ -653,7 +709,9 @@ impl ConsumerContext for Receiving {
                 if self.from_latest
                     && let Err(error) = pin_start_positions(consumer, partitions)
                 {
-                    eprintln!("Cannot pin the start positions of a Kafka consumer, retrying: {error}");
+                    if !self.stop.stopped() {
+                        eprintln!("Cannot pin the start positions of a Kafka consumer, retrying: {error}");
+                    }
                     // The lookups may have failed part way: partitions already pinned keep their offsets
                     unpinned.extend(
                         partitions
@@ -717,13 +775,21 @@ impl ConsumerContext for Receiving {
 /// the assignment is not enough: an outdated reply to librdkafka's own `latest` lookup restarts
 /// it, and it then moves the partition to the end again, skipping what was sent meanwhile.
 fn pin_start_positions(consumer: &BaseConsumer<Receiving>, partitions: &mut TopicPartitionList) -> KafkaResult<()> {
-    let committed = consumer.committed_offsets(partitions.clone(), SETUP_TIMEOUT)?;
+    let stop = &consumer.context().stop;
+    if stop.stopped() {
+        return Err(KafkaError::Canceled);
+    }
+    let committed = consumer.committed_offsets(partitions.clone(), LOOKUP_TIMEOUT)?;
     for partition in committed.elements() {
         // A failed lookup of one partition also leaves its offset invalid; the end would skip messages
         partition.error()?;
         let start = match partition.offset() {
             Offset::Invalid => {
-                Offset::Offset(consumer.fetch_watermarks(partition.topic(), partition.partition(), SETUP_TIMEOUT)?.1)
+                // One lookup per partition, so a broker that went away cannot hold off stop for each of them
+                if stop.stopped() {
+                    return Err(KafkaError::Canceled);
+                }
+                Offset::Offset(consumer.fetch_watermarks(partition.topic(), partition.partition(), LOOKUP_TIMEOUT)?.1)
             }
             offset => offset,
         };
@@ -744,33 +810,22 @@ fn fix_start_positions(consumer: &BaseConsumer<Receiving>, unpinned: &mut Vec<(S
     let pinned = pin_start_positions(consumer, &mut positions);
     for partition in positions.elements() {
         if let Offset::Offset(start) = partition.offset() {
-            consumer.seek(partition.topic(), partition.partition(), Offset::Offset(start), SETUP_TIMEOUT)?;
+            consumer.seek(partition.topic(), partition.partition(), Offset::Offset(start), LOOKUP_TIMEOUT)?;
             unpinned.retain(|(topic, number)| (topic.as_str(), *number) != (partition.topic(), partition.partition()));
         }
     }
     pinned
 }
 
-fn should_stop(global_stop: &AtomicBool, thread_stop: &AtomicBool, cancel: &AtomicBool) -> bool {
-    global_stop.load(Ordering::Acquire) || thread_stop.load(Ordering::Acquire) || cancel.load(Ordering::Acquire)
-}
-
 /// One consumer's polling loop until stopped or cancelled. Pause/resume backpressure is enforced
 /// by `omb_sdk::Worker` inside `ConsumerCallback::message_received_with_partition` (`SEM-MSG-08`).
-fn consume(
-    consumer: &BaseConsumer<Receiving>,
-    callback: &Arc<dyn ConsumerCallback>,
-    global_stop: &AtomicBool,
-    thread_stop: &AtomicBool,
-    cancel: &AtomicBool,
-    consuming: Consuming,
-) {
+fn consume(consumer: &BaseConsumer<Receiving>, callback: &Arc<dyn ConsumerCallback>, consuming: Consuming) {
     let context = consumer.context();
     let mut uncommitted = false;
     let mut committed = Instant::now();
     let mut logged = Instant::now() - Duration::from_secs(60);
     let mut retry = Instant::now();
-    while !should_stop(global_stop, thread_stop, cancel) {
+    while !context.stop.stopped() {
         if Instant::now() >= retry {
             // Rebalances run inside poll on this thread, so holding the lock here blocks no one
             let mut unpinned = lock(&context.unpinned);
@@ -779,7 +834,9 @@ fn consume(
                 // Not ready until it works, so a setup times out instead of missing a probe
                 context.ready.store(unpinned.is_empty(), Ordering::Release);
                 if let Err(error) = fixed {
-                    eprintln!("Cannot fix the start positions of a Kafka consumer, retrying: {error}");
+                    if !context.stop.stopped() {
+                        eprintln!("Cannot fix the start positions of a Kafka consumer, retrying: {error}");
+                    }
                     retry = Instant::now() + RETRY_INTERVAL;
                 }
             }
@@ -1129,5 +1186,59 @@ mod tests {
         // close returns only once the setup in progress has rolled back
         assert_eq!(registered(&state), (None, 0));
         assert!(setup.join().unwrap().is_err());
+    }
+
+    #[test]
+    fn a_broker_that_is_down_fails_sends_and_close_in_bounded_time() {
+        let inner: ThreadedProducer<Sending> = ClientConfig::new()
+            .set("bootstrap.servers", "127.0.0.1:1")
+            .set("queue.buffering.max.messages", "1")
+            .create_with_context(Sending { failed: AtomicBool::new(false) })
+            .unwrap();
+        let producer = KafkaProducer {
+            inner,
+            topic: "t".into(),
+            queue_bytes: 1024 * 1024,
+            closing: Arc::new(AtomicBool::new(false)),
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        for _ in 0..2 {
+            let tx = tx.clone();
+            let completion = SendCompletion::from_fn(move |result| tx.send(result).unwrap());
+            producer.send_async(None, b"payload", None, completion).unwrap();
+        }
+        // The second send found the queue full and gave up instead of retrying until close
+        let failed = rx.try_recv().unwrap().unwrap_err();
+        assert!(failed.contains("stayed full"), "{failed}");
+
+        let started = Instant::now();
+        producer.close().unwrap();
+        assert!(started.elapsed() < FLUSH_TIMEOUT, "close waited {:?}", started.elapsed());
+        // The queued message was purged, not left waiting for the broker
+        assert!(rx.recv_timeout(Duration::from_secs(1)).unwrap().is_err());
+    }
+
+    #[test]
+    fn offset_lookups_give_way_to_stop_when_the_broker_is_gone() {
+        let context = Receiving::noop(true);
+        let stop = context.stop.thread.clone();
+        let consumer: BaseConsumer<Receiving> = ClientConfig::new()
+            .set("bootstrap.servers", "127.0.0.1:1")
+            .set("group.id", "g")
+            .create_with_context(context)
+            .unwrap();
+        let mut partitions = TopicPartitionList::new();
+        for partition in 0..8 {
+            partitions.add_partition("t", partition);
+        }
+        // A lookup against a broker that does not answer ends at LOOKUP_TIMEOUT, not SETUP_TIMEOUT
+        let started = Instant::now();
+        assert!(pin_start_positions(&consumer, &mut partitions).is_err());
+        assert!(started.elapsed() < LOOKUP_TIMEOUT + Duration::from_secs(1), "{:?}", started.elapsed());
+        // Once stopped, no lookup is started at all
+        stop.store(true, Ordering::Release);
+        let started = Instant::now();
+        assert!(matches!(pin_start_positions(&consumer, &mut partitions), Err(KafkaError::Canceled)));
+        assert!(started.elapsed() < Duration::from_millis(100));
     }
 }

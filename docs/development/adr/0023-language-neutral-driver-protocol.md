@@ -172,10 +172,40 @@ A `conformance` kit takes a bundle directory and checks the protocol (shapes, st
 and shutdown), the semantics (achieved rate, schedule-corrected latency under an injected stall,
 delivery counters with injected duplicates and reordering) and, across SDKs, that each SDK's
 loopback driver stays within a set tolerance of the Java SDK's. The cross-SDK layer grows out of
-`CrossWorkerContractTest` in `performance-harness`, which compares the Java worker and `worker-rs`
-today. The tolerance for a new SDK is set in this ADR after its first loopback runs
-([#634](https://github.com/mihkels/open-messaging-benchmark/issues/634)); until then the check
-reports and does not fail for that SDK.
+`CrossWorkerContractTest` in `performance-harness`, which compared the Java worker and `worker-rs`.
+
+For cross-SDK loopback comparisons (`ConformanceMain --compare`,
+[#634](https://github.com/mihkels/open-messaging-benchmark/issues/634)):
+
+- **Workload matrix:** six loopback scenarios run alternating baseline (Java) and candidate SDK
+  repetitions: `steady-loopback`, `injected-stall` (external `SIGSTOP`/`SIGCONT` on the driver
+  child process tree), `adjust-publish-rate` (mid-run `POST /adjust-publish-rate`),
+  `verify-delivery` (`verifyDelivery: true`), `keys-and-headers` (`KEY_ROUND_ROBIN`, `ZIPFIAN`, and
+  message headers), and `multi-topic-partition` (3 topics, 4 partitions per topic).
+- **Noise rule:** each scenario runs `repetitions = 3` times (configurable via `--repetitions`) and
+  takes the **median** across repetitions per metric so single-run OS scheduling spikes do not flake
+  shared runners.
+- **Locked tolerances (verified against `sdk/rust` and `sdk/go`):**
+  - **Send errors:** `0` for both baseline and candidate.
+  - **Per-SDK delivery completeness:** `messagesReceived` within `1%` of `messagesSent *
+    subscriptionsPerTopic`, and for `verify-delivery`, exact `verifiedSent == messagesSent - probes`,
+    `delivered == verifiedSent * subscriptionsPerTopic`, `duplicated == 0`, and `outOfOrder == 0`.
+  - **Achieved publish rate:** within `2%` (`0.02`) of the Java baseline median.
+  - **Cross-SDK window counters (`messagesSent`, `messagesReceived`, `verifiedSent`, `delivered`):**
+    within `max(15, 0.03 * baselineMedian)` (absorbs ~10–20 ms HTTP drain boundary variance on 1 s
+    windows).
+  - **Latency percentiles (`p50`, `p99`, `p99.9` of `publishLatency`, `publishScheduleLatency`,
+    `endToEndLatency`):** within `max(floorMicros, 0.35 * baselineMedian)` where `floorMicros` is
+    `2,000 µs` (`p50`), `8,000 µs` (`p99`), and `12,000 µs` (`p99.9`). The floors absorb sub-ms
+    loopback differences and OS sleep timer slack (`~4–6 ms` at `p99` on Tokio/Go timers), while the
+    `35%` relative term preserves stall parity (`~250–275 ms` `publishScheduleLatency` under a
+    `250 ms` `SIGSTOP`) and rejects artificial delays such as `delayMillis: 20`.
+
+Both `sdk/rust/loopback` and `sdk/go/loopback` pass all 6 scenarios under these tolerances in strict
+mode (median of 3 repetitions: achieved rates within `0.3%` of Java, `publishLatency p50 <= 3 µs`,
+and `injected-stall` `publishScheduleLatency p99` within `2%` of Java), so `.github/workflows/cross-sdk.yml`
+enforces strict mode for both SDKs. New future SDKs may run with `--report-only` until their first
+loopback calibration completes.
 
 ## Compatibility
 

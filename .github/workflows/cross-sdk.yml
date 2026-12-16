@@ -1,0 +1,113 @@
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Cross-SDK conformance
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'sdk/java/**'
+      - 'sdk/rust/**'
+      - 'sdk/go/**'
+      - 'framework/conformance/**'
+      - 'framework/benchmark-framework/**'
+      - 'docs/reference/driver-protocol*'
+      - '.github/workflows/cross-sdk.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'sdk/java/**'
+      - 'sdk/rust/**'
+      - 'sdk/go/**'
+      - 'framework/conformance/**'
+      - 'framework/benchmark-framework/**'
+      - 'docs/reference/driver-protocol*'
+      - '.github/workflows/cross-sdk.yml'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compare:
+    name: compare (${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [rust, go]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java http:maven ${{ matrix.sdk }}
+          cache: false
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-framework-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-framework-
+
+      - name: Build Java loopback and conformance runner
+        env:
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
+        run: |
+          package/build-dist.sh --sdk-only
+          mvn -f framework -pl conformance -am -DskipTests -Djacoco.skip=true \
+            -Derrorprone.skip=true -Dcheckstyle.skip=true -Dspotbugs.skip=true \
+            -Dspotless.check.skip=true -Dlicense.skip=true compile
+
+      - name: Build Rust loopback bundle
+        if: matrix.sdk == 'rust'
+        working-directory: sdk/rust
+        run: cargo build --locked --release
+
+      - name: Build Go loopback bundle
+        if: matrix.sdk == 'go'
+        working-directory: sdk/go
+        run: go build -o loopback/bin/loopback ./cmd/loopback
+
+      - name: Run cross-SDK loopback comparison
+        env:
+          SDK: ${{ matrix.sdk }}
+        run: |
+          classpath="framework/conformance/target/classes:$(cat framework/conformance/target/classpath.txt)"
+          java -cp "$classpath" io.github.mihkels.omb.conformance.ConformanceMain \
+            --compare \
+            --baseline-bundle sdk/java/loopback/target/omb-plugin \
+            --candidate-bundle "sdk/$SDK/loopback" \
+            --repetitions 3 \
+            --output "$RUNNER_TEMP/cross-sdk-$SDK.json"
+
+      - name: Upload comparison report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: cross-sdk-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/cross-sdk-${{ matrix.sdk }}.json
+          if-no-files-found: warn
+          retention-days: 7

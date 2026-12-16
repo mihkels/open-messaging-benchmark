@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -207,6 +208,17 @@ func (d *Driver) Initialize(ctx context.Context, configYAML []byte) error {
 		natsgo.ReconnectWait(time.Second),
 		natsgo.Timeout(5*time.Second),
 		natsgo.PingInterval(60*time.Second),
+		natsgo.ErrorHandler(func(_ *natsgo.Conn, _ *natsgo.Subscription, err error) {
+			logf("NATS connection error: %v", err)
+		}),
+		natsgo.DisconnectErrHandler(func(_ *natsgo.Conn, err error) {
+			if err != nil {
+				logf("NATS connection lost, reconnecting: %v", err)
+			}
+		}),
+		natsgo.ReconnectHandler(func(*natsgo.Conn) {
+			logf("NATS connection restored")
+		}),
 	)
 	if err != nil {
 		// A URL parse error quotes the whole URL, password included
@@ -341,6 +353,7 @@ func (d *Driver) CreateConsumer(
 	}
 
 	c := &consumer{}
+	durable, stream := consumerCfg.Durable, topic
 	consumeCtx, err := jsConsumer.Consume(func(msg jetstream.Msg) {
 		if c.closed.Load() {
 			return
@@ -349,7 +362,12 @@ func (d *Driver) CreateConsumer(
 		if !c.closed.Load() {
 			_ = msg.Ack()
 		}
-	})
+	}, jetstream.ConsumeErrHandler(func(_ jetstream.ConsumeContext, err error) {
+		// Missed heartbeats or a deleted consumer stop deliveries; without this nothing says why
+		if !c.closed.Load() {
+			logf("NATS consumer %q on %q: %v", durable, stream, err)
+		}
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("start JetStream consumer %q on %q: %w", consumerCfg.Durable, topic, err)
 	}
@@ -526,6 +544,12 @@ func sanitizeNatsName(name string) string {
 		}
 	}
 	return b.String()
+}
+
+// logf writes a driver warning to stderr, which the supervisor keeps in its log, as the Java
+// driver's ErrorListener does.
+func logf(format string, args ...any) {
+	_, _ = fmt.Fprintf(os.Stderr, format+"\n", args...)
 }
 
 // redactURL hides the user, password or token of each comma-separated server URL, because connect

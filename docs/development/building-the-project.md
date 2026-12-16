@@ -65,7 +65,7 @@ The launch and helper scripts (`bin/*`, `setup.sh`, `deployment/kubernetes/local
 | `examples/external-driver-plugin/`  | A driver plugin built outside this repository                           |
 | `framework/tool/`                   | Workload generator and other utilities                                  |
 | `framework/performance-harness/`    | Framework resource-efficiency harness; built only with `-Pperformance`  |
-| `local-test/`                       | Docker Compose setup used by the Quickstart                             |
+| `examples/quickstart/`              | Docker Compose setup used by the Quickstart                             |
 | `docs/`, `mkdocs.yml`, `overrides/` | Documentation site                                                      |
 
 ## Maven roots
@@ -437,16 +437,16 @@ dependents. These files alone do not trigger image builds or broker tests. Test 
 shared protocol fixtures) and the opt-in performance harness keep the rules below. For mixed changes,
 CI combines the checks for every changed path in the pull request.
 
-|                                                                                          Changed path                                                                                          |                                      Builds                                      |
-|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| `drivers/java/<name>/**`                                                                                                                                                                       | That driver and the drivers that depend on it (`kop` needs `kafka` and `pulsar`) |
-| `drivers/java/<name>/configuration/*.yaml`, `drivers/java/<name>/pom.xml`, `drivers/rust/*/configuration/*.yaml`, `drivers/go/*/configuration/*.yaml`, `workloads/`, `payload/`, `local-test/` | Also the framework, whose tests read them                                        |
-| `drivers/java/pom.xml`                                                                                                                                                                         | Every driver, and the distribution                                               |
-| `framework/**`, `bin/**`                                                                                                                                                                       | The framework and the distribution                                               |
-| `docs/reference/**`                                                                                                                                                                            | The SDK and the framework, whose tests read the protocol documents and schemas   |
-| `sdk/rust/tests/*.rs`, `sdk/go/*_test.go`                                                                                                                                                      | The framework, whose clause traceability test reads them                         |
-| Other docs and Markdown, `deployment/`, `docker/`, other `drivers/rust/`, `drivers/go/`, `sdk/rust/`, and `sdk/go/` files, `examples/`, other workflows                                        | No root                                                                          |
-| Anything else, such as `sdk/java/**`, the top `pom.xml`, `etc/`, `mise.toml`, `package/`, `e2e-tests/`                                                                                         | Everything                                                                       |
+|                                                                                                  Changed path                                                                                                   |                                      Builds                                      |
+|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `drivers/java/<name>/**`                                                                                                                                                                                        | That driver and the drivers that depend on it (`kop` needs `kafka` and `pulsar`) |
+| `drivers/java/<name>/configuration/*.yaml`, `drivers/java/<name>/pom.xml`, `drivers/rust/*/configuration/*.yaml`, `drivers/go/*/configuration/*.yaml`, `workloads/`, `payload/`, `examples/quickstart/drivers/` | Also the framework, whose tests read them                                        |
+| `drivers/java/pom.xml`                                                                                                                                                                                          | Every driver, and the distribution                                               |
+| `framework/**`, `bin/**`                                                                                                                                                                                        | The framework and the distribution                                               |
+| `docs/reference/**`                                                                                                                                                                                             | The SDK and the framework, whose tests read the protocol documents and schemas   |
+| `sdk/rust/tests/*.rs`, `sdk/go/*_test.go`                                                                                                                                                                       | The framework, whose clause traceability test reads them                         |
+| Other docs and Markdown, `deployment/`, `docker/`, other `drivers/rust/`, `drivers/go/`, `sdk/rust/`, and `sdk/go/` files, other `examples/`, other workflows                                                   | No root                                                                          |
+| Anything else, such as `sdk/java/**`, the top `pom.xml`, `etc/`, `mise.toml`, `package/`, `e2e-tests/`                                                                                                          | Everything                                                                       |
 
 [`.github/scripts/changed-areas.sh`](https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/scripts/changed-areas.sh)
 holds these rules, and `test-changed-areas.sh` next to it checks them. A path no rule knows builds

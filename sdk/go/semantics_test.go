@@ -536,10 +536,13 @@ func TestKeyDistributorsVerificationAndSingleStartLoad(t *testing.T) {
 	drv.consumers[0].cb.MessageReceived(sends0[0].payload, time.Now().UnixMilli())
 	drv.consumers[1].cb.MessageReceived(sends0[0].payload, time.Now().UnixMilli())
 
-	cs, err := w.CountersStats()
-	if err != nil {
-		t.Fatal(err)
-	}
+	// A send recorded by the fake producer just before the drain is acknowledged a moment later
+	var cs protocol.CountersStats
+	waitCondition(t, 2*time.Second, func() bool {
+		var err error
+		cs, err = w.CountersStats()
+		return err == nil && cs.VerifiedSent == int64(drv.producers[0].sentCount())
+	})
 	if cs.VerifiedSent != int64(drv.producers[0].sentCount()) {
 		t.Fatalf("VerifiedSent=%d, want %d (failed producer must not count)", cs.VerifiedSent, drv.producers[0].sentCount())
 	}

@@ -348,15 +348,18 @@ runs both the Testcontainers and Docker Compose end-to-end suites in GitHub Acti
   runtime change in `sdk/java/` or `framework/`, or a change to `e2e.yml`, runs the full matrix.
   Documentation and [isolated Java unit tests](building-the-project.md#continuous-integration)
   skip both suites. The first selected stack with a contract and other cases runs its first
-  contract separately, for example `Compose (contract-kafka)`. Its remaining cases run in parallel
-  as `Compose (kafka)`. Both jobs use the same distribution and upload separate reports.
-  A passing contract gives early feedback while the rest of the suite runs.
+  contract separately, for example `Compose (contract-kafka)`. Each remaining Compose job runs
+  at most two cases. For example, `Compose (jms-pulsar)` runs the contract and selectors while
+  `Compose (jms-pulsar-2)` runs transactions on a separate broker. Jobs share the same distribution,
+  keep the full workload duration and upload separate reports. Nightly and manual runs keep all
+  cases for a stack together.
 - **Manual dispatch (`workflow_dispatch`):** Accepts `suite` (`all`, `testcontainers`, or `compose`)
   and an optional `driver` filter to run a single driver on demand.
 
-The `build` job builds the distribution once and hands it to every lane, together with the artifacts pinned
-in `artifacts.txt`, which it caches between runs. Do not build or download them in the lanes: they start
-together, and Maven Central rejects that many downloads with HTTP 429.
+The `build` job builds the distribution once for all jobs and caches the files pinned in
+`artifacts.txt`. Only Compose stacks with prerequisites and the JMS and KoP Testcontainers jobs
+download that artifact. If a new Testcontainers driver uses `ArtifactResolver`, add it to the
+download condition in `e2e.yml` to avoid concurrent requests to Maven Central.
 
 ### Timeouts, retries, and artifacts
 

@@ -147,6 +147,7 @@ case "$1" in
     compose)
         shift
         if [ "$1" = version ]; then echo "2.0"; exit 0; fi
+        echo "$*" >> "$HOME/compose-commands"
         command=""
         while [ "$#" -gt 0 ]; do
             if [ "$1" = "-f" ]; then
@@ -164,8 +165,13 @@ case "$1" in
 esac
 exit 1
 """)
-        result = self.run_suite("--build", "skip", "--cases", "redis-contract")
+        result = self.run_suite("--build", "skip", "--cases", "redis-contract,redis-random-payload")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        commands = (self.root / "compose-commands").read_text().splitlines()
+        starts = [line for line in commands if " up -d --wait " in line]
+        self.assertEqual(len(starts), 2)
+        self.assertNotIn("--force-recreate", starts[0])
+        self.assertIn("--force-recreate", starts[1])
 
 
 if __name__ == "__main__":

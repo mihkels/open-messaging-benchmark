@@ -337,28 +337,46 @@ for d in "${known_drivers[@]}"; do
     fi
 done
 
-# Give the first selected contract its own PR result when it would otherwise
-# wait for regressions. Limit the extra broker startup to one per pull request.
+# Preserve the stack filter and prerequisite in every shard. Only the job and
+# report names differ, so each runner gets its own broker and report.
+compose_items=()
+add_compose_job() {
+    local name=$1 stack=$2 cases=$3 pinned=$4
+    compose_items+=("{\"name\":\"$name\",\"stack\":\"$stack\",\"cases\":\"$cases\",\"pinned\":$pinned}")
+}
+
 split_contract=false
 add_compose_stack() {
-    local target="$1" cases="" row id stack kind contract=""
+    local target="$1" pinned=false row id stack kind contract="" name="$1" part=1
+    local -a cases=()
+    [[ "$2" == - ]] || pinned=true
     for row in "${case_rows[@]}"; do
         IFS='|' read -r id _ stack kind _ <<< "$row"
         [[ "$stack" == "$target" ]] || continue
         if [[ "$event" == pull_request && "$split_contract" == false && "$kind" == contract && -z "$contract" ]]; then
             contract=$id
         else
-            cases=$(append_unique "$cases" "$id")
+            cases+=("$id")
         fi
     done
-    if [[ -n "$contract" && -n "$cases" ]]; then
-        compose_items+=("{\"name\":\"contract-$target\",\"stack\":\"$target\",\"cases\":\"$contract\"}")
+    if [[ -n "$contract" && ${#cases[@]} -gt 0 ]]; then
+        add_compose_job "contract-$target" "$target" "$contract" "$pinned"
         split_contract=true
     elif [[ -n "$contract" ]]; then
-        cases=$contract
+        cases+=("$contract")
     fi
-    if [[ -n "$cases" ]]; then
-        compose_items+=("{\"name\":\"$target\",\"stack\":\"$target\",\"cases\":\"$cases\"}")
+
+    # A case takes about 80 seconds. Keep at most two on a PR runner, while
+    # nightly and manual runs still exercise the entire stack in sequence.
+    local IFS=,
+    while [[ "$event" == pull_request && ${#cases[@]} -gt 2 ]]; do
+        add_compose_job "$name" "$target" "${cases[0]},${cases[1]}" "$pinned"
+        cases=("${cases[@]:2}")
+        part=$((part + 1))
+        name="$target-$part"
+    done
+    if [[ ${#cases[@]} -gt 0 ]]; then
+        add_compose_job "$name" "$target" "${cases[*]}" "$pinned"
     fi
 }
 
@@ -574,13 +592,12 @@ if [[ "$suite" != "compose" ]]; then
 fi
 
 # Build final Compose matrix items (in stacks.txt order).
-compose_items=()
 if [[ "$suite" != "testcontainers" ]]; then
     for row in "${stack_rows[@]}"; do
-        stack=${row%%|*}
+        IFS='|' read -r stack _ _ prereq _ <<< "$row"
         stack_is_runnable "$stack" || continue
         if [[ "$select_all_compose" == "true" ]] || contains_item "$selected_compose_stacks" "$stack"; then
-            add_compose_stack "$stack"
+            add_compose_stack "$stack" "$prereq"
         fi
     done
 fi

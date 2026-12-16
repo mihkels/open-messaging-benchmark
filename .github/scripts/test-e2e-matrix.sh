@@ -101,7 +101,7 @@ assert_eq "schedule compose stacks" "$expected_compose_stacks" "$(json_names "$c
 
 scheduled_compose=$compose_json
 scheduled_tc=$tc_json
-expected_pr_compose="contract-kafka,$expected_compose_stacks"
+expected_pr_compose="contract-kafka,kafka,kafka-2,kafka-rs,pulsar,pulsar-2,rabbitmq,rabbitmq-2,redis,redis-2,artemis,nats,nats-streaming,nsq,rocketmq,rocketmq5,mqtt5,bookkeeper,pravega,kop,kop-2,jms-artemis,jms-pulsar,jms-pulsar-2"
 
 # Verify every *E2eIT.java file in the repository appears in the schedule matrix.
 all_tc_classes=$(if command -v jq > /dev/null 2>&1; then
@@ -177,13 +177,13 @@ assert_eq "pr rabbitmq compose cases" "rabbitmq-classic-fanout,rabbitmq-stream" 
 # Kafka driver PR -> includes dependent kop
 check_pr "pr kafka" \
     true "kafka,kop" \
-    true "contract-kafka,kafka,kafka-rs,kop" \
+    true "contract-kafka,kafka,kafka-2,kafka-rs,kop,kop-2" \
     drivers/java/kafka/src/main/java/KafkaDriver.java
 
 # Pulsar driver PR -> includes dependent kop
 check_pr "pr pulsar" \
     true "kop,pulsar" \
-    true "contract-pulsar,pulsar,kop" \
+    true "contract-pulsar,pulsar,kop,kop-2" \
     drivers/java/pulsar/src/main/java/PulsarDriver.java
 
 # Docs-only PR -> empty matrices
@@ -235,9 +235,20 @@ def cases(matrix):
     lanes = json.loads(matrix)["include"]
     return sorted((lane["stack"], case) for lane in lanes for case in lane["cases"].split(","))
 
+lanes = json.loads(sys.argv[2])["include"]
+for lane in lanes:
+    if not 1 <= len(lane["cases"].split(",")) <= 2:
+        sys.exit(f"Unexpected PR case count: {lane}")
+    if lane["pinned"] != (lane["stack"] in {"jms-artemis", "jms-pulsar", "kop"}):
+        sys.exit(f"Incorrect pinned artifact selection: {lane}")
 if cases(sys.argv[1]) != cases(sys.argv[2]):
     sys.exit("Full PR and scheduled Compose cases differ")
 PYTHON
+
+check_pr "pr jms" true "jms" true "contract-jms-artemis,jms-artemis,jms-pulsar,jms-pulsar-2" \
+    drivers/java/jms/src/main/java/Driver.java
+assert_eq "jms second shard stack" jms-pulsar "$(json_field_for "$compose_json" jms-pulsar-2 stack)"
+assert_eq "jms second shard cases" jms-pulsar-transactions "$(json_field_for "$compose_json" jms-pulsar-2 cases)"
 
 check_pr "pr driver selection of the distribution" \
     true "$expected_tc_drivers" \

@@ -337,18 +337,47 @@ for d in "${known_drivers[@]}"; do
     fi
 done
 
-cases_for_stack() {
-    local target="$1" result="" row id rest stack
+# Preserve the stack filter and prerequisite in every shard. Only the job and
+# report names differ, so each runner gets its own broker and report.
+compose_items=()
+add_compose_job() {
+    local name=$1 stack=$2 cases=$3 pinned=$4
+    compose_items+=("{\"name\":\"$name\",\"stack\":\"$stack\",\"cases\":\"$cases\",\"pinned\":$pinned}")
+}
+
+split_contract=false
+add_compose_stack() {
+    local target="$1" pinned=false row id stack kind contract="" name="$1" part=1
+    local -a cases=()
+    [[ "$2" == - ]] || pinned=true
     for row in "${case_rows[@]}"; do
-        id=${row%%|*}
-        rest=${row#*|}
-        rest=${rest#*|}
-        stack=${rest%%|*}
-        if [[ "$stack" == "$target" ]]; then
-            result=$(append_unique "$result" "$id")
+        IFS='|' read -r id _ stack kind _ <<< "$row"
+        [[ "$stack" == "$target" ]] || continue
+        if [[ "$event" == pull_request && "$split_contract" == false && "$kind" == contract && -z "$contract" ]]; then
+            contract=$id
+        else
+            cases+=("$id")
         fi
     done
-    printf '%s' "$result"
+    if [[ -n "$contract" && ${#cases[@]} -gt 0 ]]; then
+        add_compose_job "contract-$target" "$target" "$contract" "$pinned"
+        split_contract=true
+    elif [[ -n "$contract" ]]; then
+        cases+=("$contract")
+    fi
+
+    # A case takes about 80 seconds. Keep at most two on a PR runner, while
+    # nightly and manual runs still exercise the entire stack in sequence.
+    local IFS=,
+    while [[ "$event" == pull_request && ${#cases[@]} -gt 2 ]]; do
+        add_compose_job "$name" "$target" "${cases[0]},${cases[1]}" "$pinned"
+        cases=("${cases[@]:2}")
+        part=$((part + 1))
+        name="$target-$part"
+    done
+    if [[ ${#cases[@]} -gt 0 ]]; then
+        add_compose_job "$name" "$target" "${cases[*]}" "$pinned"
+    fi
 }
 
 stacks_for_plugin() {
@@ -443,6 +472,15 @@ else
                 select_all_tc=true
                 select_all_compose=true
                 ;;
+            drivers/java/*/src/test/java/*.java)
+                # Maven still verifies the driver and its dependents. Fall back for
+                # deleted modules or a nested path outside the module's test tree.
+                module=${path#drivers/java/}
+                module=${module%%/*}
+                if [[ ! -f "$REPO_ROOT/drivers/java/$module/pom.xml" || "$path" != "drivers/java/$module/src/test/java/"* ]]; then
+                    non_e2e_paths+=("$path")
+                fi
+                ;;
             worker-rs/*)
                 if stack_is_runnable "kafka-rs"; then
                     selected_compose_stacks=$(append_unique "$selected_compose_stacks" "kafka-rs")
@@ -531,39 +569,49 @@ else
     fi
 fi
 
-# Build final Testcontainers matrix items.
+# During a full PR run, share Maven and artifact downloads between shorter
+# contracts. This offsets the six additional Compose jobs. Keep the longest
+# suites (JMS, KoP and Pulsar) and any new drivers on their own runners.
 tc_items=()
 if [[ "$suite" != "compose" ]]; then
-    if [[ "$select_all_tc" == "true" ]]; then
-        for d in "${known_drivers[@]}"; do
-            tc_items+=("{\"name\":\"$d\",\"tests\":\"$(tests_for_driver "$d")\"}")
-        done
-        if [[ -n "$harness_tests" ]]; then
-            tc_items+=("{\"name\":\"harness\",\"tests\":\"$harness_tests\"}")
+    paired=""
+    for d in "${known_drivers[@]}"; do
+        if [[ "$select_all_tc" != true ]] && ! contains_item "$selected_tc_drivers" "$d"; then
+            continue
         fi
-    else
-        for d in "${known_drivers[@]}"; do
-            if contains_item "$selected_tc_drivers" "$d"; then
-                tc_items+=("{\"name\":\"$d\",\"tests\":\"$(tests_for_driver "$d")\"}")
-            fi
-        done
-        if [[ "$select_harness_tc" == "true" && -n "$harness_tests" ]]; then
-            tc_items+=("{\"name\":\"harness\",\"tests\":\"$harness_tests\"}")
+        contains_item "$paired" "$d" && continue
+        partner=""
+        if [[ "$event" == pull_request && "$select_all_tc" == true && "$select_all_compose" == true ]]; then
+            case "$d" in
+                artemis) partner=kafka ;;
+                bookkeeper) partner=rabbitmq ;;
+                mqtt5) partner=redis ;;
+                nats) partner=nats-streaming ;;
+                nsq) partner=rocketmq5 ;;
+                pravega) partner=rocketmq ;;
+            esac
         fi
+        name=$d
+        tests=$(tests_for_driver "$d")
+        if [[ -n "$partner" ]] && is_known_driver "$partner"; then
+            paired=$(append_unique "$paired" "$partner")
+            name="$d-$partner"
+            tests="$tests,$(tests_for_driver "$partner")"
+        fi
+        tc_items+=("{\"name\":\"$name\",\"tests\":\"$tests\"}")
+    done
+    if [[ -n "$harness_tests" && ( "$select_all_tc" == true || "$select_harness_tc" == true ) ]]; then
+        tc_items+=("{\"name\":\"harness\",\"tests\":\"$harness_tests\"}")
     fi
 fi
 
 # Build final Compose matrix items (in stacks.txt order).
-compose_items=()
 if [[ "$suite" != "testcontainers" ]]; then
     for row in "${stack_rows[@]}"; do
-        stack=${row%%|*}
+        IFS='|' read -r stack _ _ prereq _ <<< "$row"
         stack_is_runnable "$stack" || continue
         if [[ "$select_all_compose" == "true" ]] || contains_item "$selected_compose_stacks" "$stack"; then
-            cases=$(cases_for_stack "$stack")
-            if [[ -n "$cases" ]]; then
-                compose_items+=("{\"name\":\"$stack\",\"stack\":\"$stack\",\"cases\":\"$cases\"}")
-            fi
+            add_compose_stack "$stack" "$prereq"
         fi
     done
 fi

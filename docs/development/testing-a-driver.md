@@ -343,16 +343,26 @@ runs both the Testcontainers and Docker Compose end-to-end suites in GitHub Acti
   tracking issue.
 - **Pull requests to `main`:** Selects only the affected lanes from the changed paths (delegating to
   `.github/scripts/changed-areas.sh` alongside rules for `e2e-tests/`, `worker-rs/`, and `e2e.yml`).
-  For example, a change in `drivers/java/rabbitmq/` runs only `RabbitMqE2eIT,RabbitMq41E2eIT` and the
+  For example, a runtime change in `drivers/java/rabbitmq/` runs only `RabbitMqE2eIT,RabbitMq41E2eIT` and the
   `rabbitmq` Compose cases; a change in `drivers/java/kafka/` also includes dependent `kop`; a
-  change in `sdk/java/`, `framework/`, or `e2e.yml` runs the full matrix; documentation-only
-  changes skip both suites.
+  runtime change in `sdk/java/` or `framework/`, or a change to `e2e.yml`, runs the full matrix.
+  Documentation and [isolated Java unit tests](building-the-project.md#continuous-integration)
+  skip both suites. The first selected stack with a contract and other cases runs its first
+  contract separately, for example `Compose (contract-kafka)`. Each remaining Compose job runs
+  at most two cases. For example, `Compose (jms-pulsar)` runs the contract and selectors while
+  `Compose (jms-pulsar-2)` runs transactions on a separate broker. Jobs share the same distribution,
+  keep the full workload duration and upload separate reports. Nightly and manual runs keep all
+  cases for a stack together.
+  When both full matrices run on a PR, six pairs of shorter Testcontainers suites share runners
+  and Maven downloads. The matrix self-test compares all test classes and stack/case pairs
+  against the nightly selection.
 - **Manual dispatch (`workflow_dispatch`):** Accepts `suite` (`all`, `testcontainers`, or `compose`)
   and an optional `driver` filter to run a single driver on demand.
 
-The `build` job builds the distribution once and hands it to every lane, together with the artifacts pinned
-in `artifacts.txt`, which it caches between runs. Do not build or download them in the lanes: they start
-together, and Maven Central rejects that many downloads with HTTP 429.
+The `build` job builds the distribution once for all jobs and caches the files pinned in
+`artifacts.txt`. Only Compose stacks with prerequisites and the JMS and KoP Testcontainers jobs
+download that artifact. If a new Testcontainers driver uses `ArtifactResolver`, add it to the
+download condition in `e2e.yml` to avoid concurrent requests to Maven Central.
 
 ### Timeouts, retries, and artifacts
 

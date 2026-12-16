@@ -269,6 +269,7 @@ prop "$RUN_PROPS" case_timeout_seconds "$CASE_TIMEOUT"
 
 CURRENT_PROJECT=""
 CURRENT_CHILD=""
+RUNNER_BUILD_PID=""
 INTERRUPTED=0
 COMPOSE_FILES=()
 
@@ -276,6 +277,11 @@ compose() {
     if [ "${#COMPOSE_FILES[@]}" -eq 0 ]; then
         echo "No Compose stack files are configured for $CURRENT_PROJECT" >&2
         return 1
+    fi
+    if [ "$1" = up ] && [ "$STACK_FILTER" = kafka-rs ]; then
+        # The dedicated Rust run already built both workers' shared image.
+        shift
+        set -- up --no-build "$@"
     fi
     docker compose -p "$CURRENT_PROJECT" --project-directory "$SUITE_DIR" \
         -f "$SUITE_DIR/common.yaml" "${COMPOSE_FILES[@]}" "$@"
@@ -301,6 +307,9 @@ on_interrupt() {
     INTERRUPTED=1
     log "Interrupted, cleaning up"
     prop "$RUN_PROPS" interrupted true
+    if [ -n "$RUNNER_BUILD_PID" ]; then
+        kill -TERM "$RUNNER_BUILD_PID" 2>/dev/null
+    fi
     if [ -n "$CURRENT_CHILD" ]; then
         kill -TERM "$CURRENT_CHILD" 2>/dev/null
     fi
@@ -506,9 +515,34 @@ IMAGE_CONTEXT="$TARGET_DIR/e2e-image"
 rm -rf "$IMAGE_CONTEXT"
 mkdir -p "$IMAGE_CONTEXT"
 cp "$SUITE_DIR/runner/Dockerfile" "$IMAGE_CONTEXT/Dockerfile"
-cp "$TARBALL" "$IMAGE_CONTEXT/openmessaging-benchmark-bin.tar.gz"
-docker build -q -t "$IMAGE" "$IMAGE_CONTEXT" > "$REPORT_DIR/image-build.log" 2>&1 \
-    || preflight_fail "Building the runner image failed, see image-build.log"
+# The non-root user in the build must be able to read the mounted archive.
+install -m 644 "$TARBALL" "$IMAGE_CONTEXT/openmessaging-benchmark-bin.tar.gz" \
+    || preflight_fail "Could not stage the runner distribution"
+# Keep the timeout loop in this shell so on_interrupt can signal both Docker
+# processes directly. Multi-stack runs build the Rust image on demand.
+docker build -t "$IMAGE" "$IMAGE_CONTEXT" > "$REPORT_DIR/image-build.log" 2>&1 &
+RUNNER_BUILD_PID=$!
+worker_rc=0
+if [ "$INTERRUPTED" = 1 ]; then
+    # A signal may have arrived before the PID assignment.
+    kill -TERM "$RUNNER_BUILD_PID" 2>/dev/null
+elif [ "$STACK_FILTER" = kafka-rs ]; then
+    log "Building the Kafka Rust worker image"
+    run_with_timeout "$STARTUP_TIMEOUT" "$REPORT_DIR/worker-build.log" \
+        docker compose --project-directory "$SUITE_DIR" -f "$SUITE_DIR/stacks/kafka-rs.yaml" build worker-1
+    worker_rc=$?
+fi
+wait "$RUNNER_BUILD_PID"
+runner_rc=$?
+# A trapped signal interrupts Bash's wait before the child has necessarily exited.
+if [ "$INTERRUPTED" = 1 ]; then
+    wait "$RUNNER_BUILD_PID" 2>/dev/null
+    RUNNER_BUILD_PID=""
+    preflight_fail "Image build interrupted"
+fi
+RUNNER_BUILD_PID=""
+[ "$worker_rc" = 0 ] || preflight_fail "Building the Rust worker image failed, see worker-build.log"
+[ "$runner_rc" = 0 ] || preflight_fail "Building the runner image failed, see image-build.log"
 rm -rf "$IMAGE_CONTEXT"
 prop "$RUN_PROPS" runner_image "$IMAGE $(docker image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null)"
 prop "$RUN_PROPS" runner_java "$(docker run --rm "$IMAGE" java -version 2>&1 | head -n 1)"
@@ -593,7 +627,7 @@ collect_worker_files() {
 }
 
 run_case() {
-    local row=$1 id plugin kind driver workload cdir start rc
+    local row=$1 position=$2 id driver workload cdir start rc=0
     id=$(field "$row" 1)
     driver=$(field "$row" 5)
     workload=$(field "$row" 6)
@@ -610,10 +644,13 @@ run_case() {
     start=$(date +%s)
     prop "$cdir/case.properties" started_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-    # Fresh workers for every case so one failing case cannot poison the next one.
-    run_with_timeout 180 "$cdir/workers-start.log" \
-        compose up -d --wait --wait-timeout 150 --force-recreate --no-deps worker-1 worker-2
-    rc=$?
+    # Stack startup already waited for a fresh pair. Replace them between cases,
+    # even if the previous case failed.
+    if [ "$position" != first ]; then
+        run_with_timeout 180 "$cdir/workers-start.log" \
+            compose up -d --wait --wait-timeout 150 --force-recreate --no-deps worker-1 worker-2
+        rc=$?
+    fi
     if [ "$rc" != 0 ]; then
         prop "$cdir/case.properties" status error
         prop "$cdir/case.properties" phase worker-startup
@@ -699,6 +736,7 @@ run_stack() {
     fi
     prop "$sdir/stack.properties" status started
 
+    local position=first
     selected_cases_for_stack "$stack" > "$sdir/cases.txt"
     while IFS= read -r row <&3; do
         if [ "$INTERRUPTED" = 1 ]; then
@@ -707,7 +745,8 @@ run_stack() {
                 || prop "$cdir/case.properties" status not-run
             continue
         fi
-        run_case "$row" < /dev/null
+        run_case "$row" "$position" < /dev/null
+        position=next
     done 3< "$sdir/cases.txt"
 
     teardown_current "$sdir"

@@ -99,6 +99,11 @@ assert_eq "schedule tc lanes" "$expected_tc_drivers" "$(json_names "$tc_json")"
 expected_compose_stacks="kafka,kafka-rs,pulsar,rabbitmq,redis,artemis,nats,nats-streaming,nsq,rocketmq,rocketmq5,mqtt5,bookkeeper,pravega,kop,jms-artemis,jms-pulsar"
 assert_eq "schedule compose stacks" "$expected_compose_stacks" "$(json_names "$compose_json")"
 
+scheduled_compose=$compose_json
+scheduled_tc=$tc_json
+expected_pr_tc="artemis-kafka,bookkeeper-rabbitmq,jms,kop,mqtt5-redis,nats-nats-streaming,nsq-rocketmq5,pravega-rocketmq,pulsar,harness"
+expected_pr_compose="contract-kafka,kafka,kafka-2,kafka-rs,pulsar,pulsar-2,rabbitmq,rabbitmq-2,redis,redis-2,artemis,nats,nats-streaming,nsq,rocketmq,rocketmq5,mqtt5,bookkeeper,pravega,kop,kop-2,jms-artemis,jms-pulsar,jms-pulsar-2"
+
 # Verify every *E2eIT.java file in the repository appears in the schedule matrix.
 all_tc_classes=$(if command -v jq > /dev/null 2>&1; then
     jq -r '[.include[].tests] | join(",")' <<< "$tc_json"
@@ -156,29 +161,30 @@ check_pr() {
 # RabbitMQ driver PR -> ONLY RabbitMQ TC + RabbitMQ Compose
 check_pr "pr rabbitmq" \
     true "rabbitmq" \
-    true "rabbitmq" \
+    true "contract-rabbitmq,rabbitmq" \
     drivers/java/rabbitmq/src/main/java/RabbitMqDriver.java
 
 check_pr "pr rabbitmq example" \
     true "rabbitmq" \
-    true "rabbitmq" \
+    true "contract-rabbitmq,rabbitmq" \
     drivers/java/rabbitmq/configuration/rabbitmq.yaml
 
 out=$(printf '%s\n' drivers/java/rabbitmq/src/main/java/RabbitMqDriver.java | ./e2e-matrix.sh --event pull_request)
 parse_output "$out"
 assert_eq "pr rabbitmq tests" "RabbitMqE2eIT,RabbitMq41E2eIT" "$(json_field_for "$tc_json" rabbitmq tests)"
-assert_eq "pr rabbitmq compose cases" "rabbitmq-contract,rabbitmq-classic-fanout,rabbitmq-stream" "$(json_field_for "$compose_json" rabbitmq cases)"
+assert_eq "pr rabbitmq fast check" "rabbitmq-contract" "$(json_field_for "$compose_json" contract-rabbitmq cases)"
+assert_eq "pr rabbitmq compose cases" "rabbitmq-classic-fanout,rabbitmq-stream" "$(json_field_for "$compose_json" rabbitmq cases)"
 
 # Kafka driver PR -> includes dependent kop
 check_pr "pr kafka" \
     true "kafka,kop" \
-    true "kafka,kafka-rs,kop" \
+    true "contract-kafka,kafka,kafka-2,kafka-rs,kop,kop-2" \
     drivers/java/kafka/src/main/java/KafkaDriver.java
 
 # Pulsar driver PR -> includes dependent kop
 check_pr "pr pulsar" \
     true "kop,pulsar" \
-    true "pulsar,kop" \
+    true "contract-pulsar,pulsar,kop,kop-2" \
     drivers/java/pulsar/src/main/java/PulsarDriver.java
 
 # Docs-only PR -> empty matrices
@@ -193,30 +199,71 @@ check_pr "pr unrelated" \
     false "" \
     .github/workflows/docs.yml docker/Dockerfile deployment/a.yaml
 
+check_pr "pr Java unit tests" false "" false "" \
+    sdk/java/sdk-java/src/test/java/DriverTest.java framework/tool/src/test/java/ToolTest.java \
+    drivers/java/kafka/src/test/java/KafkaTest.java
+check_pr "pr tests and runtime" true "redis" true "contract-redis,redis" \
+    drivers/java/kafka/src/test/java/Test.java drivers/java/redis/src/main/java/Driver.java
+check_pr "pr contract only" true "mqtt5" true "mqtt5" drivers/java/mqtt5/src/main/java/Driver.java
+check_pr "pr deleted driver" true "$expected_pr_tc" true "$expected_pr_compose" \
+    drivers/java/removed/src/test/java/Test.java
+check_pr "pr shared fixtures" true "$expected_pr_tc" true "$expected_pr_compose" \
+    sdk/java/worker-protocol/src/test/resources/golden/driver-protocol/vectors/test.json
+
 # SDK / framework / root pom -> full matrices
 check_pr "pr sdk" \
-    true "$expected_tc_drivers" \
-    true "$expected_compose_stacks" \
+    true "$expected_pr_tc" \
+    true "$expected_pr_compose" \
     sdk/java/sdk-java/src/main/java/Driver.java
 
 check_pr "pr framework" \
-    true "$expected_tc_drivers" \
-    true "$expected_compose_stacks" \
+    true "$expected_pr_tc" \
+    true "$expected_pr_compose" \
     framework/benchmark-framework/src/main/java/Worker.java
 
 check_pr "pr root pom" \
-    true "$expected_tc_drivers" \
-    true "$expected_compose_stacks" \
+    true "$expected_pr_tc" \
+    true "$expected_pr_compose" \
     pom.xml
 
+# Compare actual cases, including duplicates and stack assignments, not just lane names.
+python3 - "$scheduled_compose" "$compose_json" "$scheduled_tc" "$tc_json" <<'PYTHON'
+import json
+import sys
+
+def tests(matrix):
+    return sorted(test for lane in json.loads(matrix)["include"] for test in lane["tests"].split(","))
+
+if tests(sys.argv[3]) != tests(sys.argv[4]):
+    sys.exit("Full PR and scheduled Testcontainers classes differ")
+
+def cases(matrix):
+    lanes = json.loads(matrix)["include"]
+    return sorted((lane["stack"], case) for lane in lanes for case in lane["cases"].split(","))
+
+lanes = json.loads(sys.argv[2])["include"]
+for lane in lanes:
+    if not 1 <= len(lane["cases"].split(",")) <= 2:
+        sys.exit(f"Unexpected PR case count: {lane}")
+    if lane["pinned"] != (lane["stack"] in {"jms-artemis", "jms-pulsar", "kop"}):
+        sys.exit(f"Incorrect pinned artifact selection: {lane}")
+if cases(sys.argv[1]) != cases(sys.argv[2]):
+    sys.exit("Full PR and scheduled Compose cases differ")
+PYTHON
+
+check_pr "pr jms" true "jms" true "contract-jms-artemis,jms-artemis,jms-pulsar,jms-pulsar-2" \
+    drivers/java/jms/src/main/java/Driver.java
+assert_eq "jms second shard stack" jms-pulsar "$(json_field_for "$compose_json" jms-pulsar-2 stack)"
+assert_eq "jms second shard cases" jms-pulsar-transactions "$(json_field_for "$compose_json" jms-pulsar-2 cases)"
+
 check_pr "pr driver selection of the distribution" \
-    true "$expected_tc_drivers" \
-    true "$expected_compose_stacks" \
+    true "$expected_pr_tc" \
+    true "$expected_pr_compose" \
     docker/select-drivers.sh
 
 check_pr "pr driver list of the distribution" \
-    true "$expected_tc_drivers" \
-    true "$expected_compose_stacks" \
+    true "$expected_pr_tc" \
+    true "$expected_pr_compose" \
     docker/drivers.txt
 
 # Targeted e2e-tests changes
@@ -237,22 +284,22 @@ check_pr "pr shared testcontainers harness" \
 
 check_pr "pr shared compose harness" \
     false "" \
-    true "$expected_compose_stacks" \
+    true "$expected_pr_compose" \
     e2e-tests/compose/run-e2e.sh
 
 check_pr "pr compose stack redis" \
     false "" \
-    true "redis" \
+    true "contract-redis,redis" \
     e2e-tests/compose/stacks/redis.yaml
 
 check_pr "pr compose stack artemis" \
     false "" \
-    true "artemis,jms-artemis" \
+    true "contract-artemis,artemis,jms-artemis" \
     e2e-tests/compose/stacks/artemis.yaml
 
 check_pr "pr compose driver yaml" \
     true "redis" \
-    true "redis" \
+    true "contract-redis,redis" \
     e2e-tests/compose/drivers/redis.yaml
 
 check_pr "pr worker-rs" \
@@ -261,13 +308,13 @@ check_pr "pr worker-rs" \
     worker-rs/src/main.rs
 
 check_pr "pr e2e workflow" \
-    true "$expected_tc_drivers" \
-    true "$expected_compose_stacks" \
+    true "$expected_pr_tc" \
+    true "$expected_pr_compose" \
     .github/workflows/e2e.yml
 
 check_pr "pr e2e-matrix script" \
-    true "$expected_tc_drivers" \
-    true "$expected_compose_stacks" \
+    true "$expected_pr_tc" \
+    true "$expected_pr_compose" \
     .github/scripts/e2e-matrix.sh
 
 # 4. Verify loud failures on unmapped *E2eIT.java, unmapped driver, and bad inputs.

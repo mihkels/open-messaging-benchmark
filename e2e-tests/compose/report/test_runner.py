@@ -16,8 +16,10 @@
 import hashlib
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -127,6 +129,87 @@ exit 1
         for name in ("index.html", "summary.md", "junit.xml", "results.json"):
             self.assertTrue((latest / name).is_file(), name + ": " + result.stdout + result.stderr)
 
+    def prepare_rust_build(self):
+        target = self.root / "package" / "target"
+        target.mkdir(parents=True)
+        (target / "openmessaging-benchmark-test-bin.tar.gz").write_bytes(b"fixture")
+        (self.root / "pom.xml").write_text("<revision>test</revision>\n", encoding="utf-8")
+
+    def test_cancel_parallel_image_builds(self):
+        self.prepare_rust_build()
+        self.executable("docker", """#!/bin/sh
+case "$1" in
+    info|version) exit 0 ;;
+    build) image=runner ;;
+    run)
+        # The report must not start until both image processes have finished.
+        for image in runner worker; do
+            if [ "$image" != "$FINISHED" ] && [ ! -f "$HOME/$image.stopped" ]; then
+                touch "$HOME/early-report"
+            fi
+        done
+        exit 1 ;;
+    compose)
+        case "$*" in
+            *"build worker-1") image=worker ;;
+            *) exit 0 ;;
+        esac ;;
+    *) exit 1 ;;
+esac
+if [ "$image" = "$FINISHED" ]; then
+    touch "$HOME/$image.ready"
+    exit 0
+fi
+trap 'sleep 0.3; touch "$HOME/$image.stopped"; exit 143' TERM
+touch "$HOME/$image.ready"
+for i in $(seq 1 100); do sleep 0.1; done
+exit 1
+""")
+        for finished in ("runner", "worker", "neither"):
+            with self.subTest(finished=finished), tempfile.TemporaryDirectory() as home:
+                with subprocess.Popen(
+                    [str(self.suite / "run-e2e.sh"), "--build", "skip", "--stacks", "kafka-rs"],
+                    cwd=self.root, env=dict(self.env, HOME=home, FINISHED=finished),
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                ) as process:
+                    try:
+                        deadline = time.monotonic() + 10
+                        while not all((Path(home) / f"{image}.ready").exists() for image in ("runner", "worker")):
+                            if process.poll() is not None or time.monotonic() >= deadline:
+                                self.fail("Image builds did not start")
+                            time.sleep(0.05)
+                        process.terminate()
+                        self.assertEqual(process.wait(timeout=10), 130)
+                        self.assertFalse((Path(home) / "early-report").exists())
+                        for image in ("runner", "worker"):
+                            if image != finished:
+                                self.assertTrue((Path(home) / f"{image}.stopped").exists(), image)
+                    finally:
+                        # Also stop an orphaned fake builder if the regression returns.
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+
+    def test_failed_rust_build_cannot_reuse_an_old_worker_image(self):
+        self.prepare_rust_build()
+        self.executable("docker", """#!/bin/sh
+case "$1" in
+    info|version|build) exit 0 ;;
+    compose)
+        case "$*" in
+            *"build worker-1") exit 42 ;;
+            *" up "*) touch "$HOME/unexpected-start" ;;
+        esac
+        exit 0 ;;
+esac
+exit 1
+""")
+        result = self.run_suite("--build", "skip", "--stacks", "kafka-rs")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Building the Rust worker image failed", result.stdout)
+        self.assertFalse((self.root / "unexpected-start").exists())
+
     def test_compose_files_work_in_a_workspace_with_spaces(self):
         target = self.root / "package" / "target"
         target.mkdir(parents=True)
@@ -147,6 +230,7 @@ case "$1" in
     compose)
         shift
         if [ "$1" = version ]; then echo "2.0"; exit 0; fi
+        echo "$*" >> "$HOME/compose-commands"
         command=""
         while [ "$#" -gt 0 ]; do
             if [ "$1" = "-f" ]; then
@@ -164,8 +248,13 @@ case "$1" in
 esac
 exit 1
 """)
-        result = self.run_suite("--build", "skip", "--cases", "redis-contract")
+        result = self.run_suite("--build", "skip", "--cases", "redis-contract,redis-random-payload")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        commands = (self.root / "compose-commands").read_text().splitlines()
+        starts = [line for line in commands if " up -d --wait " in line]
+        self.assertEqual(len(starts), 2)
+        self.assertNotIn("--force-recreate", starts[0])
+        self.assertIn("--force-recreate", starts[1])
 
 
 if __name__ == "__main__":

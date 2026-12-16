@@ -20,6 +20,11 @@ on:
       - 'sdk/java/**'
       - 'framework/**'
       - 'drivers/**'
+      # Java unit-test sources are absent from both the distribution and image.
+      - '!sdk/java/*/src/test/java/**/*.java'
+      - '!framework/benchmark-framework/src/test/java/**/*.java'
+      - '!framework/tool/src/test/java/**/*.java'
+      - '!drivers/java/*/src/test/java/**/*.java'
       - 'package/**'
       - 'docker/**'
       - 'docker-bake.hcl'

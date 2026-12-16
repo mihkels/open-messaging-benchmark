@@ -43,6 +43,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  matrix-tests:
+    name: Verify matrix selection rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/test-e2e-matrix.sh
+      - name: Test Compose runner and reports without brokers
+        run: python3 -m unittest discover -s e2e-tests/compose/report
+
   select:
     name: Select suites
     runs-on: ubuntu-latest
@@ -60,9 +74,6 @@ jobs:
           # The merge commit and its parents; the first parent is the target branch
           fetch-depth: 2
           persist-credentials: false
-
-      - name: Verify matrix selection rules
-        run: .github/scripts/test-e2e-matrix.sh
 
       - name: Select end-to-end suites
         id: matrix
@@ -197,6 +208,8 @@ jobs:
           path: package/target
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        # Only these Testcontainers drivers call ArtifactResolver for external jars or NARs.
+        if: matrix.name == 'jms' || matrix.name == 'kop'
         with:
           name: pinned-artifacts
           path: e2e-tests/target/e2e-cache
@@ -251,6 +264,7 @@ jobs:
           path: package/target
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.pinned
         with:
           name: pinned-artifacts
           path: e2e-tests/target/e2e-cache
@@ -272,11 +286,11 @@ jobs:
 
   notify-failure:
     name: Notify nightly E2E failure
-    needs: [select, build, testcontainers, compose]
+    needs: [matrix-tests, select, build, testcontainers, compose]
     if: >-
       always()
       && github.event_name == 'schedule'
-      && (needs.select.result == 'failure' || needs.build.result == 'failure' || needs.testcontainers.result == 'failure' || needs.compose.result == 'failure')
+      && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -287,6 +301,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MATRIX_TESTS_RESULT: ${{ needs.matrix-tests.result }}
           SELECT_RESULT: ${{ needs.select.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           TESTCONTAINERS_RESULT: ${{ needs.testcontainers.result }}
@@ -300,6 +315,7 @@ jobs:
 
           - Run: $RUN_URL
           - Commit: \`$COMMIT_SHA\`
+          - Matrix tests: \`$MATRIX_TESTS_RESULT\`
           - Matrix selection: \`$SELECT_RESULT\`
           - Distribution build: \`$BUILD_RESULT\`
           - Testcontainers job: \`$TESTCONTAINERS_RESULT\`

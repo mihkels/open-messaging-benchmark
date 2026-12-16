@@ -16,23 +16,20 @@
 # The build context only contains the distribution tarball produced by the `package` module.
 FROM amazoncorretto:27-al2023-headless@sha256:50eb062ff2ecbaad147774908765c75bf33480dd80b6955b7b70b13a9457eff2
 
-# curl ships with the image; shadow-utils provides groupadd and useradd.
-RUN dnf install -y --setopt=install_weak_deps=False shadow-utils \
+# Keep the user and tools in a layer independent of the distribution.
+RUN dnf install -y --setopt=install_weak_deps=False shadow-utils tar gzip \
     && dnf clean all \
-    && rm -rf /var/cache/dnf
-
-ARG BENCHMARK_TARBALL=openmessaging-benchmark-bin.tar.gz
-ADD ${BENCHMARK_TARBALL} /opt/
-RUN mv /opt/openmessaging-benchmark-* /benchmark \
-    && mkdir -p /benchmark/drivers/driver-jms/ext \
+    && rm -rf /var/cache/dnf \
     && groupadd --system --gid 10001 omb \
     && useradd --system --uid 10001 --gid omb --home-dir /tmp --shell /usr/sbin/nologin omb \
-    && chown -R 10001:10001 /benchmark
+    && mkdir /benchmark && chown 10001:10001 /benchmark
 
-# Non-root like docker/Dockerfile. /benchmark stays writable because the workers and the coordinator
-# write their logs there; the compose files mount the result directory at /out.
+# Extract once as the worker user. Moving and recursively chowning a distribution
+# from an earlier layer would copy every driver bundle into the image a second time.
 USER 10001
 ENV HOME=/tmp
 WORKDIR /benchmark
+RUN --mount=type=bind,source=openmessaging-benchmark-bin.tar.gz,target=/tmp/dist.tar.gz \
+    tar -xzf /tmp/dist.tar.gz --strip-components=1 && mkdir -p drivers/driver-jms/ext
 ENV OMB_HOME=/benchmark
 CMD ["bin/benchmark-worker", "-p", "8080", "-sp", "8081"]

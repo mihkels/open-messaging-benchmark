@@ -431,7 +431,11 @@ for the stages and runtime layout, and
 
 [`.github/workflows/pr-build-and-test.yml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/workflows/pr-build-and-test.yml)
 runs on pull requests and on pushes to `main` and `master`. A push to `main` builds everything. A pull
-request builds what it changes:
+request builds what it changes. Java unit test sources under `src/test/java/` in the default SDK and
+framework modules run only their own root. Driver test sources still verify the driver and its
+dependents. These files alone do not trigger image builds or broker tests. Test resources (including
+shared protocol fixtures) and the opt-in performance harness keep the rules below. For mixed changes,
+CI combines the checks for every changed path in the pull request.
 
 |                                                     Changed path                                                      |                                      Builds                                      |
 |-----------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
@@ -457,8 +461,9 @@ of `main` catches a break.
 A build fails when a module's coverage drops below its floor (see
 [Coverage thresholds](#coverage-thresholds)). The JaCoCo CSV reports are uploaded as `jacoco-csv-<root>`
 artifacts, and on `main` the `coverage-badge` job turns them into the README badges. If a job fails,
-the Surefire reports are uploaded as `test-results-<root>`. CI does not run the
-Testcontainers or Compose end-to-end suites. See [Testing a driver](testing-a-driver.md).
+the Surefire reports are uploaded as `test-results-<root>`. The independent
+[End-to-end tests workflow](https://github.com/mihkels/open-messaging-benchmark/blob/main/.github/workflows/e2e.yml)
+runs the selected Testcontainers and Compose suites in parallel with these checks. See [Testing a driver](testing-a-driver.md).
 
 Each root has its own Maven cache, and so do the jobs that build the whole distribution. Only `main` writes
 them. This project's own artifacts are removed

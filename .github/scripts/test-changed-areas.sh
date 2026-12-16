@@ -40,6 +40,15 @@ everything() { check sdk,framework,drivers all true true "$@"; }
 
 everything sdk/java/sdk-java/src/main/java/A.java
 everything sdk/java/pom.xml
+everything sdk/java/worker-protocol/src/test/resources/golden/driver-protocol/vectors/test.json
+everything sdk/java/new-module/src/test/java/NewTest.java
+everything framework/tool/src/test/java/Test.java sdk/java/sdk-java/src/main/java/Driver.java
+check sdk '' false false sdk/java/sdk-java/src/test/java/WorkerTest.java
+check sdk '' false false sdk/java/worker-protocol/src/test/java/ProtocolTest.java
+check framework '' false false framework/benchmark-framework/src/test/java/WorkerTest.java
+check framework '' true true framework/performance-harness/src/test/java/HarnessTest.java
+check sdk,framework '' false false sdk/java/metrics-otlp/src/test/java/Test.java framework/tool/src/test/java/Test.java
+check drivers kafka,kop false false drivers/java/kafka/src/test/java/KafkaTest.java
 everything pom.xml
 everything etc/checkstyle.xml
 everything .mvn/jvm.config

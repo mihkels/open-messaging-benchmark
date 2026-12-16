@@ -25,6 +25,8 @@
     </parent>
 
     <artifactId>benchmark-framework</artifactId>
+    <name>Messaging Benchmark Framework Core</name>
+    <description>Coordinator, worker supervisor, workload generation, and reporting for Open Messaging Benchmark.</description>
 
     <properties>
         <!-- Coverage floors, see docs/development/building-the-project.md#coverage-thresholds -->

@@ -1,12 +1,14 @@
 name: Maven Central
 
-# Publishes sdk-java (with worker-protocol, metrics-otlp and their two parent POMs) to Maven Central
-# from release tags, so external driver authors can depend on sdk-java without building the
-# benchmark (#494, #629).
+# Publishes the Java SDK, worker-protocol, framework, conformance kit and their parent POMs
+# (messaging-benchmark, sdk-java-parent, architecture-rules, metrics-otlp, worker-protocol,
+# sdk-java, framework-parent, benchmark-framework, conformance) to Maven Central from release tags,
+# so external driver authors and conformance runners can depend on them without building the
+# benchmark (#494, #629, #639).
 #
-# Central's free tier caps release count per month, so a tag publishes only when sdk/java/ changed
-# since the previous v* tag. Run the workflow by hand with force=true to publish an unchanged tag,
-# for example the first Central release.
+# Central's free tier caps release count per month, so a tag publishes only when at least one
+# published module changed since the previous v* tag. Run the workflow by hand with force=true to
+# publish an unchanged tag, for example the first Central release.
 #
 # Nothing runs until the repository variable MAVEN_CENTRAL_ENABLED is "true". Uploads stop at
 # VALIDATED in the Central Portal, where a person presses Publish, unless MAVEN_CENTRAL_AUTO_PUBLISH
@@ -24,7 +26,7 @@ on:
         required: true
         type: string
       force:
-        description: 'Publish even if sdk-java did not change since the previous tag'
+        description: 'Publish even if no published Java module changed since the previous tag'
         required: false
         type: boolean
         default: false
@@ -59,16 +61,24 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          # shortcut: only sdk/java counts; a change to the shared parent pom.xml alone does not publish
           prev=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$TAG^" 2>/dev/null || true)
           if [[ "$FORCE" == "true" ]]; then
             reason="forced"
           elif [[ -z "$prev" ]]; then
             reason="no previous tag"
-          elif ! git diff --quiet "$prev" "$TAG" -- sdk/java/; then
-            reason="sdk-java changed since $prev"
+          elif ! git diff --quiet "$prev" "$TAG" -- \
+            pom.xml \
+            sdk/java/pom.xml \
+            sdk/java/architecture-rules/ \
+            sdk/java/metrics-otlp/ \
+            sdk/java/worker-protocol/ \
+            sdk/java/sdk-java/ \
+            framework/pom.xml \
+            framework/benchmark-framework/ \
+            framework/conformance/; then
+            reason="published Java modules changed since $prev"
           else
-            echo "sdk-java unchanged since $prev; skipping Maven Central" >> "$GITHUB_STEP_SUMMARY"
+            echo "Published Java modules unchanged since $prev; skipping Maven Central" >> "$GITHUB_STEP_SUMMARY"
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -119,4 +129,14 @@ jobs:
           AUTO_PUBLISH: ${{ vars.MAVEN_CENTRAL_AUTO_PUBLISH == 'true' }}
         run: >-
           mvn --no-transfer-progress --batch-mode -f sdk/java -Pcentral deploy
+          -Dcentral.autoPublish="$AUTO_PUBLISH"
+      - name: Deploy the framework and conformance kit
+        env:
+          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          AUTO_PUBLISH: ${{ vars.MAVEN_CENTRAL_AUTO_PUBLISH == 'true' }}
+        run: >-
+          mvn --no-transfer-progress --batch-mode -f framework -Pcentral deploy
           -Dcentral.autoPublish="$AUTO_PUBLISH"

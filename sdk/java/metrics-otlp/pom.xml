@@ -30,6 +30,8 @@
         driver process, where an unshaded protobuf would replace the version a driver bundles.
     -->
     <artifactId>metrics-otlp</artifactId>
+    <name>Messaging Benchmark OTLP Metrics</name>
+    <description>Optional OTLP metrics export with shaded Micrometer OTLP registry and protobuf for Open Messaging Benchmark workers.</description>
 
     <properties>
         <!-- Coverage floors, see docs/development/building-the-project.md#coverage-thresholds -->

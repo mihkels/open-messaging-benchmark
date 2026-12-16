@@ -163,6 +163,18 @@ build_kafka_rs() {
     local cargo_args=(build --release --locked --manifest-path drivers/rust/kafka/Cargo.toml)
     local bin_path="$cargo_target_base/release/omb-driver-kafka"
 
+    # The archive is named after --os/--arch, so the binary must be built for that platform
+    local rust_arch=x86_64
+    [[ "$target_arch" == arm64 ]] && rust_arch=aarch64
+    if [[ -n "$rust_target" ]]; then
+        if [[ "$rust_target" != "$rust_arch"-* || "$rust_target" != *-"$target_os"* ]]; then
+            echo "--rust-target $rust_target does not match --os $target_os --arch $target_arch" >&2
+            exit 2
+        fi
+    elif [[ "$target_os" != "$(detect_os)" || "$target_arch" != "$(detect_arch)" ]]; then
+        echo "Building kafka-rs for $target_os-$target_arch on $(detect_os)-$(detect_arch) needs --rust-target" >&2
+        exit 2
+    fi
     if [[ -n "$rust_target" ]]; then
         cargo_args+=(--target "$rust_target")
         bin_path="$cargo_target_base/$rust_target/release/omb-driver-kafka"

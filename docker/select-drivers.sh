@@ -60,13 +60,15 @@ case "${1:-}" in
         if [[ "$2" == "all" ]]; then
             exit 0
         fi
+        # A plain assignment fails the script on an unknown driver; < <(selected) would not
+        selection=$(selected "$2")
         java_modules=()
         while IFS= read -r name; do
             [[ -n "$name" ]] || continue
             if ! is_native_driver "$name"; then
                 java_modules+=("$name")
             fi
-        done < <(selected "$2")
+        done <<< "$selection"
         if [[ ${#java_modules[@]} -eq 0 ]]; then
             printf -- '--none\n'
             exit 0
@@ -76,12 +78,13 @@ case "${1:-}" in
         ;;
     native-drivers)
         [[ $# -eq 2 ]] || { echo "usage: $0 native-drivers <drivers>" >&2; exit 2; }
+        selection=$(selected "$2")
         while IFS= read -r name; do
             [[ -n "$name" ]] || continue
             if is_native_driver "$name"; then
                 printf '%s\n' "$name"
             fi
-        done < <(selected "$2")
+        done <<< "$selection"
         ;;
     prune)
         [[ $# -eq 3 ]] || { echo "usage: $0 prune <drivers> <dir>" >&2; exit 2; }

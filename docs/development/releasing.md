@@ -36,7 +36,8 @@ changes it.
      verified `openmessaging-benchmark-X.Y.Z-bin.tar.gz`, per-OS/architecture native driver bundle
      tarballs (`openmessaging-benchmark-driver-<id>-X.Y.Z-<os>-<arch>.tar.gz` for `linux-amd64`,
      `linux-arm64`, and `darwin-arm64`), and a `SHA256SUMS` file are attached to the GitHub release
-     as soon as the distribution is built, even if the image scan fails. Only the latest release keeps
+     once the distribution and every native bundle are built, even if the image scan fails. If a
+     native bundle build fails, none of these assets are attached. Only the latest release keeps
      these release tarballs and `SHA256SUMS`; older releases keep their notes and tag
      (`.github/scripts/prune-release-assets.sh`, `KEEP=1`). This is deliberate: users get older
      versions from their image or by building the tag, see

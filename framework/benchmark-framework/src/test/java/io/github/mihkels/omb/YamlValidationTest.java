@@ -203,7 +203,8 @@ class YamlValidationTest {
     private static Stream<Path> yamlFiles(String... directories) throws IOException {
         Stream.Builder<Path> files = Stream.builder();
         for (String directory : directories) {
-            try (Stream<Path> listing = Files.list(ROOT.resolve(directory))) {
+            // walk: workloads/ groups its files in subfolders
+            try (Stream<Path> listing = Files.walk(ROOT.resolve(directory))) {
                 listing.filter(path -> path.toString().endsWith(".yaml")).sorted().forEach(files);
             }
         }

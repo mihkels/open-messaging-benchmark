@@ -62,6 +62,17 @@ class ResultValidationTest(unittest.TestCase):
         failed = [c["name"] for c in self.validate(props) if not c["passed"]]
         self.assertEqual(failed, ["Run valid"])
 
+    def test_go_worker_stacks_need_the_go_runtime_and_a_valid_run(self):
+        props = {"coordinator_exit_code": "0", "stack": "nats-go"}
+        failed = [c["name"] for c in self.validate(props) if not c["passed"]]
+        self.assertEqual(failed, ["Go worker recorded", "Run valid"])
+        self.result["metadata"] = {"workerRuntime": "go", "workerSdk": "go 0.6.0", "workerClient": "nats.go v1.56.0"}
+        self.result["validity"] = {"status": "valid", "findings": []}
+        self.assertTrue(all(check["passed"] for check in self.validate(props)))
+        self.result["validity"] = {"status": "invalid", "findings": []}
+        failed = [c["name"] for c in self.validate(props) if not c["passed"]]
+        self.assertEqual(failed, ["Run valid"])
+
     def test_missing_exit_code_fails(self):
         checks = self.validate({})
         exit_check = next(check for check in checks if check["name"] == "Coordinator exit code")

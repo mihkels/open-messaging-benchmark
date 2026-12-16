@@ -131,6 +131,7 @@ in_list() {
 }
 
 selected_cases_for_stack() {
+    in_list "$STACK_FILTER" "$1" || return 0
     matrix_rows "$SUITE_DIR/cases.txt" | while IFS= read -r row; do
         local id stack
         id=$(field "$row" 1)
@@ -279,8 +280,8 @@ compose() {
         echo "No Compose stack files are configured for $CURRENT_PROJECT" >&2
         return 1
     fi
-    if [ "$1" = up ] && [ "$CURRENT_STACK" = kafka-rs ]; then
-        # The kafka-rs worker image was already built before stack startup.
+    if [ "$1" = up ] && { [ "$CURRENT_STACK" = kafka-rs ] || [ "$CURRENT_STACK" = nats-go ]; }; then
+        # Native worker images were already built before stack startup.
         shift
         set -- up --no-build "$@"
     fi
@@ -519,7 +520,7 @@ cp "$SUITE_DIR/runner/Dockerfile" "$IMAGE_CONTEXT/Dockerfile"
 # The non-root user in the build must be able to read the mounted archive.
 install -m 644 "$TARBALL" "$IMAGE_CONTEXT/openmessaging-benchmark-bin.tar.gz" \
     || preflight_fail "Could not stage the runner distribution"
-# Build the runner image first because the kafka-rs worker image layers the Rust driver bundle on top of it.
+# Build the runner image first because native worker images layer their driver bundles on top of it.
 export OMB_E2E_IMAGE="$IMAGE"
 docker build -t "$IMAGE" "$IMAGE_CONTEXT" > "$REPORT_DIR/image-build.log" 2>&1 &
 RUNNER_BUILD_PID=$!
@@ -544,6 +545,16 @@ if [ "$INTERRUPTED" = 1 ]; then
     preflight_fail "Image build interrupted"
 fi
 [ "$worker_rc" = 0 ] || preflight_fail "Building the Rust worker image failed, see worker-build.log"
+if [ -n "$(selected_cases_for_stack nats-go)" ]; then
+    log "Building the NATS Go worker image"
+    run_with_timeout "$STARTUP_TIMEOUT" "$REPORT_DIR/worker-build.log" \
+        docker compose --project-directory "$SUITE_DIR" -f "$SUITE_DIR/stacks/nats-go.yaml" build worker-1
+    worker_rc=$?
+fi
+if [ "$INTERRUPTED" = 1 ]; then
+    preflight_fail "Image build interrupted"
+fi
+[ "$worker_rc" = 0 ] || preflight_fail "Building the Go worker image failed, see worker-build.log"
 rm -rf "$IMAGE_CONTEXT"
 prop "$RUN_PROPS" runner_image "$IMAGE $(docker image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null)"
 prop "$RUN_PROPS" runner_java "$(docker run --rm "$IMAGE" java -version 2>&1 | head -n 1)"

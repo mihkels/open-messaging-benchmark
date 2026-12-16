@@ -17,7 +17,7 @@
 #
 # Usage:
 #   .github/scripts/e2e-matrix.sh [--event <schedule|workflow_dispatch|pull_request>]
-#                                 [--suite <all|testcontainers|compose>]
+#                                 [--suite <all|testcontainers|compose|conformance>]
 #                                 [--driver <name|all>]
 #
 # For pull_request, changed repository paths are read from stdin.
@@ -26,6 +26,8 @@
 #   testcontainers_matrix={"include":[...]}
 #   run_compose=true|false
 #   compose_matrix={"include":[...]}
+#   run_conformance=true|false
+#   conformance_matrix={"include":[...]}
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -54,7 +56,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -h | --help)
-            echo "Usage: $0 [--event schedule|workflow_dispatch|pull_request] [--suite all|testcontainers|compose] [--driver name|all]"
+            echo "Usage: $0 [--event schedule|workflow_dispatch|pull_request] [--suite all|testcontainers|compose|conformance] [--driver name|all]"
             exit 0
             ;;
         *)
@@ -73,7 +75,7 @@ case "$event" in
 esac
 
 case "$suite" in
-    all | testcontainers | compose) ;;
+    all | testcontainers | compose | conformance) ;;
     *)
         echo "Unsupported --suite value: $suite" >&2
         exit 2
@@ -451,12 +453,16 @@ select_harness_tc=false
 selected_tc_drivers=""
 select_all_compose=false
 selected_compose_stacks=""
+select_all_conformance=false
+selected_conformance_drivers=""
 
 add_driver_selection() {
     local d="$1" stacks stack
     if is_known_driver "$d"; then
         selected_tc_drivers=$(append_unique "$selected_tc_drivers" "$d")
-    elif ! is_known_native_plugin "$d"; then
+    elif is_known_native_plugin "$d"; then
+        selected_conformance_drivers=$(append_unique "$selected_conformance_drivers" "$d")
+    else
         echo "Unknown driver '$d'" >&2
         exit 1
     fi
@@ -469,10 +475,20 @@ add_driver_selection() {
     fi
 }
 
+select_native_plugins_in() {
+    local base="$1" yaml id
+    for yaml in "$REPO_ROOT"/"$base"/*/plugin.yaml; do
+        [[ -f "$yaml" ]] || continue
+        id=$(sed -n 's/^id:[[:space:]]*//p' "$yaml" | head -n 1)
+        [[ -n "$id" ]] && add_driver_selection "$id"
+    done
+}
+
 if [[ "$event" == "schedule" || "$event" == "workflow_dispatch" ]]; then
     if [[ -z "$driver_filter" || "$driver_filter" == "all" ]]; then
         select_all_tc=true
         select_all_compose=true
+        select_all_conformance=true
     else
         IFS=',' read -r -a requested_drivers <<< "$driver_filter"
         for d in "${requested_drivers[@]}"; do
@@ -492,6 +508,7 @@ else
                 | docker/select-drivers.sh | docker/drivers.txt)
                 select_all_tc=true
                 select_all_compose=true
+                select_all_conformance=true
                 ;;
             drivers/java/*/src/test/java/*.java)
                 # Maven still verifies the driver and its dependents. Fall back for
@@ -502,10 +519,29 @@ else
                     non_e2e_paths+=("$path")
                 fi
                 ;;
-            drivers/rust/* | drivers/go/*)
-                if [[ "$path" == drivers/rust/kafka/* ]] && stack_is_runnable "kafka-rs"; then
-                    selected_compose_stacks=$(append_unique "$selected_compose_stacks" "kafka-rs")
+            drivers/rust/*/* | drivers/go/*/*)
+                lang=${path#drivers/}
+                lang=${lang%%/*}
+                module=${path#drivers/"$lang"/}
+                module=${module%%/*}
+                yaml="$REPO_ROOT/drivers/$lang/$module/plugin.yaml"
+                if [[ -f "$yaml" ]]; then
+                    plugin_id=$(sed -n 's/^id:[[:space:]]*//p' "$yaml" | head -n 1)
+                    if [[ -n "$plugin_id" ]]; then
+                        add_driver_selection "$plugin_id"
+                    fi
+                else
+                    select_all_compose=true
+                    select_all_conformance=true
                 fi
+                non_e2e_paths+=("$path")
+                ;;
+            sdk/rust/*)
+                select_native_plugins_in "drivers/rust"
+                non_e2e_paths+=("$path")
+                ;;
+            sdk/go/*)
+                select_native_plugins_in "drivers/go"
                 non_e2e_paths+=("$path")
                 ;;
             e2e-tests/src/test/java/io/github/mihkels/omb/e2e/BaseE2eIT.java)
@@ -581,6 +617,7 @@ else
         if [[ "$ca_distribution" == "true" || "$ca_drivers" == "all" ]]; then
             select_all_tc=true
             select_all_compose=true
+            select_all_conformance=true
         elif [[ -n "$ca_drivers" ]]; then
             IFS=',' read -r -a ca_driver_arr <<< "$ca_drivers"
             for d in "${ca_driver_arr[@]}"; do
@@ -594,7 +631,7 @@ fi
 # contracts. This offsets the six additional Compose jobs. Keep the longest
 # suites (JMS, KoP and Pulsar) and any new drivers on their own runners.
 tc_items=()
-if [[ "$suite" != "compose" ]]; then
+if [[ "$suite" == "all" || "$suite" == "testcontainers" ]]; then
     paired=""
     for d in "${known_drivers[@]}"; do
         if [[ "$select_all_tc" != true ]] && ! contains_item "$selected_tc_drivers" "$d"; then
@@ -627,12 +664,23 @@ if [[ "$suite" != "compose" ]]; then
 fi
 
 # Build final Compose matrix items (in stacks.txt order).
-if [[ "$suite" != "testcontainers" ]]; then
+if [[ "$suite" == "all" || "$suite" == "compose" ]]; then
     for row in "${stack_rows[@]}"; do
         IFS='|' read -r stack _ _ prereq _ <<< "$row"
         stack_is_runnable "$stack" || continue
         if [[ "$select_all_compose" == "true" ]] || contains_item "$selected_compose_stacks" "$stack"; then
             add_compose_stack "$stack" "$prereq"
+        fi
+    done
+fi
+
+# Build final broker-conformance matrix items for native driver bundles.
+conformance_items=()
+if [[ "$suite" == "all" || "$suite" == "conformance" ]]; then
+    for p in "${known_native_plugins[@]-}"; do
+        [[ -n "$p" ]] || continue
+        if [[ "$select_all_conformance" == "true" ]] || contains_item "$selected_conformance_drivers" "$p"; then
+            conformance_items+=("{\"name\":\"$p\",\"driver\":\"$p\"}")
         fi
     done
 fi
@@ -649,7 +697,15 @@ else
     run_compose=false
 fi
 
+if [[ ${#conformance_items[@]} -gt 0 ]]; then
+    run_conformance=true
+else
+    run_conformance=false
+fi
+
 printf 'run_testcontainers=%s\n' "$run_tc"
 printf 'testcontainers_matrix={"include":[%s]}\n' "$(IFS=,; echo "${tc_items[*]-}")"
 printf 'run_compose=%s\n' "$run_compose"
 printf 'compose_matrix={"include":[%s]}\n' "$(IFS=,; echo "${compose_items[*]-}")"
+printf 'run_conformance=%s\n' "$run_conformance"
+printf 'conformance_matrix={"include":[%s]}\n' "$(IFS=,; echo "${conformance_items[*]-}")"

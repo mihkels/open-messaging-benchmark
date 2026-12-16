@@ -20,23 +20,25 @@ driver configuration file selects the plugin through its `driverClass`. See
 
 ## Drivers
 
-|                  Driver                  |    Plugin ID     |                               `driverClass`                               |                              Shipped configurations                               |
-|------------------------------------------|------------------|---------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
-| [Apache Kafka](kafka.md)                 | `kafka`          | `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`                 | `drivers/java/kafka/configuration/kafka-*.yaml` (14 files)                        |
-| [Kafka on Pulsar (KoP)](kop.md)          | `kop`            | `io.github.mihkels.omb.driver.kop.KopBenchmarkDriver`                     | `kop-kafka-to-kafka.yaml`, `kop-kafka-to-pulsar.yaml`, `kop-pulsar-to-kafka.yaml` |
-| [Apache Pulsar](pulsar.md)               | `pulsar`         | `io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver`               | `pulsar.yaml`, `pulsar-effectively-once.yaml`                                     |
-| [Apache BookKeeper](bookkeeper.md)       | `bookkeeper`     | `io.github.mihkels.omb.driver.bookkeeper.DlogBenchmarkDriver`             | `bookkeeper.yaml`                                                                 |
-| [Pravega](pravega.md)                    | `pravega`        | `io.github.mihkels.omb.driver.pravega.PravegaBenchmarkDriver`             | `pravega.yaml`, `pravega-exactly-once.yaml`                                       |
-| [RabbitMQ](rabbitmq.md)                  | `rabbitmq`       | `io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver`           | `rabbitmq.yaml`                                                                   |
-| [Apache ActiveMQ Artemis](artemis.md)    | `artemis`        | `io.github.mihkels.omb.driver.artemis.ArtemisBenchmarkDriver`             | `artemis.yaml`                                                                    |
-| [JMS](jms.md)                            | `jms`            | `io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver`                     | `jms-artemis*.yaml`, `jms-pulsar*.yaml`, `jms-kafka.yaml`                         |
-| [NATS JetStream](nats.md)                | `nats`           | `io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver`                   | `nats.yaml`                                                                       |
-| [NATS Streaming](nats-streaming.md)      | `nats-streaming` | `io.github.mihkels.omb.driver.natsstreaming.NatsStreamingBenchmarkDriver` | `nats-streaming.yaml`                                                             |
-| [NSQ](nsq.md)                            | `nsq`            | `io.github.mihkels.omb.driver.nsq.NsqBenchmarkDriver`                     | `nsq.yaml`                                                                        |
-| [Redis Streams](redis.md)                | `redis`          | `io.github.mihkels.omb.driver.redis.RedisBenchmarkDriver`                 | `redis.yaml`                                                                      |
-| [Apache RocketMQ](rocketmq.md)           | `rocketmq`       | `io.github.mihkels.omb.driver.rocketmq.RocketMQBenchmarkDriver`           | `drivers/java/rocketmq/configuration/rocketmq.yaml`                               |
-| [Apache RocketMQ 5 (gRPC)](rocketmq5.md) | `rocketmq5`      | `io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver`          | `drivers/java/rocketmq5/configuration/rocketmq5.yaml`                             |
-| [MQTT 5](mqtt5.md)                       | `mqtt5`          | `io.github.mihkels.omb.driver.mqtt5.MqttBenchmarkDriver`                  | `mqtt5.yaml`                                                                      |
+|                      Driver                      |    Plugin ID     |                               `driverClass`                               |                              Shipped configurations                               |
+|--------------------------------------------------|------------------|---------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| [Apache Kafka](kafka.md)                         | `kafka`          | `io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver`                 | `drivers/java/kafka/configuration/kafka-*.yaml` (14 files)                        |
+| [Apache Kafka (Rust, `librdkafka`)](kafka-rs.md) | `kafka-rs`       | native Rust binary (`omb-driver-kafka`)                                   | `drivers/rust/kafka/configuration/kafka-rs*.yaml` (2 files)                       |
+| [Kafka on Pulsar (KoP)](kop.md)                  | `kop`            | `io.github.mihkels.omb.driver.kop.KopBenchmarkDriver`                     | `kop-kafka-to-kafka.yaml`, `kop-kafka-to-pulsar.yaml`, `kop-pulsar-to-kafka.yaml` |
+| [Apache Pulsar](pulsar.md)                       | `pulsar`         | `io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver`               | `pulsar.yaml`, `pulsar-effectively-once.yaml`                                     |
+| [Apache BookKeeper](bookkeeper.md)               | `bookkeeper`     | `io.github.mihkels.omb.driver.bookkeeper.DlogBenchmarkDriver`             | `bookkeeper.yaml`                                                                 |
+| [Pravega](pravega.md)                            | `pravega`        | `io.github.mihkels.omb.driver.pravega.PravegaBenchmarkDriver`             | `pravega.yaml`, `pravega-exactly-once.yaml`                                       |
+| [RabbitMQ](rabbitmq.md)                          | `rabbitmq`       | `io.github.mihkels.omb.driver.rabbitmq.RabbitMqBenchmarkDriver`           | `rabbitmq.yaml`                                                                   |
+| [Apache ActiveMQ Artemis](artemis.md)            | `artemis`        | `io.github.mihkels.omb.driver.artemis.ArtemisBenchmarkDriver`             | `artemis.yaml`                                                                    |
+| [JMS](jms.md)                                    | `jms`            | `io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver`                     | `jms-artemis*.yaml`, `jms-pulsar*.yaml`, `jms-kafka.yaml`                         |
+| [NATS JetStream](nats.md)                        | `nats`           | `io.github.mihkels.omb.driver.nats.NatsBenchmarkDriver`                   | `nats.yaml`                                                                       |
+| [NATS JetStream (Go, `nats.go`)](nats-go.md)     | `nats-go`        | native Go binary (`omb-driver-nats-go`)                                   | `drivers/go/nats/configuration/nats-go.yaml`                                      |
+| [NATS Streaming](nats-streaming.md)              | `nats-streaming` | `io.github.mihkels.omb.driver.natsstreaming.NatsStreamingBenchmarkDriver` | `nats-streaming.yaml`                                                             |
+| [NSQ](nsq.md)                                    | `nsq`            | `io.github.mihkels.omb.driver.nsq.NsqBenchmarkDriver`                     | `nsq.yaml`                                                                        |
+| [Redis Streams](redis.md)                        | `redis`          | `io.github.mihkels.omb.driver.redis.RedisBenchmarkDriver`                 | `redis.yaml`                                                                      |
+| [Apache RocketMQ](rocketmq.md)                   | `rocketmq`       | `io.github.mihkels.omb.driver.rocketmq.RocketMQBenchmarkDriver`           | `drivers/java/rocketmq/configuration/rocketmq.yaml`                               |
+| [Apache RocketMQ 5 (gRPC)](rocketmq5.md)         | `rocketmq5`      | `io.github.mihkels.omb.driver.rocketmq.RocketMQ5BenchmarkDriver`          | `drivers/java/rocketmq5/configuration/rocketmq5.yaml`                             |
+| [MQTT 5](mqtt5.md)                               | `mqtt5`          | `io.github.mihkels.omb.driver.mqtt5.MqttBenchmarkDriver`                  | `mqtt5.yaml`                                                                      |
 
 Shipped configuration files are in the driver's `drivers/java/<id>/configuration/` directory. They are examples: their
 broker addresses, replication settings and cluster names usually need changing for your
@@ -55,25 +57,28 @@ also show how to start the broker.
 Workloads with [`headers`](../reference/workload-schema.md#headers) run only on drivers that send
 them. Other drivers fail the run before load starts.
 
-|     Driver     | Headers |                                     Carried as                                     |
-|----------------|---------|------------------------------------------------------------------------------------|
-| Apache Kafka   | yes     | Record headers (`byte[]`)                                                          |
-| Apache Pulsar  | yes     | Message properties (strings, ISO-8859-1)                                           |
-| RabbitMQ       | yes     | AMQP headers (`byte[]`)                                                            |
-| Apache Artemis | yes     | Message bytes properties                                                           |
-| JMS            | yes     | String message properties (ISO-8859-1)                                             |
-| NATS JetStream | yes     | NATS headers (ASCII strings)                                                       |
-| All others     | no      | KoP, BookKeeper, Pravega, NATS Streaming, NSQ, Redis, RocketMQ, RocketMQ 5, MQTT 5 |
+|              Driver               | Headers |                                     Carried as                                     |
+|-----------------------------------|---------|------------------------------------------------------------------------------------|
+| Apache Kafka                      | yes     | Record headers (`byte[]`)                                                          |
+| Apache Kafka (Rust, `librdkafka`) | yes     | Record headers (`byte[]`)                                                          |
+| Apache Pulsar                     | yes     | Message properties (strings, ISO-8859-1)                                           |
+| RabbitMQ                          | yes     | AMQP headers (`byte[]`)                                                            |
+| Apache Artemis                    | yes     | Message bytes properties                                                           |
+| JMS                               | yes     | String message properties (ISO-8859-1)                                             |
+| NATS JetStream                    | yes     | NATS headers (ASCII strings)                                                       |
+| NATS JetStream (Go, `nats.go`)    | yes     | NATS headers (`omb-ts` and workload headers)                                       |
+| All others                        | no      | KoP, BookKeeper, Pravega, NATS Streaming, NSQ, Redis, RocketMQ, RocketMQ 5, MQTT 5 |
 
 ## Partition telemetry
 
 Workloads with [`partitionTelemetry`](../reference/workload-schema.md) run only on drivers that
 report partitions; other drivers fail the run before load starts.
 
-|    Driver    | Partition telemetry |                       Reports                        |
-|--------------|---------------------|------------------------------------------------------|
-| Apache Kafka | yes                 | Send and receive partitions; assign, revoke and lose |
-| All others   | no                  |                                                      |
+|              Driver               | Partition telemetry |                       Reports                        |
+|-----------------------------------|---------------------|------------------------------------------------------|
+| Apache Kafka                      | yes                 | Send and receive partitions; assign, revoke and lose |
+| Apache Kafka (Rust, `librdkafka`) | yes                 | Send and receive partitions; assign, revoke and lose |
+| All others                        | no                  |                                                      |
 
 ## Regression suite versions
 
@@ -89,11 +94,13 @@ checks, not performance comparisons.
 |      Stack       |                               Broker                                |                                     Cases                                     |
 |------------------|---------------------------------------------------------------------|-------------------------------------------------------------------------------|
 | `kafka`          | Apache Kafka 4.4.0 (KRaft)                                          | Contract, LZ4 with keys and partitions, idempotent fan-out, size distribution |
+| `kafka-rs`       | Apache Kafka 4.4.0 (KRaft), Rust `librdkafka`                       | Contract, LZ4 with keys and partitions                                        |
 | `pulsar`         | Apache Pulsar 4.0.6 standalone                                      | Contract, Shared without batching, Key_Shared with deduplication              |
 | `rabbitmq`       | RabbitMQ 4.1                                                        | Quorum queues, classic queues with fan-out, streams                           |
 | `redis`          | Redis 7.4                                                           | Contract, fan-out, random payloads                                            |
 | `artemis`        | Apache Artemis 2.57.0                                               | Contract, fan-out                                                             |
 | `nats`           | NATS 2.11 with JetStream                                            | File storage, memory storage with fan-out                                     |
+| `nats-go`        | NATS 2.11 with JetStream, Go `nats.go`                              | Contract (file storage)                                                       |
 | `nats-streaming` | NATS Streaming 0.25.6                                               | Contract, fan-out                                                             |
 | `nsq`            | NSQ 1.3.0                                                           | Contract, fan-out                                                             |
 | `rocketmq`       | Apache RocketMQ 5.3.2                                               | Contract, partitioned with keys                                               |
@@ -127,6 +134,7 @@ checks, not representative performance results.
 |        Driver         |                    Docker Compose                    |                        kind                        |
 |-----------------------|------------------------------------------------------|----------------------------------------------------|
 | Kafka                 | [Quickstart](kafka.md#local-docker-compose)          | [Quickstart](kafka.md#local-kind-cluster)          |
+| Kafka (Rust)          | [Quickstart](kafka-rs.md#local-docker-compose)       | —                                                  |
 | KoP                   | [Quickstart](kop.md#local-docker-compose)            | [Quickstart](kop.md#local-kind-cluster)            |
 | Pulsar                | [Quickstart](pulsar.md#local-docker-compose)         | [Quickstart](pulsar.md#local-kind-cluster)         |
 | BookKeeper            | [Quickstart](bookkeeper.md#local-docker-compose)     | [Quickstart](bookkeeper.md#local-kind-cluster)     |
@@ -135,6 +143,7 @@ checks, not representative performance results.
 | Artemis               | [Quickstart](artemis.md#local-docker-compose)        | [Quickstart](artemis.md#local-kind-cluster)        |
 | JMS (three providers) | [Quickstart](jms.md#local-docker-compose)            | [Quickstart](jms.md#local-kind-cluster)            |
 | NATS JetStream        | [Quickstart](nats.md#local-docker-compose)           | [Quickstart](nats.md#local-kind-cluster)           |
+| NATS JetStream (Go)   | [Quickstart](nats-go.md#local-docker-compose)        | —                                                  |
 | NATS Streaming        | [Quickstart](nats-streaming.md#local-docker-compose) | [Quickstart](nats-streaming.md#local-kind-cluster) |
 | NSQ                   | [Quickstart](nsq.md#local-docker-compose)            | [Quickstart](nsq.md#local-kind-cluster)            |
 | Redis                 | [Quickstart](redis.md#local-docker-compose)          | [Quickstart](redis.md#local-kind-cluster)          |

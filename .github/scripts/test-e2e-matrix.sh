@@ -23,13 +23,15 @@ failures=0
 
 parse_output() {
     local output="$1"
-    run_tc="" tc_json="" run_compose="" compose_json=""
+    run_tc="" tc_json="" run_compose="" compose_json="" run_conformance="" conformance_json=""
     while IFS= read -r line; do
         case "$line" in
             run_testcontainers=*) run_tc=${line#run_testcontainers=} ;;
             testcontainers_matrix=*) tc_json=${line#testcontainers_matrix=} ;;
             run_compose=*) run_compose=${line#run_compose=} ;;
             compose_matrix=*) compose_json=${line#compose_matrix=} ;;
+            run_conformance=*) run_conformance=${line#run_conformance=} ;;
+            conformance_matrix=*) conformance_json=${line#conformance_matrix=} ;;
         esac
     done <<< "$output"
 }
@@ -84,6 +86,10 @@ if [[ -d "$REPO_ROOT/drivers/rust" ]]; then
     mkdir -p "$tmp_root/drivers/rust"
     cp -R "$REPO_ROOT/drivers/rust/"* "$tmp_root/drivers/rust/"
 fi
+if [[ -d "$REPO_ROOT/drivers/go" ]]; then
+    mkdir -p "$tmp_root/drivers/go"
+    cp -R "$REPO_ROOT/drivers/go/"* "$tmp_root/drivers/go/"
+fi
 cp -R "$REPO_ROOT/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/"* "$tmp_root/e2e-tests/src/test/java/io/github/mihkels/omb/e2e/"
 cp "$REPO_ROOT/e2e-tests/compose/stacks.txt" "$REPO_ROOT/e2e-tests/compose/cases.txt" "$REPO_ROOT/e2e-tests/compose/artifacts.txt" "$tmp_root/e2e-tests/compose/"
 export E2E_MATRIX_ROOT="$tmp_root"
@@ -94,19 +100,22 @@ out=$(./e2e-matrix.sh --event schedule)
 parse_output "$out"
 validate_json "schedule tc" "$tc_json"
 validate_json "schedule compose" "$compose_json"
+validate_json "schedule conformance" "$conformance_json"
 assert_eq "schedule run_testcontainers" "true" "$run_tc"
 assert_eq "schedule run_compose" "true" "$run_compose"
+assert_eq "schedule run_conformance" "true" "$run_conformance"
 
 expected_tc_drivers="artemis,bookkeeper,jms,kafka,kop,mqtt5,nats,nats-streaming,nsq,pravega,pulsar,rabbitmq,redis,rocketmq,rocketmq5,harness"
 assert_eq "schedule tc lanes" "$expected_tc_drivers" "$(json_names "$tc_json")"
 
-expected_compose_stacks="kafka,kafka-rs,pulsar,rabbitmq,redis,artemis,nats,nats-streaming,nsq,rocketmq,rocketmq5,mqtt5,bookkeeper,pravega,kop,jms-artemis,jms-pulsar"
+expected_compose_stacks="kafka,kafka-rs,pulsar,rabbitmq,redis,artemis,nats,nats-go,nats-streaming,nsq,rocketmq,rocketmq5,mqtt5,bookkeeper,pravega,kop,jms-artemis,jms-pulsar"
 assert_eq "schedule compose stacks" "$expected_compose_stacks" "$(json_names "$compose_json")"
+assert_eq "schedule conformance drivers" "kafka-rs,nats-go" "$(json_names "$conformance_json")"
 
 scheduled_compose=$compose_json
 scheduled_tc=$tc_json
 expected_pr_tc="artemis-kafka,bookkeeper-rabbitmq,jms,kop,mqtt5-redis,nats-nats-streaming,nsq-rocketmq5,pravega-rocketmq,pulsar,harness"
-expected_pr_compose="contract-kafka,kafka,kafka-2,kafka-rs,pulsar,pulsar-2,rabbitmq,rabbitmq-2,redis,redis-2,artemis,nats,nats-streaming,nsq,rocketmq,rocketmq5,mqtt5,bookkeeper,pravega,kop,kop-2,jms-artemis,jms-pulsar,jms-pulsar-2"
+expected_pr_compose="contract-kafka,kafka,kafka-2,kafka-rs,pulsar,pulsar-2,rabbitmq,rabbitmq-2,redis,redis-2,artemis,nats,nats-go,nats-streaming,nsq,rocketmq,rocketmq5,mqtt5,bookkeeper,pravega,kop,kop-2,jms-artemis,jms-pulsar,jms-pulsar-2"
 
 # Verify every *E2eIT.java file in the repository appears in the schedule matrix.
 all_tc_classes=$(if command -v jq > /dev/null 2>&1; then
@@ -146,6 +155,19 @@ assert_eq "dispatch compose jms run_tc" "false" "$run_tc"
 assert_eq "dispatch compose jms run_compose" "true" "$run_compose"
 assert_eq "dispatch compose jms stacks" "jms-artemis,jms-pulsar" "$(json_names "$compose_json")"
 assert_eq "dispatch compose jms-artemis cases" "jms-artemis-contract,jms-artemis-transactions" "$(json_field_for "$compose_json" jms-artemis cases)"
+assert_eq "dispatch compose jms run_conformance" "false" "$run_conformance"
+
+out=$(./e2e-matrix.sh --event workflow_dispatch --suite conformance)
+parse_output "$out"
+validate_json "dispatch conformance all" "$conformance_json"
+assert_eq "dispatch conformance run_tc" "false" "$run_tc"
+assert_eq "dispatch conformance run_compose" "false" "$run_compose"
+assert_eq "dispatch conformance run_conformance" "true" "$run_conformance"
+assert_eq "dispatch conformance drivers" "kafka-rs,nats-go" "$(json_names "$conformance_json")"
+
+out=$(./e2e-matrix.sh --event workflow_dispatch --suite conformance --driver nats-go)
+parse_output "$out"
+assert_eq "dispatch conformance nats-go" "nats-go" "$(json_names "$conformance_json")"
 
 # 3. Verify pull_request path selection.
 check_pr() {
@@ -310,16 +332,55 @@ check_pr "pr drivers/rust/kafka" \
     false "" \
     true "kafka-rs" \
     drivers/rust/kafka/src/main.rs
+assert_eq "pr drivers/rust/kafka conformance" "kafka-rs" "$(json_names "$conformance_json")"
 
 check_pr "pr drivers/rust/kafka config" \
     false "" \
     true "kafka-rs" \
     drivers/rust/kafka/configuration/kafka-rs.yaml
+assert_eq "pr drivers/rust/kafka config conformance" "kafka-rs" "$(json_names "$conformance_json")"
 
 check_pr "pr compose kafka-rs driver yaml" \
     false "" \
     true "kafka-rs" \
     e2e-tests/compose/drivers/kafka-rs.yaml
+assert_eq "pr compose kafka-rs conformance" "kafka-rs" "$(json_names "$conformance_json")"
+
+check_pr "pr drivers/go/nats" \
+    false "" \
+    true "nats-go" \
+    drivers/go/nats/driver.go
+assert_eq "pr drivers/go/nats conformance" "nats-go" "$(json_names "$conformance_json")"
+
+check_pr "pr drivers/go/nats config" \
+    false "" \
+    true "nats-go" \
+    drivers/go/nats/configuration/nats-go.yaml
+assert_eq "pr drivers/go/nats config conformance" "nats-go" "$(json_names "$conformance_json")"
+
+check_pr "pr compose nats-go driver yaml" \
+    false "" \
+    true "nats-go" \
+    e2e-tests/compose/drivers/nats-go.yaml
+assert_eq "pr compose nats-go conformance" "nats-go" "$(json_names "$conformance_json")"
+
+check_pr "pr compose nats-go stack" \
+    false "" \
+    true "nats-go" \
+    e2e-tests/compose/stacks/nats-go.yaml
+assert_eq "pr compose nats-go stack conformance" "false" "$run_conformance"
+
+check_pr "pr sdk/rust" \
+    false "" \
+    true "kafka-rs" \
+    sdk/rust/src/lib.rs
+assert_eq "pr sdk/rust conformance" "kafka-rs" "$(json_names "$conformance_json")"
+
+check_pr "pr sdk/go" \
+    false "" \
+    true "nats-go" \
+    sdk/go/driver.go
+assert_eq "pr sdk/go conformance" "nats-go" "$(json_names "$conformance_json")"
 
 check_pr "pr e2e workflow" \
     true "$expected_pr_tc" \

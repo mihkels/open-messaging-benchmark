@@ -18,9 +18,11 @@ artemis
 bookkeeper
 jms
 kafka
+kafka-rs
 kop
 mqtt5
 nats
+nats-go
 nats-streaming
 nsq
 pravega

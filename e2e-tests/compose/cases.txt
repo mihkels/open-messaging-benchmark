@@ -34,6 +34,7 @@ artemis-contract            | artemis        | artemis        | contract   | art
 artemis-fanout              | artemis        | artemis        | regression | artemis.yaml                  | fanout.yaml         | 2 addresses x 2 subscription queues
 nats-contract               | nats           | nats           | contract   | nats-file.yaml                | contract.yaml       | JetStream file storage
 nats-memory-fanout          | nats           | nats           | regression | nats-memory.yaml              | fanout.yaml         | JetStream memory storage, 2 subjects x 2 durable consumers
+nats-go-contract            | nats-go        | nats-go        | contract   | nats-go.yaml                  | contract.yaml       | Go NATS JetStream driver (nats.go), file storage
 nats-streaming-contract     | nats-streaming | nats-streaming | contract   | nats-streaming.yaml           | contract.yaml       | Queue subscription with acknowledgements
 nats-streaming-fanout       | nats-streaming | nats-streaming | regression | nats-streaming.yaml           | fanout.yaml         | 2 channels x 2 queue groups
 nsq-contract                | nsq            | nsq            | contract   | nsq.yaml                      | contract.yaml       | nsqd publish, consumer discovery via nsqlookupd

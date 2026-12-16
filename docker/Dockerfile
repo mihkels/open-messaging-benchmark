@@ -20,11 +20,14 @@
 #   docker build -f docker/Dockerfile --build-arg DRIVERS=kafka,pulsar .
 #
 # DRIVERS is "all" or a comma-separated list from docker/drivers.txt. By default the distribution
-# is built with Maven inside the image build. CI builds it once on the runner instead and passes it
-# with --build-arg DIST_SOURCE=prebuilt --build-context prebuilt=<dir containing dist.tar.gz>.
+# and any selected native (Rust/Go) drivers are built inside the image build. CI builds them once on
+# native runners instead and passes them with --build-arg DIST_SOURCE=prebuilt
+# --build-context prebuilt=<dir containing dist.tar.gz> --build-arg NATIVE_SOURCE=prebuilt-native
+# --build-context prebuilt-native=<dir containing linux-amd64/ and linux-arm64/>.
 # Java: latest GA (27), the same release as maven.compiler.release in pom.xml.
 
 ARG DIST_SOURCE=builder
+ARG NATIVE_SOURCE=native-builder
 
 # Build the distribution. Checks (tests, license, formatting, static analysis) run in CI, not here.
 FROM maven:3-eclipse-temurin-27@sha256:6cf6dbf7adbc1b36134edad7a1f0f0b3c1b2426f0ad9d1816e8aced6cee814c8 AS builder
@@ -39,16 +42,68 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
 
 FROM ${DIST_SOURCE} AS dist
 
+FROM rust:1.97.0-alpine@sha256:ec9c91e77119ce498cd1e87d96d77e0f75b2cee21655a29bc2bf75a51a2b20a4 AS native-rust-builder
+ARG DRIVERS=all
+WORKDIR /src
+COPY sdk/rust sdk/rust
+COPY drivers/rust/kafka drivers/rust/kafka
+RUN set -eu; \
+    mkdir -p /out; \
+    case ",$DRIVERS," in \
+        *,all,* | *,kafka-rs,*) \
+            apk add --no-cache build-base perl bash; \
+            cargo build --release --locked --manifest-path drivers/rust/kafka/Cargo.toml; \
+            mkdir -p /out/driver-kafka-rs/bin /out/driver-kafka-rs/configuration; \
+            cp drivers/rust/kafka/plugin.yaml /out/driver-kafka-rs/plugin.yaml; \
+            cp drivers/rust/kafka/bin/run.sh /out/driver-kafka-rs/bin/run.sh; \
+            cp drivers/rust/kafka/target/release/omb-driver-kafka /out/driver-kafka-rs/bin/omb-driver-kafka; \
+            cp drivers/rust/kafka/configuration/*.yaml /out/driver-kafka-rs/configuration/; \
+            chmod 0755 /out/driver-kafka-rs/bin/run.sh /out/driver-kafka-rs/bin/omb-driver-kafka ;; \
+    esac
+
+FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS native-go-builder
+ARG DRIVERS=all
+WORKDIR /src
+COPY sdk/go sdk/go
+COPY drivers/go/nats drivers/go/nats
+RUN set -eu; \
+    mkdir -p /out; \
+    case ",$DRIVERS," in \
+        *,all,* | *,nats-go,*) \
+            mkdir -p /out/driver-nats-go/bin /out/driver-nats-go/configuration; \
+            cp drivers/go/nats/plugin.yaml /out/driver-nats-go/plugin.yaml; \
+            cp drivers/go/nats/bin/run.sh /out/driver-nats-go/bin/run.sh; \
+            (cd drivers/go/nats && CGO_ENABLED=0 go build -o /out/driver-nats-go/bin/omb-driver-nats-go ./cmd/omb-driver-nats-go); \
+            cp drivers/go/nats/configuration/*.yaml /out/driver-nats-go/configuration/; \
+            chmod 0755 /out/driver-nats-go/bin/run.sh /out/driver-nats-go/bin/omb-driver-nats-go ;; \
+    esac
+
+FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab AS native-builder
+ARG TARGETARCH
+RUN mkdir -p "/linux-${TARGETARCH}"
+COPY --from=native-rust-builder /out/ /linux-${TARGETARCH}/
+COPY --from=native-go-builder /out/ /linux-${TARGETARCH}/
+
+FROM ${NATIVE_SOURCE} AS native-bundles
+
 # Unpack, keep only the selected drivers and make everything read-only.
 FROM amazoncorretto:27-al2023-headless@sha256:4c16a430540f081e441a336db2d062169d843bedb7339a767b8707d66875a792 AS extract
+ARG TARGETARCH
+ARG DRIVERS=all
 COPY docker/select-drivers.sh docker/drivers.txt /tools/
 COPY --from=dist /dist.tar.gz /tmp/dist.tar.gz
-ARG DRIVERS=all
+COPY --from=native-bundles /linux-${TARGETARCH}/ /tmp/native-bundles/
 RUN set -eu; \
     dnf install -y --setopt=install_weak_deps=False tar gzip; \
     mkdir /benchmark; \
     tar -xzf /tmp/dist.tar.gz -C /benchmark --strip-components=1; \
+    for d in /tmp/native-bundles/driver-*; do \
+        if [ -d "$d" ]; then cp -a "$d" /benchmark/drivers/; fi; \
+    done; \
     /tools/select-drivers.sh prune "$DRIVERS" /benchmark; \
+    for b in /benchmark/drivers/driver-*/bin/*; do \
+        if [ -f "$b" ]; then chmod 0755 "$b"; fi; \
+    done; \
     if [ -d /benchmark/drivers/driver-jms ]; then mkdir -p /benchmark/drivers/driver-jms/ext; fi; \
     chmod -R a-w,a+rX /benchmark
 

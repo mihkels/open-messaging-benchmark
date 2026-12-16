@@ -27,6 +27,7 @@ on:
           - all
           - testcontainers
           - compose
+          - conformance
       driver:
         description: Driver name (leave empty for all drivers)
         type: string
@@ -68,6 +69,8 @@ jobs:
       testcontainers_matrix: ${{ steps.matrix.outputs.testcontainers_matrix }}
       run_compose: ${{ steps.matrix.outputs.run_compose }}
       compose_matrix: ${{ steps.matrix.outputs.compose_matrix }}
+      run_conformance: ${{ steps.matrix.outputs.run_conformance }}
+      conformance_matrix: ${{ steps.matrix.outputs.conformance_matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -284,9 +287,114 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  broker-conformance:
+    name: Broker conformance (${{ matrix.name }})
+    needs: select
+    if: needs.select.outputs.run_conformance == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.select.outputs.conformance_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java http:maven ${{ matrix.driver == 'kafka-rs' && 'rust' || 'go' }}
+          cache: false
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-framework-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-framework-
+
+      - name: Build Java SDK and conformance runner
+        env:
+          MAVEN_ARGS: --no-transfer-progress --batch-mode
+        run: |
+          package/build-dist.sh --sdk-only
+          mvn -f framework -pl conformance -am -DskipTests -Djacoco.skip=true \
+            -Derrorprone.skip=true -Dcheckstyle.skip=true -Dspotbugs.skip=true \
+            -Dspotless.check.skip=true -Dlicense.skip=true compile
+
+      - name: Build native driver bundle
+        env:
+          DRIVER: ${{ matrix.driver }}
+        run: package/build-native-bundle.sh --driver "$DRIVER" --out-dir "$RUNNER_TEMP/native-bundles"
+
+      - name: Start broker container
+        env:
+          DRIVER: ${{ matrix.driver }}
+        run: |
+          set -euo pipefail
+          case "$DRIVER" in
+            kafka-rs)
+              docker run -d --name omb-conformance-broker -p 9092:9092 \
+                -e KAFKA_NODE_ID=1 \
+                -e KAFKA_PROCESS_ROLES=broker,controller \
+                -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 \
+                -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092 \
+                -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER \
+                -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT \
+                -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
+                -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 \
+                -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \
+                -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
+                -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
+                apache/kafka:4.4.0
+              for _ in $(seq 1 60); do
+                if docker exec omb-conformance-broker /opt/kafka/bin/kafka-broker-api-versions.sh \
+                  --bootstrap-server localhost:9092 > /dev/null 2>&1; then
+                  break
+                fi
+                sleep 2
+              done
+              docker exec omb-conformance-broker /opt/kafka/bin/kafka-broker-api-versions.sh \
+                --bootstrap-server localhost:9092 > /dev/null
+              sed 's/kafka:9092/localhost:9092/' e2e-tests/compose/drivers/kafka-rs.yaml \
+                > "$RUNNER_TEMP/driver-config.yaml"
+              ;;
+            nats-go)
+              docker run -d --name omb-conformance-broker -p 4222:4222 -p 8222:8222 \
+                nats:2.11-alpine -js -sd /data -m 8222
+              for _ in $(seq 1 30); do
+                if curl -fsS 'http://localhost:8222/healthz?js-enabled-only=true' > /dev/null 2>&1; then
+                  break
+                fi
+                sleep 2
+              done
+              curl -fsS 'http://localhost:8222/healthz?js-enabled-only=true' > /dev/null
+              cp drivers/go/nats/configuration/nats-go.yaml "$RUNNER_TEMP/driver-config.yaml"
+              ;;
+            *)
+              echo "Unsupported conformance driver: $DRIVER" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Run broker conformance suite
+        env:
+          DRIVER: ${{ matrix.driver }}
+        run: |
+          conformance_cp="framework/conformance/target/classes:$(cat framework/conformance/target/classpath.txt)"
+          java -cp "$conformance_cp" io.github.mihkels.omb.conformance.ConformanceMain \
+            --bundle "$RUNNER_TEMP/native-bundles/driver-$DRIVER" \
+            --driver-config "$RUNNER_TEMP/driver-config.yaml"
+
+      - name: Stop broker container
+        if: always()
+        run: docker rm -f omb-conformance-broker > /dev/null 2>&1 || true
+
   notify-failure:
     name: Notify nightly E2E failure
-    needs: [matrix-tests, select, build, testcontainers, compose]
+    needs: [matrix-tests, select, build, testcontainers, compose, broker-conformance]
     if: >-
       always()
       && github.event_name == 'schedule'
@@ -306,6 +414,7 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           TESTCONTAINERS_RESULT: ${{ needs.testcontainers.result }}
           COMPOSE_RESULT: ${{ needs.compose.result }}
+          CONFORMANCE_RESULT: ${{ needs.broker-conformance.result }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -320,6 +429,7 @@ jobs:
           - Distribution build: \`$BUILD_RESULT\`
           - Testcontainers job: \`$TESTCONTAINERS_RESULT\`
           - Compose job: \`$COMPOSE_RESULT\`
+          - Broker conformance job: \`$CONFORMANCE_RESULT\`
           EOF
           )
           existing=$(gh issue list \

@@ -205,6 +205,25 @@ exit 1
         self.assertIn("Building the Rust worker image failed", result.stdout)
         self.assertFalse((self.root / "unexpected-start").exists())
 
+    def test_failed_go_build_cannot_reuse_an_old_worker_image(self):
+        self.prepare_rust_build()
+        self.executable("docker", """#!/bin/sh
+case "$1" in
+    info|version|build) exit 0 ;;
+    compose)
+        case "$*" in
+            *"build worker-1") exit 42 ;;
+            *" up "*) touch "$HOME/unexpected-start" ;;
+        esac
+        exit 0 ;;
+esac
+exit 1
+""")
+        result = self.run_suite("--build", "skip", "--stacks", "nats-go")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Building the Go worker image failed", result.stdout)
+        self.assertFalse((self.root / "unexpected-start").exists())
+
     def test_compose_files_work_in_a_workspace_with_spaces(self):
         target = self.root / "package" / "target"
         target.mkdir(parents=True)

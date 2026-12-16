@@ -32,10 +32,12 @@ changes it.
 3. Merging the Release PR tags `vX.Y.Z` and creates a GitHub release.
 4. The tag triggers publishing:
    - `Docker image`: full verification, then multi-arch images `X.Y.Z`, `X.Y`, `latest` and their
-     `-<driver>` variants, signed with cosign; the same verified
-     `openmessaging-benchmark-X.Y.Z-bin.tar.gz` and a `SHA256SUMS` file are attached to the GitHub
-     release as soon as the distribution is built, even if the image scan fails. Only the latest
-     release keeps these two assets; older releases keep their notes and tag
+     `-<driver>` variants (including native `kafka-rs` and `nats-go`), signed with cosign; the same
+     verified `openmessaging-benchmark-X.Y.Z-bin.tar.gz`, per-OS/architecture native driver bundle
+     tarballs (`openmessaging-benchmark-driver-<id>-X.Y.Z-<os>-<arch>.tar.gz` for `linux-amd64`,
+     `linux-arm64`, and `darwin-arm64`), and a `SHA256SUMS` file are attached to the GitHub release
+     as soon as the distribution is built, even if the image scan fails. Only the latest release keeps
+     these release tarballs and `SHA256SUMS`; older releases keep their notes and tag
      (`.github/scripts/prune-release-assets.sh`, `KEEP=1`). This is deliberate: users get older
      versions from their image or by building the tag, see
      [Older versions](building-the-project.md#older-versions). The note at the top of

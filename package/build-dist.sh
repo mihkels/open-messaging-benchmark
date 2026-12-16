@@ -58,7 +58,9 @@ for bundle in drivers/java/*/target/omb-plugin; do
     fi
 done
 # shellcheck disable=SC2086
-build drivers/java/pom.xml $driver_args
+if [[ "$driver_args" != "--none" ]]; then
+    build drivers/java/pom.xml $driver_args
+fi
 # Leave exactly one tarball, also after a version change
 rm -f package/target/openmessaging-benchmark-*-bin.tar.gz
 build package/pom.xml

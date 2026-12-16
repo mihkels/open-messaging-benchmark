@@ -190,6 +190,7 @@ jobs:
           test "$(docker run --rm omb-check:single sh -c 'echo drivers/driver-* drivers/java/*')" = "${expected_single_drivers}drivers/java/$SINGLE"
           for image in omb-check:dist omb-check:single; do
             docker run --rm "$image" sh -c '
+              set -e
               for d in drivers/java/*; do set -- "$d"/configuration/*.yaml; test -f "$1" || exit 1; done
               test -f drivers/driver-loopback/plugin.yaml
               test -f drivers/driver-loopback/configuration/loopback.yaml

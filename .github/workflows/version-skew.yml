@@ -142,9 +142,9 @@ jobs:
 
           target_bundle=""
           if [[ -n "$tag" ]]; then
+            # A failed lookup (mistyped tag, API error) fails the job instead of falling back
             tarball_name=$(gh release view "$tag" --repo "$GH_REPO" --json assets \
-              --jq '.assets[].name | select(test("^openmessaging-benchmark-.*-bin\\.tar\\.gz$"))' \
-              | head -n 1 || true)
+              --jq '[.assets[].name | select(test("^openmessaging-benchmark-.*-bin\\.tar\\.gz$"))] | first // ""')
             if [[ -n "$tarball_name" ]]; then
               gh release download "$tag" --repo "$GH_REPO" \
                 --pattern "$tarball_name" --pattern "SHA256SUMS" --dir "$work_dir" 2>/dev/null \
@@ -156,7 +156,8 @@ jobs:
                 | grep -m1 "/${BUNDLE_RELPATH}/plugin\\.yaml\$" || true)
               if [[ -n "$bundle_entry" ]]; then
                 top_dir=${bundle_entry%%/*}
-                tar -xzf "$work_dir/$tarball_name" -C "$work_dir" "${top_dir}/${BUNDLE_RELPATH}"
+                # Whole archive: shared jars are hard links into earlier driver directories
+                tar -xzf "$work_dir/$tarball_name" -C "$work_dir"
                 target_bundle="$work_dir/${top_dir}/${BUNDLE_RELPATH}"
                 echo "Running conformance ($SDK_NAME / $RELEASE_TARGET) against $tag (${BUNDLE_RELPATH})" >> "$GITHUB_STEP_SUMMARY"
               else

@@ -23,15 +23,20 @@ import io.github.mihkels.omb.worker.commands.ProducerWorkAssignment;
 import io.github.mihkels.omb.worker.commands.RunPhase;
 import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.github.mihkels.omb.worker.jackson.ObjectMappers;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.type.TypeReference;
@@ -56,6 +61,9 @@ final class ConformanceDriverClient implements AutoCloseable {
     private final String baseUrl;
     private final String token;
     private final ProtocolResponseValidator validator;
+
+    // Far above any protocol response, so only a runaway body trips it
+    static final long MAX_RESPONSE_BYTES = 16L * 1024 * 1024;
 
     ConformanceDriverClient(String baseUrl, String token, ProtocolResponseValidator validator) {
         this.httpClient =
@@ -115,8 +123,15 @@ final class ConformanceDriverClient implements AutoCloseable {
 
     private HttpResult send(String path, String method, HttpRequest request)
             throws IOException, InterruptedException {
-        HttpResponse<String> response =
-                httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(request, _ -> new LimitedBody(MAX_RESPONSE_BYTES));
+        } catch (IOException e) {
+            if (e.getCause() instanceof ResponseTooLarge tooLarge) {
+                throw tooLarge;
+            }
+            throw e;
+        }
         List<String> violations =
                 validator.validateResponse(
                         path,
@@ -125,6 +140,64 @@ final class ConformanceDriverClient implements AutoCloseable {
                         response.headers().firstValue("Content-Type").orElse(null),
                         response.body());
         return new HttpResult(response.statusCode(), response.body(), response.headers(), violations);
+    }
+
+    static final class ResponseTooLarge extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        ResponseTooLarge(long limit) {
+            super("Response body exceeds " + limit + " bytes");
+        }
+    }
+
+    // Collects a UTF-8 body, failing once it exceeds the limit instead of buffering it all; consumed
+    // inside send(), so the request timeout still covers it
+    static final class LimitedBody implements HttpResponse.BodySubscriber<String> {
+        private final long limit;
+        private final CompletableFuture<String> result = new CompletableFuture<>();
+        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        private Flow.@Nullable Subscription subscription;
+
+        LimitedBody(long limit) {
+            this.limit = limit;
+        }
+
+        @Override
+        public CompletionStage<String> getBody() {
+            return result.minimalCompletionStage();
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            this.subscription = subscription;
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> items) {
+            for (ByteBuffer item : items) {
+                if (bytes.size() + (long) item.remaining() > limit) {
+                    if (subscription != null) {
+                        subscription.cancel();
+                    }
+                    result.completeExceptionally(new ResponseTooLarge(limit));
+                    return;
+                }
+                byte[] chunk = new byte[item.remaining()];
+                item.get(chunk);
+                bytes.writeBytes(chunk);
+            }
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            result.completeExceptionally(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            result.complete(bytes.toString(StandardCharsets.UTF_8));
+        }
     }
 
     DriverInfo info() throws IOException, InterruptedException {

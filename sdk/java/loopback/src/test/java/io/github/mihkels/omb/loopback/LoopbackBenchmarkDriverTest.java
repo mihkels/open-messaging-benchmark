@@ -637,7 +637,7 @@ class LoopbackBenchmarkDriverTest {
         int producers = 8;
         int perProducer = 2_000;
         initialize("mode: sync\nreorderWindow: " + window + "\n");
-        // Written only by the single flush thread, read after close()
+        // Deliveries are serialized by the reorder lock; read after close()
         List<long[]> deliveries = Collections.synchronizedList(new ArrayList<>());
         createConsumer(
                         "t",

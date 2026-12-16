@@ -42,11 +42,8 @@ import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +51,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.concurrent.locks.ReentrantLock;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
@@ -605,21 +603,20 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
 
     private record SeqBounds(long min, long max) {}
 
-    private static final int MAX_PENDING_BATCHES = 64;
-
+    /*
+     * Delivers each drained window inline while holding the ordering lock: windows reach consumers
+     * in drain order, a slow or paused consumer back-pressures senders instead of growing a queue,
+     * and no drained batch is left queued for close() to lose.
+     */
     private final class ReorderBuffer {
         private final int windowSize;
-        private final Object lock = new Object();
+        private final ReentrantLock lock = new ReentrantLock();
         private final List<BufferedDelivery> window = new ArrayList<>();
         private final Map<Long, SeqBounds> producerBounds = new HashMap<>();
-        private final ExecutorService flusher =
-                Executors.newSingleThreadExecutor(daemonFactory("loopback-reorder-flush"));
         private final ScheduledThreadPoolExecutor idleTimer =
                 new ScheduledThreadPoolExecutor(1, daemonFactory("loopback-reorder-timer"));
-        // Bounds queued batches; a full backlog blocks the sender, so a paused or slow consumer
-        // applies backpressure instead of growing the heap
-        private final Semaphore backlog = new Semaphore(MAX_PENDING_BATCHES);
         private long generation;
+        private boolean closed;
 
         ReorderBuffer(int windowSize) {
             this.windowSize = windowSize;
@@ -629,56 +626,57 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
         @SuppressWarnings("FutureReturnValueIgnored")
         void add(BufferedDelivery entry) {
             long scheduledGen = -1;
-            synchronized (lock) {
+            lock.lock();
+            try {
+                if (closed) {
+                    throw new IllegalStateException("Loopback driver is closed");
+                }
                 byte[] p = entry.payload();
                 if (p.length >= STAMP_LENGTH && (int) INT_BE.get(p, 0) == STAMP_MAGIC) {
                     long producerId = (long) LONG_BE.get(p, 4);
                     long seq = (long) LONG_BE.get(p, 12);
                     SeqBounds current = producerBounds.get(producerId);
-                    if (current != null) {
-                        long nextMin = Math.min(current.min(), seq);
-                        long nextMax = Math.max(current.max(), seq);
-                        if (nextMax - nextMin + 1 > MAX_REORDER_SPAN) {
-                            submitFlush(drainLocked());
-                        }
+                    if (current != null
+                            && Math.max(current.max(), seq) - Math.min(current.min(), seq) + 1
+                                    > MAX_REORDER_SPAN) {
+                        deliverReversed(drainLocked());
                     }
                     SeqBounds updated = producerBounds.get(producerId);
-                    if (updated == null) {
-                        producerBounds.put(producerId, new SeqBounds(seq, seq));
-                    } else {
-                        producerBounds.put(
-                                producerId,
-                                new SeqBounds(Math.min(updated.min(), seq), Math.max(updated.max(), seq)));
-                    }
+                    producerBounds.put(
+                            producerId,
+                            updated == null
+                                    ? new SeqBounds(seq, seq)
+                                    : new SeqBounds(Math.min(updated.min(), seq), Math.max(updated.max(), seq)));
                 }
                 window.add(entry);
                 generation++;
-                // Batches are queued under the lock that drained them, so windows flush in drain order
-                // and close() cannot shut the flusher down between a drain and its submission.
                 if (window.size() >= windowSize) {
-                    submitFlush(drainLocked());
+                    deliverReversed(drainLocked());
                 } else {
                     scheduledGen = generation;
                 }
+            } finally {
+                lock.unlock();
             }
-            if (scheduledGen >= 0) {
+            if (scheduledGen >= 0 && !idleTimer.isShutdown()) {
                 long targetGen = scheduledGen;
-                if (!idleTimer.isShutdown()) {
-                    try {
-                        idleTimer.schedule(
-                                () -> flushIfIdle(targetGen), REORDER_IDLE_MILLIS, TimeUnit.MILLISECONDS);
-                    } catch (RejectedExecutionException _) {
-                        // Driver is closing; close() drains remaining items.
-                    }
+                try {
+                    idleTimer.schedule(
+                            () -> flushIfIdle(targetGen), REORDER_IDLE_MILLIS, TimeUnit.MILLISECONDS);
+                } catch (RejectedExecutionException _) {
+                    // Driver is closing; close() delivers the remaining window.
                 }
             }
         }
 
         private void flushIfIdle(long expectedGen) {
-            synchronized (lock) {
-                if (generation == expectedGen && !window.isEmpty()) {
-                    submitFlush(drainLocked());
+            lock.lock();
+            try {
+                if (!closed && generation == expectedGen && !window.isEmpty()) {
+                    deliverReversed(drainLocked());
                 }
+            } finally {
+                lock.unlock();
             }
         }
 
@@ -688,42 +686,6 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
             producerBounds.clear();
             generation++;
             return copy;
-        }
-
-        private void submitFlush(List<BufferedDelivery> batch) {
-            if (batch.isEmpty() || flusher.isShutdown()) {
-                return;
-            }
-            if (!acquireBacklogSlot()) {
-                return;
-            }
-            try {
-                flusher.execute(() -> {
-                    try {
-                        deliverReversed(batch);
-                    } finally {
-                        backlog.release();
-                    }
-                });
-            } catch (RejectedExecutionException _) {
-                // Driver close already shut down flusher after timeout.
-                backlog.release();
-            }
-        }
-
-        // Waits for a backlog slot; gives up once close() shuts the flusher down
-        private boolean acquireBacklogSlot() {
-            try {
-                while (!backlog.tryAcquire(10, TimeUnit.MILLISECONDS)) {
-                    if (flusher.isShutdown()) {
-                        return false;
-                    }
-                }
-                return true;
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
         }
 
         private void deliverReversed(List<BufferedDelivery> batch) {
@@ -742,22 +704,22 @@ public final class LoopbackBenchmarkDriver implements BenchmarkDriver {
             }
         }
 
+        // Waits for any delivery in progress up to the close deadline, then delivers the rest
         void drainAndClose(long deadlineNanos) throws InterruptedException, TimeoutException {
             idleTimer.shutdownNow();
-            synchronized (lock) {
-                submitFlush(drainLocked());
-                flusher.shutdown();
+            if (!lock.tryLock(Math.max(0L, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS)) {
+                throw new TimeoutException("Reorder delivery still running");
             }
-            long waitNanos = Math.max(1L, deadlineNanos - System.nanoTime());
-            if (!flusher.awaitTermination(waitNanos, TimeUnit.NANOSECONDS)) {
-                flusher.shutdownNow();
-                throw new TimeoutException("Reorder flush still running");
+            try {
+                closed = true;
+                deliverReversed(drainLocked());
+            } finally {
+                lock.unlock();
             }
         }
 
         void forceShutdown() {
             idleTimer.shutdownNow();
-            flusher.shutdownNow();
         }
     }
 

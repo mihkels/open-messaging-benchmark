@@ -14,14 +14,13 @@ limitations under the License.
 
 # Loopback driver
 
-**Status: target specification.** No SDK ships this driver yet. Until one does, use the Java
-`SyntheticDriver` in `performance-harness` (bundle `synthetic`, descriptor v1). It supports `mode`,
-`queueCapacity`, `threads`, `receiveRate`, `receivePayloadSize` and `closeTimeoutMillis`, and silently
-ignores `captureFile` and every fault switch described here.
+**Status:** the Java SDK ships this driver as `LoopbackBenchmarkDriver` in `sdk/java/loopback`
+(artifact `io.github.mihkels.omb:loopback`), packaged as the descriptor v2 bundle `loopback`. It
+supports every option and fault switch described here. The Rust and Go SDKs do not ship it yet.
 
 The loopback driver is an in-process, broker-less driver fixture shared across every language SDK
-(Java, Rust, Go). It reconciles the Java `SyntheticDriver` in `performance-harness` and the Rust
-`synthetic` driver in `worker-rs`, adding deterministic fault injection and payload capture so the
+(Java, Rust, Go). It replaces the former Java `SyntheticDriver` in `performance-harness` and matches
+the Rust `synthetic` driver in `worker-rs`, adding deterministic fault injection and payload capture so the
 conformance kit can verify [driver protocol](driver-protocol.md) and
 [driver protocol semantics](driver-protocol-semantics.md) behavior without an external broker.
 
@@ -152,7 +151,8 @@ would depend on how many producers were probed.
   `duplicated` counters.
 - **`reorderWindow`:** buffers up to `reorderWindow` consecutive messages and delivers each full
   window in reverse order. Only delivery is held back; sends are acknowledged without waiting for the
-  window. A partial window is delivered, also in reverse order, once no message has joined it for
+  window, except the send that fills it, which delivers the window first, so a slow or paused
+  consumer slows senders instead of queuing windows. A partial window is delivered, also in reverse order, once no message has joined it for
   `100` ms and on drain/close, so the last messages of a load arrive during `DELIVERY_DRAIN`.
   The sequence numbers of one producer in a window must span at most `65_536` (highest minus lowest
   plus one), because the verifier counts older ones as duplicates (`SEM-VER-07`). Sends rejected by a

@@ -127,6 +127,22 @@ class ProtocolResponseValidatorTest {
                               schema:
                                 type: object
                                 required: [count]
+                  /refplus:
+                    get:
+                      responses:
+                        '200':
+                          content:
+                            application/json:
+                              schema:
+                                $ref: '#/components/schemas/Error'
+                                required: [code]
+                  /never:
+                    get:
+                      responses:
+                        '200':
+                          content:
+                            application/json:
+                              schema: false
                 components:
                   schemas:
                     Error:
@@ -147,6 +163,10 @@ class ProtocolResponseValidatorTest {
                 .isNotEmpty();
         assertThat(custom.validateResponse("/inline", "GET", 200, "{oops")).isNotEmpty();
         assertThat(custom.validateResponse("/mixed", "GET", 200, "text/plain", "ready")).isEmpty();
+        assertThat(custom.validateResponse("/refplus", "GET", 200, "{\"message\":\"m\"}")).isNotEmpty();
+        assertThat(custom.validateResponse("/refplus", "GET", 200, "{\"message\":\"m\",\"code\":1}"))
+                .isEmpty();
+        assertThat(custom.validateResponse("/never", "GET", 200, "{}")).isNotEmpty();
         assertThat(custom.validateResponse("/mixed", "GET", 200, "application/json", "{}"))
                 .isNotEmpty();
     }

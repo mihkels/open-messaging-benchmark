@@ -15,12 +15,11 @@ package io.github.mihkels.omb.conformance;
 
 import io.github.mihkels.omb.Workload;
 import io.github.mihkels.omb.plugin.PluginBundle;
-import io.github.mihkels.omb.utils.SecureTempFiles;
 import io.github.mihkels.omb.utils.distributor.KeyDistribution;
 import io.github.mihkels.omb.utils.distributor.KeyDistributorType;
 import io.github.mihkels.omb.utils.payload.MessageHeaders;
 import io.github.mihkels.omb.utils.payload.PayloadTemplates;
-import io.github.mihkels.omb.worker.ProcessWorker;
+import io.github.mihkels.omb.worker.Worker;
 import io.github.mihkels.omb.worker.commands.ConsumerAssignment;
 import io.github.mihkels.omb.worker.commands.CountersStats;
 import io.github.mihkels.omb.worker.commands.CumulativeLatencies;
@@ -60,6 +59,9 @@ import tools.jackson.databind.ObjectMapper;
  * pause/resume backpressure, stats resets, and error counters.
  */
 final class SemanticsSuite {
+    // 50 ops/s over a 400ms stall leaves ~15 slots overdue by >= 100ms; requiring 10 allows for the
+    // stall boundary but rejects a scheduler that sends a few late slots and skips the rest
+    private static final int MIN_CATCH_UP_SENDS = 10;
     private static final Duration BROKER_CATCH_UP = Duration.ofSeconds(10);
     private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration SETTLE_TIMEOUT = Duration.ofSeconds(10);
@@ -105,7 +107,7 @@ final class SemanticsSuite {
                             List.of("PROTO-HTTP-04"),
                             describe(e)));
         }
-        checks.add(checkBrokerVerifyDeliverySmoke(bundle.directory(), driverConfigPath));
+        checks.add(checkBrokerVerifyDeliverySmoke(bundle, driverYaml));
         checks.add(checkBrokerRateAdjustDrainAndReset(bundle, driverYaml));
         checks.add(checkPauseResumeBackpressure(bundle, driverYaml));
         checks.add(checkExternalSigstopStall(bundle, driverYaml, false));
@@ -211,25 +213,24 @@ final class SemanticsSuite {
             PluginBundle bundle, String driverYaml, boolean loopback) {
         List<String> clauses =
                 List.of("SEM-RATE-04", "SEM-LAT-01", "SEM-LAT-02", "SEM-LAT-03", "SEM-LAT-04");
-        Path tempConfig = null;
-        try (ProcessWorker worker = new ProcessWorker(bundle.directory())) {
-            tempConfig = SecureTempFiles.createFile("omb-sigstop-driver-", ".yaml");
-            Files.writeString(tempConfig, driverYaml);
-            worker.initializeDriver(tempConfig);
-            List<String> topics = worker.createTopics(new TopicsInfo(1, 1));
+        // The validated client checks every live response, including those after SIGCONT
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(driverYaml);
+            List<String> topics = client.createTopics(new TopicsInfo(1, 1));
             ConsumerAssignment consumers = new ConsumerAssignment();
             consumers.topicsSubscriptions = List.of(new TopicSubscription(topics.getFirst(), "sub-sig"));
-            worker.createConsumers(consumers);
-            worker.createProducers(List.of(topics.getFirst()));
-            worker.probeProducers();
-            worker.resetStats();
-            worker.startLoad(
+            client.createConsumers(consumers);
+            client.createProducers(List.of(topics.getFirst()));
+            client.probeProducers();
+            client.resetStats();
+            client.startLoad(
                     new ProducerWorkAssignment(List.of(new byte[64]), 50.0, KeyDistributorType.NO_KEY));
 
             awaitCondition(
                     () -> {
                         try {
-                            return worker.getCountersStats().messagesSent() >= 6;
+                            return client.countersStats().messagesSent() >= 6;
                         } catch (Exception e) {
                             if (e instanceof InterruptedException) {
                                 Thread.currentThread().interrupt();
@@ -239,13 +240,9 @@ final class SemanticsSuite {
                     },
                     Duration.ofSeconds(10),
                     "baseline sends before SIGSTOP");
-            worker.getPeriodStats();
+            client.periodStats();
 
-            long pid =
-                    worker
-                            .pid()
-                            .orElseThrow(
-                                    () -> new IllegalStateException("ProcessWorker.pid() missing for driver"));
+            long pid = child.pid();
             // The descriptor command may be a wrapper around the process serving HTTP, so stop the tree
             long[] pids =
                     LongStream.concat(
@@ -267,7 +264,7 @@ final class SemanticsSuite {
             Histogram publish;
             if (loopback) {
                 Thread.sleep(300);
-                PeriodStats afterStall = worker.getPeriodStats();
+                PeriodStats afterStall = client.periodStats();
                 delay = afterStall.publishDelayLatency();
                 schedule = afterStall.publishScheduleLatency();
                 publish = afterStall.publishLatency();
@@ -281,11 +278,11 @@ final class SemanticsSuite {
                 publish = new Histogram(4);
                 do {
                     Thread.sleep(250);
-                    PeriodStats next = worker.getPeriodStats();
+                    PeriodStats next = client.periodStats();
                     delay.add(next.publishDelayLatency());
                     schedule.add(next.publishScheduleLatency());
                     publish.add(next.publishLatency());
-                } while (catchUpSends(delay) < 5 && System.nanoTime() < deadline);
+                } while (catchUpSends(delay) < MIN_CATCH_UP_SENDS && System.nanoTime() < deadline);
             }
             long maxDelay = delay.getMaxValue();
             long maxSchedule = schedule.getMaxValue();
@@ -303,12 +300,14 @@ final class SemanticsSuite {
                                 + " scheduleMax="
                                 + maxSchedule);
             }
-            if (delayedSamples < 5) {
+            if (delayedSamples < MIN_CATCH_UP_SENDS) {
                 return CheckResult.fail(
                         "sem-sigstop-stall",
                         "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
                         clauses,
-                        "Expected >= 5 catch-up sends delayed >= 100000 us after 400ms SIGSTOP, got "
+                        "Expected >= "
+                                + MIN_CATCH_UP_SENDS
+                                + " catch-up sends delayed >= 100000 us after 400ms SIGSTOP, got "
                                 + delayedSamples
                                 + " (late slots skipped or re-anchored)");
             }
@@ -320,7 +319,7 @@ final class SemanticsSuite {
                         clauses,
                         "Expected publishLatency p50 < 100000 us (measuring ack-send only), got " + p50Publish);
             }
-            worker.stopAll();
+            client.stopAll();
             return CheckResult.pass(
                     "sem-sigstop-stall",
                     "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
@@ -347,14 +346,6 @@ final class SemanticsSuite {
                     "External SIGSTOP/SIGCONT stall preserves schedule without coordinated omission",
                     clauses,
                     describe(e));
-        } finally {
-            if (tempConfig != null) {
-                try {
-                    Files.deleteIfExists(tempConfig);
-                } catch (IOException _) {
-                    // Best effort cleanup
-                }
-            }
         }
     }
 
@@ -875,6 +866,7 @@ final class SemanticsSuite {
             List<String> topics = client.createTopics(new TopicsInfo(1, 1));
             setupTopic(client, topics.getFirst(), 1, true);
             client.resetStats();
+            CountersStats beforePause = client.countersStats();
 
             client.pauseConsumers();
             client.startLoad(
@@ -888,7 +880,8 @@ final class SemanticsSuite {
             CountersStats paused = client.countersStats();
             Thread.sleep(200);
             CountersStats stillPaused = client.countersStats();
-            if (stillPaused.messagesReceived() > paused.messagesReceived() + 1) {
+            if (stillPaused.messagesReceived() > beforePause.messagesReceived() + 1
+                    || stillPaused.messagesReceived() > paused.messagesReceived() + 1) {
                 return CheckResult.fail(
                         "sem-pause-resume",
                         "Pause/resume consumer backpressure",
@@ -924,6 +917,20 @@ final class SemanticsSuite {
                         "Pause/resume consumer backpressure",
                         clauses,
                         "Messages lost or duplicated across pause/resume: " + drained);
+            }
+            // Load must have been offered while paused: either sends kept flowing (a broker queues
+            // them) or the pause blocked them and their slots ran late (inline delivery)
+            long sentWhilePaused = stillPaused.messagesSent() - beforePause.messagesSent();
+            long maxPublishDelay = client.cumulativeLatencies().publishDelayLatency.getMaxValue();
+            if (sentWhilePaused < 5 && maxPublishDelay < 200_000L) {
+                return CheckResult.fail(
+                        "sem-pause-resume",
+                        "Pause/resume consumer backpressure",
+                        clauses,
+                        "No load was offered while paused: sentWhilePaused="
+                                + sentWhilePaused
+                                + " maxPublishDelayUs="
+                                + maxPublishDelay);
             }
             client.stopAll();
             return CheckResult.pass(
@@ -1112,7 +1119,7 @@ final class SemanticsSuite {
         return null;
     }
 
-    private CheckResult checkBrokerVerifyDeliverySmoke(Path bundleDir, Path driverConfigPath) {
+    private CheckResult checkBrokerVerifyDeliverySmoke(PluginBundle bundle, String driverYaml) {
         List<String> clauses =
                 List.of(
                         "SEM-VER-01",
@@ -1123,8 +1130,11 @@ final class SemanticsSuite {
                         "SEM-VER-08",
                         "SEM-LAT-05",
                         "SEM-MSG-07");
-        try (ProcessWorker worker = new ProcessWorker(bundleDir)) {
-            worker.initializeDriver(driverConfigPath);
+        // The validated client checks every live response the smoke run sees
+        try (DriverChildProcess child = DriverChildProcess.start(bundle, List.of(), STARTUP_TIMEOUT);
+                ConformanceDriverClient client = clientFor(child)) {
+            client.initializeDriver(driverYaml);
+            Worker worker = new ValidatedWorker(client);
             Workload workload = new Workload();
             workload.name = "conformance-broker-smoke";
             workload.topics = 1;
@@ -1194,7 +1204,7 @@ final class SemanticsSuite {
             client.startLoad(
                     new ProducerWorkAssignment(
                             PayloadTemplates.of(List.of(new byte[64]), null),
-                            20.0,
+                            5.0,
                             KeyDistributorType.NO_KEY,
                             null,
                             true));
@@ -1202,16 +1212,17 @@ final class SemanticsSuite {
             client.periodStats();
             Thread.sleep(1000);
             long before = client.periodStats().messagesSent();
-            client.adjustPublishRate(80.0);
+            client.adjustPublishRate(20.0);
             Thread.sleep(1000);
             long after = client.periodStats().messagesSent();
-            // ~20 sends in the second before the adjustment and ~80 in the second after it
-            if (before < 5 || before > 30 || after < 50) {
+            // Rates stay below a serial producer's capacity even with 30ms acknowledgements, so the
+            // counts follow the schedule, and the upper bounds catch a schedule that runs too fast
+            if (before < 2 || before > 9 || after < 10 || after > 30) {
                 return CheckResult.fail(
                         "sem-broker-rate-reset",
                         "Broker rate adjustment, DELIVERY_DRAIN, and reset-stats preservation",
                         clauses,
-                        "Expected ~20 sends/s before and ~80 after adjustPublishRate(80), got "
+                        "Expected ~5 sends/s before and ~20 after adjustPublishRate(20), got "
                                 + before
                                 + " and "
                                 + after);

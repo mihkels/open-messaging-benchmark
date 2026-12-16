@@ -115,7 +115,7 @@ class ConformanceKitTest {
                 .singleElement()
                 .extracting(CheckResult::detail)
                 .asString()
-                .startsWith("Expected >= 5 catch-up sends");
+                .startsWith("Expected >= 10 catch-up sends");
     }
 
     @Test

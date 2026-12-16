@@ -86,8 +86,8 @@ final class DriverChildProcess implements AutoCloseable {
             int port = awaitPortFile(process, portFile, startupTimeout, outputLog);
             return new DriverChildProcess(process, workDir, portFile, tokenFile, token, port, outputLog);
         } catch (Exception e) {
-            if (process != null && terminateProcess(process)) {
-                Thread.currentThread().interrupt();
+            if (process != null) {
+                terminateProcess(process);
             }
             deleteDirectoryQuietly(workDir);
             throw e;
@@ -123,9 +123,7 @@ final class DriverChildProcess implements AutoCloseable {
             }
             return process.exitValue();
         } finally {
-            if (process.isAlive() && terminateProcess(process)) {
-                Thread.currentThread().interrupt();
-            }
+            terminateProcess(process);
             if (workDir == null) {
                 Files.deleteIfExists(logFile);
             }
@@ -289,7 +287,9 @@ final class DriverChildProcess implements AutoCloseable {
         }
         closed = true;
         Failures failures = new Failures();
-        if (terminateProcess(process)) {
+        terminateProcess(process);
+        // Cleared so the directory deletion can run; Failures restores it afterwards
+        if (Thread.interrupted()) {
             failures.addInterruption(
                     new InterruptedException("Interrupted while terminating driver process"));
         }
@@ -303,38 +303,40 @@ final class DriverChildProcess implements AutoCloseable {
 
     /*
      * Closes stdin, then escalates to SIGTERM and SIGKILL. An interrupt does not cut the escalation
-     * short: it skips to the forcible kill, and the caller restores the interrupt flag.
-     *
-     * @return whether the calling thread was interrupted
+     * short: it restores the interrupt flag and kills the process tree forcibly at once.
      */
-    private static boolean terminateProcess(Process process) {
+    private static void terminateProcess(Process process) {
         if (!process.isAlive()) {
-            return false;
+            return;
         }
         try {
             process.getOutputStream().close();
         } catch (IOException _) {
             // Best-effort EOF signal before wait
         }
-        boolean interrupted = Thread.interrupted();
+        List<ProcessHandle> descendants = List.of();
         try {
-            if (!interrupted && process.waitFor(5, TimeUnit.SECONDS)) {
-                return false;
+            if (process.waitFor(5, TimeUnit.SECONDS)) {
+                return;
             }
+            // A wrapper command may have started the process serving HTTP; snapshot it before the
+            // wrapper dies and its children are reparented out of reach
+            descendants = process.descendants().toList();
             process.destroy();
-            if (!interrupted && process.waitFor(3, TimeUnit.SECONDS)) {
-                return false;
+            descendants.forEach(ProcessHandle::destroy);
+            if (!process.waitFor(3, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
             }
+            descendants.forEach(ProcessHandle::destroyForcibly);
         } catch (InterruptedException _) {
-            interrupted = true;
+            Thread.currentThread().interrupt();
+            if (descendants.isEmpty()) {
+                descendants = process.descendants().toList();
+            }
+            process.destroyForcibly();
+            descendants.forEach(ProcessHandle::destroyForcibly);
         }
-        process.destroyForcibly();
-        try {
-            process.waitFor(5, TimeUnit.SECONDS);
-        } catch (InterruptedException _) {
-            interrupted = true;
-        }
-        return interrupted;
     }
 
     private static void deleteDirectory(Path directory) throws IOException {

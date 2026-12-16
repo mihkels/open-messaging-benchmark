@@ -260,8 +260,18 @@ public final class ProtocolResponseValidator {
 
     private List<String> validateSchemaNode(
             JsonNode schemaNode, JsonNode document, String operationContext) {
+        // OpenAPI 3.1 allows boolean schemas: true accepts and false rejects every instance
+        if (schemaNode.isBoolean()) {
+            return schemaNode.asBoolean()
+                    ? List.of()
+                    : List.of(operationContext + ": schema false rejects every response");
+        }
         JsonNode ref = schemaNode.get("$ref");
-        if (ref != null && ref.isString() && ref.asString().startsWith(COMPONENT_PREFIX)) {
+        // The named-schema shortcut only applies to a bare $ref; sibling keywords need the full schema
+        if (ref != null
+                && schemaNode.size() == 1
+                && ref.isString()
+                && ref.asString().startsWith(COMPONENT_PREFIX)) {
             String schemaName = ref.asString().substring(COMPONENT_PREFIX.length());
             return validateSchema(schemaName, document);
         }

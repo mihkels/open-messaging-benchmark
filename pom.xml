@@ -89,7 +89,7 @@
         <!-- Not tracked by Dependabot (it is not a dependency coordinate): bump by hand alongside Spotless -->
         <google-java-format.version>2.0.0</google-java-format.version>
         <sonar.plugin.version>5.9.0.7382</sonar.plugin.version>
-        <errorprone.version>2.53.0</errorprone.version>
+        <errorprone.version>2.54.0</errorprone.version>
         <nullaway.version>0.14.4</nullaway.version>
         <!--
             Error Prone runs its default checks plus NullAway and a set of checks promoted to ERROR because they

@@ -42,7 +42,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
 
 FROM ${DIST_SOURCE} AS dist
 
-FROM rust:1.97.0-alpine@sha256:ec9c91e77119ce498cd1e87d96d77e0f75b2cee21655a29bc2bf75a51a2b20a4 AS native-rust-builder
+FROM rust:1.100.0-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33 AS native-rust-builder
 ARG DRIVERS=all
 WORKDIR /src
 COPY sdk/rust sdk/rust
@@ -78,7 +78,7 @@ RUN set -eu; \
             chmod 0755 /out/driver-nats-go/bin/run.sh /out/driver-nats-go/bin/omb-driver-nats-go ;; \
     esac
 
-FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab AS native-builder
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS native-builder
 ARG TARGETARCH
 RUN mkdir -p "/linux-${TARGETARCH}"
 COPY --from=native-rust-builder /out/ /linux-${TARGETARCH}/

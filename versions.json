@@ -1,0 +1,14 @@
+[
+  {
+    "version": "dev",
+    "title": "dev (unreleased)",
+    "aliases": []
+  },
+  {
+    "version": "0.7.0",
+    "title": "0.7.0",
+    "aliases": [
+      "latest"
+    ]
+  }
+]

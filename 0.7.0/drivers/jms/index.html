@@ -1,0 +1,4961 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Usage, driver, methodology and development documentation for OpenMessaging Benchmark, a benchmark framework for messaging systems derived from the original OMB.">
+      
+      
+      
+        <link rel="canonical" href="https://mihkels.github.io/open-messaging-benchmark/0.7.0/drivers/jms/">
+      
+      
+        
+          
+            <link rel="alternate" type="application/rss+xml" title="RSS feed" href="../../feed_rss_created.xml">
+            <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="../../feed_rss_updated.xml">
+          
+          
+            <link rel="alternate" type="application/feed+json" title="JSON feed" href="../../feed_json_created.json">
+            <link rel="alternate" type="application/feed+json" title="JSON feed of updated content" href="../../feed_json_updated.json">
+          
+        
+      
+      
+      
+        <link rel="prev" href="../mqtt5/">
+      
+      
+        <link rel="next" href="../nats/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/logo.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>JMS - OpenMessaging Benchmark</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"IBM Plex Sans";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("/open-messaging-benchmark/",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-3SRRECC5F8"),document.addEventListener("DOMContentLoaded",function(){document.forms.search&&document.forms.search.query.addEventListener("blur",function(){this.value&&e("event","search",{search_term:this.value})});document$.subscribe(function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)}),t.hidden=!1}),location$.subscribe(function(t){e("config","G-3SRRECC5F8",{page_path:t.pathname})})});var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-3SRRECC5F8",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>if("undefined"!=typeof __md_analytics){var consent=__md_get("__consent");consent&&consent.analytics&&__md_analytics()}</script>
+  
+
+    
+    
+  
+  
+    <meta name="robots" content="noindex">
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  These docs are for an older or unreleased version.
+  
+  <a href="../../../latest/drivers/jms/" data-omb-latest="../../../latest/getting-started/quickstart/">Read this page in the latest release</a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../..",location),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="OpenMessaging Benchmark" class="md-header__button md-logo" aria-label="OpenMessaging Benchmark" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="OpenMessaging Benchmark">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OpenMessaging Benchmark
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              JMS
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/mihkels/open-messaging-benchmark" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mihkels/open-messaging-benchmark
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+  
+  
+  
+    
+  
+  
+    
+      
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../getting-started/quickstart/" class="md-tabs__link">
+          
+  
+  Docs
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../blog/" class="md-tabs__link">
+          
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="OpenMessaging Benchmark" class="md-nav__button md-logo" aria-label="OpenMessaging Benchmark" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="OpenMessaging Benchmark">
+
+    </a>
+    OpenMessaging Benchmark
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mihkels/open-messaging-benchmark" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mihkels/open-messaging-benchmark
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Docs
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Docs
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/using-your-broker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Using your broker
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/understanding-your-first-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Understanding your first run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/distributed-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Distributed runs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/coming-from-original-omb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coming from the original OMB
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running benchmarks
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Running benchmarks
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/workloads/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workloads
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/rate-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Rate profiles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/payloads-and-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Payloads and keys
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/workload-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workload generation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/html-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  HTML report
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/ci-gating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CI performance gates
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/comparing-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparing runs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Monitoring
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/containers-and-kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Containers and Kubernetes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/kubernetes-local/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Local Kubernetes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Troubleshooting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Drivers
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_2_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Drivers
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../artemis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache ActiveMQ Artemis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bookkeeper/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache BookKeeper (DistributedLog)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kafka/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Kafka
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kafka-rs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Kafka (Rust, librdkafka)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Kafka-on-Pulsar (KoP)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mqtt5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MQTT 5
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  JMS
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  JMS
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#local-docker-compose" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Local Docker Compose
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#local-kind-cluster" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Local kind cluster
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#prerequisites-and-broker-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Prerequisites and broker setup
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Prerequisites and broker setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#provider-jars-and-ext" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Provider jars and <code>ext/</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#admin-delegate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Admin delegate
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#minimal-configuration-and-benchmark-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Minimal configuration and benchmark command
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration reference
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configuration reference">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#shipped-configurations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Shipped configurations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#providers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Providers
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Providers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#apache-activemq-artemis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Apache ActiveMQ Artemis
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#apache-pulsar" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Apache Pulsar
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#apache-kafka-confluent-jms-client" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Apache Kafka (Confluent JMS client)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#semantics" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Semantics
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Semantics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#selectors-and-message-properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Selectors and message properties
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#transactions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Transactions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tuning-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tuning examples
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting-and-verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Troubleshooting and verification
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS JetStream
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nats-go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS JetStream (Go, nats.go)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nats-streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NATS Streaming (legacy)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nsq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  NSQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pravega/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Pravega
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pulsar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache Pulsar
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  RabbitMQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Redis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rocketmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache RocketMQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rocketmq5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Apache RocketMQ 5 (gRPC)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Methodology
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Methodology
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../methodology/benchmark-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Benchmark design
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../methodology/fair-comparisons/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fair comparisons
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../methodology/reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reproducibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../methodology/latency-and-backlog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Latency and backlog
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_5" id="__nav_2_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CLI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/driver-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver protocol
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/driver-protocol-semantics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver protocol semantics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/loopback-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Loopback driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/workload-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workload schema
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/runtime-and-plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Runtime and plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/results-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Results schema
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_6" id="__nav_2_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Driver development
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Driver development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/building-the-project/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Building the project
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/implementing-a-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/implementing-a-java-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Java driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/implementing-a-rust-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Rust driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/implementing-a-go-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Implementing a Go driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/packaging-a-plugin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Packaging a plugin
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/testing-a-driver/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing a driver
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/framework-performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Framework resource efficiency
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releasing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/documentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Documentation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6_12" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../development/adr/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Design decisions
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_6_12" id="__nav_2_6_12_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_2_6_12_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_6_12">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Design decisions
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0001-partition-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0001: Partition telemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0002-docker-hub-only/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0002: Docker Hub only
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0003-zensical-docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0003: Zensical
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0004-driver-plugin-bundles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0004: Driver plugin bundles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0005-frozen-legacy-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0005: Frozen legacy clients
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0006-remove-deploy-assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0006: Deploy assets removed
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0007-static-analysis-gates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0007: Static analysis gates
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0008-e2e-test-suites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0008: e2e test suites
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0009-schedule-corrected-latency/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0009: Schedule-corrected latency
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0010-run-validity-verdict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0010: Run validity verdict
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0011-versioned-result-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0011: Versioned result format
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0012-worker-api-secure-by-default/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0012: Worker API security
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0013-project-owned-namespace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0013: Project namespace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0014-strict-yaml-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0014: Strict YAML validation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0015-images-on-release-tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0015: Images on release tags
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0016-latest-only-tarball/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0016: Latest-only tarball
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0017-corretto-runtime-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0017: Corretto runtime image
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0018-supply-chain-attestations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0018: Supply chain attestations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0019-accepted-issue-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0019: Accepted-issue gate
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0020-java-html-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0020: Java HTML report
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0021-rust-worker-behind-worker-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0021: Rust worker
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0022-invalid-on-schedule-lag/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0022: Invalid on schedule lag
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0023-language-neutral-driver-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0023: Driver protocol and SDKs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0024-separate-drivers-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0024: Drivers repository
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/adr/0025-monorepo-build-roots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ADR 0025: Monorepo build roots
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../blog/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Blog
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Blog
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Archive
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Archive
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../blog/archive/2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  2026
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Categories
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Categories
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../blog/category/project-news/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Project news
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#local-docker-compose" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Local Docker Compose
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#local-kind-cluster" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Local kind cluster
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#prerequisites-and-broker-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Prerequisites and broker setup
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Prerequisites and broker setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#provider-jars-and-ext" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Provider jars and <code>ext/</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#admin-delegate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Admin delegate
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#minimal-configuration-and-benchmark-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Minimal configuration and benchmark command
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration reference
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configuration reference">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#shipped-configurations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Shipped configurations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#providers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Providers
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Providers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#apache-activemq-artemis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Apache ActiveMQ Artemis
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#apache-pulsar" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Apache Pulsar
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#apache-kafka-confluent-jms-client" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Apache Kafka (Confluent JMS client)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#semantics" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Semantics
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Semantics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#selectors-and-message-properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Selectors and message properties
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#transactions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Transactions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tuning-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tuning examples
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting-and-verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Troubleshooting and verification
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/mihkels/open-messaging-benchmark/edit/main/docs/drivers/jms.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<!--
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
+<h1 id="jms">JMS<a class="headerlink" href="#jms" title="Permanent link">&para;</a></h1>
+<p>The JMS driver benchmarks any broker that has a JMS 1.1 or 2.0 client using the <code>javax.jms</code> package. The
+plugin contains only the JMS API; you add the provider's client jar (the "JMS provider") to the plugin's
+<code>ext/</code> directory. Topic creation can be delegated to another benchmark driver, such as the Kafka or
+Pulsar driver, for providers that cannot create topics through JMS.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plugin ID</td>
+<td><code>jms</code></td>
+</tr>
+<tr>
+<td>Module</td>
+<td><code>driver-jms</code></td>
+</tr>
+<tr>
+<td><code>driverClass</code></td>
+<td><code>io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver</code></td>
+</tr>
+<tr>
+<td>Example configs</td>
+<td><code>drivers/java/jms/configuration/jms-artemis.yaml</code>, <code>jms-artemis-transactions.yaml</code>, <code>jms-pulsar.yaml</code>, <code>jms-pulsar-selectors.yaml</code>, <code>jms-pulsar-transactions.yaml</code>, <code>jms-kafka.yaml</code></td>
+</tr>
+<tr>
+<td>Client library</td>
+<td><code>jakarta.jms-api</code> 2.0.3 (package <code>javax.jms</code>) plus a provider jar you supply</td>
+</tr>
+<tr>
+<td>Tested providers</td>
+<td><code>artemis-jms-client-all</code> 2.57.0 with Artemis 2.57.0; <code>pulsar-jms-all</code> 6.0.11 with Pulsar 4.0.6; Confluent <code>kafka-jms-client</code> (user-built) with Kafka 4.4.0</td>
+</tr>
+<tr>
+<td>Regression cases</td>
+<td><code>jms-artemis-contract</code>, <code>jms-artemis-transactions</code>, <code>jms-pulsar-contract</code>, <code>jms-pulsar-selectors</code>, <code>jms-pulsar-transactions</code>, <code>jms-kafka-contract</code></td>
+</tr>
+<tr>
+<td>Known limitations</td>
+<td>Needs a <code>javax.jms</code> provider (not <code>jakarta.jms</code>); one message per transaction; JMS 1.1 mode ignores subscription names and allows one consumer per subscription; topics are not deleted</td>
+</tr>
+</tbody>
+</table>
+<p>For Apache ActiveMQ Artemis there is also a native driver that uses the Artemis core client instead of
+JMS; see <a href="../artemis/#artemis-native-or-artemis-via-jms">Apache ActiveMQ Artemis</a>.</p>
+<h2 id="local-docker-compose">Local Docker Compose<a class="headerlink" href="#local-docker-compose" title="Permanent link">&para;</a></h2>
+<p>Follow the <a href="../#shared-prerequisites">shared local prerequisites</a>. Choose a provider and run
+its one-minute, 200 messages/s contract from the repository root:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>e2e-tests/compose/run-e2e.sh<span class="w"> </span>--stacks<span class="w"> </span>jms-artemis<span class="w"> </span>--cases<span class="w"> </span>jms-artemis-contract
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>e2e-tests/compose/run-e2e.sh<span class="w"> </span>--stacks<span class="w"> </span>jms-pulsar<span class="w"> </span>--cases<span class="w"> </span>jms-pulsar-contract
+</code></pre></div>
+<p>Run these separately. Each starts its broker and benchmark containers and waits for readiness.
+The runner downloads checksum-pinned Artemis or Pulsar <code>javax.jms</code> provider jars and mounts them
+in the JMS plugin's <code>ext/</code> directory. No manual jar installation is needed for these two lanes.</p>
+<p>For Kafka, first build the Confluent JMS fat jar as described under
+<a href="#apache-kafka-confluent-jms-client">Apache Kafka</a>; it cannot be redistributed:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>e2e-tests/compose/run-e2e.sh<span class="w"> </span>--stacks<span class="w"> </span>jms-kafka<span class="w"> </span>--cases<span class="w"> </span>jms-kafka-contract<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--kafka-jms-jar<span class="w"> </span>/absolute/path/to/kafka-jms-client-fat-6.2.1.jar
+</code></pre></div>
+<p>Replace the jar path with your local file. Without it, the Kafka lane is <code>blocked</code>, not passed.
+Each invocation writes <code>e2e-tests/target/e2e-reports/latest/index.html</code> and
+<code>cases/&lt;case&gt;/result.json</code> below that report directory; inspect it before the next invocation
+changes <code>latest</code>. Containers and volumes are removed after each run.</p>
+<h2 id="local-kind-cluster">Local kind cluster<a class="headerlink" href="#local-kind-cluster" title="Permanent link">&para;</a></h2>
+<p>Complete the <a href="../#shared-prerequisites">kind setup</a>, then create the cluster and choose a lane:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>mise<span class="w"> </span>run<span class="w"> </span>k8s:cluster
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>mise<span class="w"> </span>run<span class="w"> </span>k8s:run<span class="w"> </span>jms-artemis<span class="w"> </span>jms-artemis-contract
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>mise<span class="w"> </span>run<span class="w"> </span>k8s:run<span class="w"> </span>jms-pulsar<span class="w"> </span>jms-pulsar-contract
+</code></pre></div>
+<p>The init container downloads and verifies the provider jar for each of those two lanes. For Kafka,
+supply the same user-built jar to the image builder:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">OMB_K8S_KAFKA_JMS_JAR</span><span class="o">=</span>/absolute/path/to/kafka-jms-client-fat-6.2.1.jar<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>mise<span class="w"> </span>run<span class="w"> </span>k8s:run<span class="w"> </span>jms-kafka<span class="w"> </span>jms-kafka-contract
+</code></pre></div>
+<p>Each lane deploys into <code>omb-&lt;stack&gt;</code> and writes results and logs to
+<code>e2e-tests/target/k8s/&lt;case&gt;/</code>. A completed run removes its namespace before the next lane starts.
+Use only <code>javax.jms</code> providers, not <code>jakarta.jms</code> jars. See
+<a href="../#results-troubleshooting-and-cleanup">results, troubleshooting and cleanup</a> to inspect a
+retained run or remove the cluster.</p>
+<h2 id="prerequisites-and-broker-setup">Prerequisites and broker setup<a class="headerlink" href="#prerequisites-and-broker-setup" title="Permanent link">&para;</a></h2>
+<p>You need a running broker, its JMS client jar, and, for Pulsar and Kafka, the Pulsar or Kafka plugin
+for topic creation. The provider sections below give the jar and broker requirements for each tested
+provider.</p>
+<h3 id="provider-jars-and-ext">Provider jars and <code>ext/</code><a class="headerlink" href="#provider-jars-and-ext" title="Permanent link">&para;</a></h3>
+<p>The Java launcher puts <code>lib/*.jar</code> and then <code>ext/*.jar</code> on the classpath, each sorted by name, so every
+jar in the JMS bundle's <code>ext/</code> directory is loaded by the driver process. The plugin does not ship any provider or admin delegate jars. Put the
+provider jar, with all its dependencies (an "all" or fat jar), plus any admin delegate driver jars
+(see <a href="#admin-delegate">Admin delegate</a>), in:</p>
+<table>
+<thead>
+<tr>
+<th>Installation</th>
+<th>Directory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Distribution</td>
+<td><code>drivers/driver-jms/ext/</code> on the coordinator (local mode) and on every worker</td>
+</tr>
+<tr>
+<td>Benchmark container</td>
+<td><code>/benchmark/drivers/driver-jms/ext/</code> (mount or copy the jar there)</td>
+</tr>
+<tr>
+<td>Source checkout</td>
+<td><code>drivers/java/jms/target/omb-plugin/ext/</code> after <code>package/build-dist.sh</code>; <code>mvn clean</code> removes it</td>
+</tr>
+</tbody>
+</table>
+<p>Jars added after the process started are not picked up; restart the workers.</p>
+<p>Results record the provider in <code>metadata.workerClient</code>, taken from the jar's manifest or, when that
+names no implementation, from the file name. Keep the version in the file name
+(<code>pulsar-jms-all-6.0.11.jar</code>), so that runs with different provider versions are not compared as one
+client.</p>
+<p>Two scripts add a provider to the distribution tarball in <code>package/target/</code> (run
+<code>package/build-dist.sh</code> first; the scripts need exactly one
+<code>openmessaging-benchmark-*-bin.tar.gz</code> there):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>bash<span class="w"> </span>drivers/java/jms/package-pulsar.sh<span class="w">                      </span><span class="c1"># downloads and sha256-checks pulsar-jms-all 6.0.11</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>bash<span class="w"> </span>drivers/java/jms/package-kafka.sh<span class="w"> </span>/path/to/kafka-jms-client-fat.jar
+</code></pre></div>
+<p>Both scripts rewrite the tarball in place with the provider jar and the matching admin delegate jars
+(copied from <code>drivers/driver-pulsar/lib/</code> or <code>drivers/driver-kafka/lib/</code>, omitting jars already in
+<code>drivers/driver-jms/lib/</code>) in <code>drivers/driver-jms/ext/</code>.</p>
+<h3 id="admin-delegate">Admin delegate<a class="headerlink" href="#admin-delegate" title="Permanent link">&para;</a></h3>
+<p><code>delegateForAdminOperationsClassName</code> names a <code>BenchmarkDriver</code> class that the JMS driver uses for topic
+creation and the topic name prefix. The JMS driver initializes the delegate with the <strong>same</strong>
+configuration file, so the delegate's own keys go into the JMS file next to the JMS keys (see the Kafka
+and Pulsar examples below).</p>
+<p>Because <code>descriptorVersion: 2</code> bundles run in isolation without cross-bundle class loading, the
+delegate driver jar and its broker client jars must also be placed in <code>drivers/driver-jms/ext/</code>.
+<code>drivers/java/jms/package-pulsar.sh</code> and <code>package-kafka.sh</code> copy those delegate jars into <code>ext/</code>
+automatically. Libraries in <code>ext/</code> and the provider jar must not conflict.</p>
+<p>Without a delegate, <code>createTopic</code> does nothing: the broker must create topics on first use, and the
+topic prefix is <code>topicNamePrefix</code>.</p>
+<h2 id="minimal-configuration-and-benchmark-command">Minimal configuration and benchmark command<a class="headerlink" href="#minimal-configuration-and-benchmark-command" title="Permanent link">&para;</a></h2>
+<p>Copy <code>drivers/java/jms/configuration/jms-artemis.yaml</code> to <code>my-artemis-jms.yaml</code> and give it a distinct <code>name</code> (the shipped
+file uses <code>name: JMS</code>). It needs only the Artemis provider jar:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">JMS-Artemis</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nt">driver</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">jms</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nt">driverClass</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nt">connectionFactoryClassName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="nt">connectionFactoryConfigurationParam</span><span class="p">:</span><span class="w"> </span><span class="s">'tcp://localhost:61616'</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="nt">use20api</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</code></pre></div>
+<p>The shipped files all use <code>name: JMS</code>; set a distinct <code>name</code> per provider so that result files and the
+result's <code>driver</code> field identify the run.</p>
+<p>Host names to change: the shipped files use <code>localhost</code>. In the benchmark container use addresses
+reachable from the container; the regression configs in <code>e2e-tests/compose/drivers/jms-*.yaml</code> use the
+Compose service names <code>artemis</code>, <code>pulsar</code> and <code>kafka</code>. For Pulsar and Kafka, change the host in both the
+connection factory parameter and the delegate's keys.</p>
+<p>Run in local mode from the repository root or from <code>/benchmark</code> in the container:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>bin/benchmark<span class="w"> </span>--drivers<span class="w"> </span>my-artemis-jms.yaml<span class="w"> </span>-o<span class="w"> </span>jms-artemis.json<span class="w"> </span>workloads/1-topic-1-partition-1kb.yaml
+</code></pre></div>
+<p>This workload runs for 15 minutes at 50,000 messages/s; copy it and lower <code>producerRate</code> and
+<code>testDurationMinutes</code> for a quick check (see <a href="../../guides/workloads/">Workloads</a>). For remote workers,
+see <a href="../../getting-started/distributed-runs/">Distributed runs</a>; for an existing cluster, see
+<a href="../../getting-started/using-your-broker/">Using your broker</a>.</p>
+<h2 id="configuration-reference">Configuration reference<a class="headerlink" href="#configuration-reference" title="Permanent link">&para;</a></h2>
+<p>Keys read by the JMS driver (<code>io.github.mihkels.omb.driver.jms.config.JMSConfig</code>). Unknown keys are
+ignored by the JMS driver and passed on to the delegate, which reads the same file.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>string</td>
+<td>required</td>
+<td>Used in the result file name and the result's <code>driver</code> field.</td>
+</tr>
+<tr>
+<td><code>driverClass</code></td>
+<td>string</td>
+<td>required</td>
+<td><code>io.github.mihkels.omb.driver.jms.JMSBenchmarkDriver</code></td>
+</tr>
+<tr>
+<td><code>connectionFactoryClassName</code></td>
+<td>string</td>
+<td>required</td>
+<td>Provider's <code>javax.jms.ConnectionFactory</code> class. The default is a placeholder that fails.</td>
+</tr>
+<tr>
+<td><code>connectionFactoryConfigurationParam</code></td>
+<td>string</td>
+<td><code>""</code></td>
+<td>Passed to the factory. If the class has a <code>String</code> constructor, the value is passed as is (Artemis URL, Pulsar JMS JSON). Otherwise, if it has a <code>Properties</code> constructor, the value is parsed as a JSON object into <code>Properties</code> (Confluent).</td>
+</tr>
+<tr>
+<td><code>use20api</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td><code>true</code>: JMS 2.0 asynchronous send and shared durable subscriptions. <code>false</code>: JMS 1.1 synchronous send and non-durable consumers. See <a href="#semantics">Semantics</a>.</td>
+</tr>
+<tr>
+<td><code>sendWithTransactions</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Send each message in its own transacted session and commit it. See <a href="#transactions">Transactions</a>.</td>
+</tr>
+<tr>
+<td><code>messageSelector</code></td>
+<td>string</td>
+<td>none</td>
+<td>JMS message selector applied to every consumer. See <a href="#selectors-and-message-properties">Selectors</a>.</td>
+</tr>
+<tr>
+<td><code>properties</code></td>
+<td>list of <code>{name, value}</code></td>
+<td><code>[]</code></td>
+<td>String properties set on every message.</td>
+</tr>
+<tr>
+<td><code>delegateForAdminOperationsClassName</code></td>
+<td>string</td>
+<td>none</td>
+<td><code>BenchmarkDriver</code> class used for topic creation and the topic prefix, for example <code>io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver</code>.</td>
+</tr>
+<tr>
+<td><code>topicNamePrefix</code></td>
+<td>string</td>
+<td><code>""</code></td>
+<td>Topic prefix when there is no delegate.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Note:</strong> With no delegate and the default empty <code>topicNamePrefix</code>, topic names start with a hyphen
+(<code>-0000000-&lt;random&gt;</code>). Set <code>topicNamePrefix</code>, for example to <code>test-topic</code>.</p>
+</blockquote>
+<p>Provider-specific settings go into <code>connectionFactoryConfigurationParam</code> and are documented by the
+provider: <a href="https://activemq.apache.org/components/artemis/documentation/latest/using-jms.html">Artemis JMS client</a>,
+<a href="https://github.com/datastax/pulsar-jms">Pulsar JMS (DataStax Starlight for JMS)</a> and
+<a href="https://docs.confluent.io/platform/current/clients/kafka-jms-client/overview.html">Confluent JMS client</a>.</p>
+<p><code>connectionFactoryConfigurationParam</code> must not contain <code>file:</code> references, <code>${...}</code> placeholders or
+the <code>JndiLoginModule</code> / <code>LdapLoginModule</code> JAAS modules; the driver refuses them before any client
+starts. They would let a driver config read files on the worker host and send them to a broker, for
+example through Pulsar JMS <code>authParams: file:...</code> or the config providers of the older kafka-clients
+that Confluent's JMS jar bundles. Give tokens and credentials inline.</p>
+<h3 id="shipped-configurations">Shipped configurations<a class="headerlink" href="#shipped-configurations" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Provider</th>
+<th><code>use20api</code></th>
+<th>Transactions</th>
+<th>Delegate</th>
+<th>Notes</th>
+<th>Regression case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jms-artemis.yaml</code></td>
+<td>Artemis</td>
+<td><code>true</code></td>
+<td>no</td>
+<td>none</td>
+<td></td>
+<td><code>jms-artemis-contract</code></td>
+</tr>
+<tr>
+<td><code>jms-artemis-transactions.yaml</code></td>
+<td>Artemis</td>
+<td><code>true</code></td>
+<td>yes</td>
+<td>none</td>
+<td>The regression config uses <code>use20api: false</code> (synchronous transacted send)</td>
+<td><code>jms-artemis-transactions</code></td>
+</tr>
+<tr>
+<td><code>jms-pulsar.yaml</code></td>
+<td>Pulsar JMS</td>
+<td><code>true</code></td>
+<td>no</td>
+<td>Pulsar</td>
+<td></td>
+<td><code>jms-pulsar-contract</code></td>
+</tr>
+<tr>
+<td><code>jms-pulsar-selectors.yaml</code></td>
+<td>Pulsar JMS</td>
+<td><code>true</code></td>
+<td>no</td>
+<td>Pulsar</td>
+<td>Property <code>foo=bar</code>, selector <code>foo = 'bar'</code>, client-side emulation</td>
+<td><code>jms-pulsar-selectors</code></td>
+</tr>
+<tr>
+<td><code>jms-pulsar-transactions.yaml</code></td>
+<td>Pulsar JMS</td>
+<td><code>true</code></td>
+<td>yes</td>
+<td>Pulsar</td>
+<td><code>enableTransaction: true</code>; needs Pulsar transactions on the broker</td>
+<td><code>jms-pulsar-transactions</code></td>
+</tr>
+<tr>
+<td><code>jms-kafka.yaml</code></td>
+<td>Confluent Kafka JMS</td>
+<td><code>false</code></td>
+<td>no</td>
+<td>Kafka</td>
+<td><code>replicationFactor: 3</code>, <code>min.insync.replicas=2</code>; needs three brokers</td>
+<td><code>jms-kafka-contract</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="providers">Providers<a class="headerlink" href="#providers" title="Permanent link">&para;</a></h2>
+<h3 id="apache-activemq-artemis">Apache ActiveMQ Artemis<a class="headerlink" href="#apache-activemq-artemis" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Provider jar: <code>org.apache.artemis:artemis-jms-client-all</code> (2.57.0 is tested), from
+  <a href="https://repo1.maven.org/maven2/org/apache/artemis/artemis-jms-client-all/2.57.0/">Maven Central</a>. The
+  sha256 is pinned as <code>jms-artemis</code> in
+  <a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/artifacts.txt"><code>e2e-tests/compose/artifacts.txt</code></a>.</li>
+<li>Connection factory: <code>org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory</code>, parameter the
+  broker URL, for example <code>tcp://localhost:61616</code>. Credentials and other options can be added as URL
+  parameters.</li>
+<li>No delegate: Artemis creates addresses on first use with its default address settings.</li>
+<li>Test broker: <code>apache/artemis:2.57.0</code> with <code>ANONYMOUS_LOGIN=true</code>, as in
+  <a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/artemis.yaml"><code>e2e-tests/compose/stacks/artemis.yaml</code></a>;
+  see the <a href="../artemis/#prerequisites-and-broker-setup">Artemis driver page</a> for a <code>docker run</code> command.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>drivers/driver-jms/ext
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>curl<span class="w"> </span>-fsSL<span class="w"> </span>-o<span class="w"> </span>drivers/driver-jms/ext/artemis-jms-client-all-2.57.0.jar<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>https://repo1.maven.org/maven2/org/apache/artemis/artemis-jms-client-all/2.57.0/artemis-jms-client-all-2.57.0.jar
+</code></pre></div>
+<p>In a source checkout, use <code>drivers/java/jms/target/omb-plugin/ext</code> as the target directory.</p>
+<h3 id="apache-pulsar">Apache Pulsar<a class="headerlink" href="#apache-pulsar" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Provider jar: <code>com.datastax.oss:pulsar-jms-all</code> <strong>6.0.11</strong> (DataStax Starlight for JMS), from
+  <a href="https://repo1.maven.org/maven2/com/datastax/oss/pulsar-jms-all/6.0.11/">Maven Central</a>, pinned as
+  <code>jms-pulsar</code> in <code>artifacts.txt</code>. <code>drivers/java/jms/package-pulsar.sh</code> adds it to the distribution tarball.</li>
+<li>Why 6.0.11: it is the newest release that implements <code>javax.jms</code>. Releases 7.x and later implement
+  <code>jakarta.jms</code> and cannot be loaded by this driver. Older releases such as 1.2.2 bundle an unshaded
+  Pulsar 2.8 client, which cannot reach the transaction coordinator of a Pulsar 4 broker and whose
+  classes collide with the Pulsar plugin.</li>
+<li>Connection factory: <code>com.datastax.oss.pulsar.jms.PulsarConnectionFactory</code>, parameter a JSON object with
+  at least <code>brokerServiceUrl</code> and <code>webServiceUrl</code>.</li>
+<li>Delegate: <code>io.github.mihkels.omb.driver.pulsar.PulsarBenchmarkDriver</code> (requires the <code>driver-pulsar</code>
+  and Pulsar client jars in <code>drivers/driver-jms/ext/</code>, which <code>package-pulsar.sh</code> copies automatically)
+  reads the <code>client</code> and <code>producer</code> sections of the same file (see the <a href="../pulsar/">Pulsar driver</a>).
+  It creates a namespace <code>public/default-&lt;random&gt;</code> per run through the admin URL <code>client.httpUrl</code>, and
+  the JMS producers and consumers use topics in it.</li>
+<li><code>client.clusterName</code> is <code>local</code> in the shipped files; the Pulsar standalone broker and the regression
+  configs use <code>standalone</code>. The value matters only if the delegate has to create the tenant.</li>
+<li>Tested broker: Pulsar 4.0.6 standalone from
+  <a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/stacks/pulsar.yaml"><code>e2e-tests/compose/stacks/pulsar.yaml</code></a>,
+  which also enables <code>transactionCoordinatorEnabled</code> and <code>systemTopicEnabled</code> for the transactions case.</li>
+</ul>
+<h3 id="apache-kafka-confluent-jms-client">Apache Kafka (Confluent JMS client)<a class="headerlink" href="#apache-kafka-confluent-jms-client" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Provider jar: Confluent <code>kafka-jms-client</code>. Its license does not allow redistribution, so the project
+  does not download it; you build a fat jar yourself.</li>
+<li>Connection factory: <code>io.confluent.kafka.jms.KafkaConnectionFactory</code>. It has a <code>Properties</code> constructor,
+  so <code>connectionFactoryConfigurationParam</code> is a JSON object of Kafka and JMS client properties, for
+  example <code>bootstrap.servers</code>, <code>client.id</code>, <code>group.id</code> and <code>allow.out.of.order.acknowledge</code>.</li>
+<li><code>use20api: false</code>: the Confluent client does not support the JMS 2.0 shared durable consumers or
+  durable subscribers used by the driver, so consumers are plain <code>createConsumer</code> consumers, and the
+  consumer group is <code>group.id</code> from the connection factory parameter, not the benchmark subscription
+  name.</li>
+<li>Delegate: <code>io.github.mihkels.omb.driver.kafka.KafkaBenchmarkDriver</code> (requires the <code>driver-kafka</code>
+  and Kafka client jars in <code>drivers/driver-jms/ext/</code>, copied automatically by <code>package-kafka.sh</code>)
+  reads <code>replicationFactor</code>, <code>topicConfig</code>, <code>commonConfig</code>, <code>producerConfig</code> and <code>consumerConfig</code> from
+  the same file (see the <a href="../kafka/#configuration-reference">Kafka driver</a>). All four property blocks must
+  be present.</li>
+<li>Tested broker: <code>apache/kafka:4.4.0</code> from the <code>kafka</code> Compose stack, with <code>replicationFactor: 1</code>.</li>
+</ul>
+<p>Build the fat jar:</p>
+<ol>
+<li>Follow Confluent's
+   <a href="https://docs.confluent.io/platform/current/clients/kafka-jms-client/installation.html#appendix-1">installation instructions, Appendix 1</a>.</li>
+<li>Create a directory, for example <code>mkdir kafka-jms-client</code>, and in it create the <code>pom.xml</code> from the
+   appendix.</li>
+<li>In that <code>pom.xml</code>, change the repository URL <code>http://packages.confluent.io/maven/</code> to
+   <code>https://packages.confluent.io/maven/</code>. Maven blocks plain HTTP repositories.</li>
+<li>Run <code>mvn clean package</code>. The fat jar is in <code>target/</code>, for example
+   <code>target/kafka-jms-client-fat-6.2.1.jar</code>.</li>
+</ol>
+<p>Add it to the distribution tarball, giving an absolute or relative path to the jar:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>package/build-dist.sh
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>bash<span class="w"> </span>drivers/java/jms/package-kafka.sh<span class="w"> </span>/path/to/kafka-jms-client-fat-6.2.1.jar
+</code></pre></div>
+<p>Or copy the jar into the <code>ext/</code> directory of an installed distribution or container, as for Artemis.</p>
+<h2 id="semantics">Semantics<a class="headerlink" href="#semantics" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Benchmark concept</th>
+<th>Implementation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Topic</td>
+<td>JMS <code>Topic</code> named <code>&lt;prefix&gt;-&lt;7-digit index&gt;-&lt;random suffix&gt;</code>; created by the delegate, or by the broker on first use</td>
+</tr>
+<tr>
+<td>Partitions</td>
+<td>Passed to the delegate's <code>createTopic</code>; without a delegate they have no effect</td>
+</tr>
+<tr>
+<td>Producer</td>
+<td><code>MessageProducer</code> on its own session of one shared connection; messages are <code>BytesMessage</code>s with the provider's default delivery mode (persistent)</td>
+</tr>
+<tr>
+<td>Key</td>
+<td>Set as the <code>JMSXGroupID</code> string property (message groups, where the provider supports them)</td>
+</tr>
+<tr>
+<td>Subscription</td>
+<td><code>use20api: true</code>: shared durable subscription named after the benchmark subscription. <code>use20api: false</code>: a non-durable consumer; the subscription name is not used</td>
+</tr>
+<tr>
+<td>Consumer</td>
+<td>One connection and one <code>AUTO_ACKNOWLEDGE</code> session per consumer, with a <code>MessageListener</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Producing.</strong> With <code>use20api: true</code>, the driver sends with a JMS 2.0 <code>CompletionListener</code>, and a message
+counts as published when the provider confirms it. With <code>use20api: false</code>, <code>send</code> blocks until the
+provider returns, so each producer has one message in flight and the publish rate is limited by the send
+round trip. Closing a non-transactional producer fails any sends still unconfirmed and rejects new sends.
+Closing from its provider completion callback is rejected; retry after the callback returns.</p>
+<p><strong>Consuming.</strong> The listener copies the body (<code>getBody(byte[].class)</code> in 2.0 mode, <code>BytesMessage.readBytes</code>
+in 1.1 mode), calls the benchmark callback and then <code>acknowledge()</code>. In an <code>AUTO_ACKNOWLEDGE</code> session the
+provider acknowledges when the listener returns. Delivery is at-least-once.</p>
+<p>With <code>use20api: false</code>, every consumer is its own non-shared, non-durable subscriber (on Artemis, each
+one receives every message), so a benchmark subscription can have only one consumer: the driver rejects a
+second consumer on the same topic and subscription with an error asking for <code>consumerPerSubscription: 1</code>
+or <code>use20api: true</code>. The check runs per worker, so consumers of one subscription that the coordinator
+splits across distributed workers are not caught. Several subscriptions on a topic are still allowed;
+with the Confluent client they all share the <code>group.id</code> partitions instead of each receiving every
+message.</p>
+<p><strong>End-to-end latency.</strong> The producer sets the long property <code>E2EStartMillis</code> to its wall clock just
+before sending; the consumer reports latency as its wall clock minus that value. Cross-host latency
+depends on clock synchronization.</p>
+<p><strong>Backlog.</strong> The worker pauses consumers inside the listener callback (see
+<a href="../../methodology/latency-and-backlog/">Latency and backlog</a>). Non-durable consumers in 1.1 mode can only
+build a backlog in the provider's consumer buffer.</p>
+<p><strong>Cleanup.</strong> At the end of a run the worker closes producer and consumer handles, then the driver
+closes its shared producer connection, the connection factory (if it is <code>AutoCloseable</code>) and the
+delegate. Initialization and creation failures also close partially opened resources. Topics, durable
+subscriptions and delegate-created namespaces are not deleted.</p>
+<h3 id="selectors-and-message-properties">Selectors and message properties<a class="headerlink" href="#selectors-and-message-properties" title="Permanent link">&para;</a></h3>
+<p><code>properties</code> adds fixed string properties to every message, and <code>messageSelector</code> sets a JMS selector on
+every consumer. <code>jms-pulsar-selectors.yaml</code> sets <code>foo=bar</code> and the selector <code>foo = 'bar'</code>, so every message
+matches; the run measures the cost of evaluating the selector, not of filtering. It also sets
+<code>jms.enableClientSideEmulation: true</code>, which makes the Pulsar JMS client evaluate selectors on the client.
+To measure filtering, send properties that only some consumers match; the driver has no option to vary
+properties per message.</p>
+<h3 id="transactions">Transactions<a class="headerlink" href="#transactions" title="Permanent link">&para;</a></h3>
+<p>With <code>sendWithTransactions: true</code>, every <code>sendAsync</code> opens a new transacted session and producer, sends
+one message, commits and closes them. Each transaction contains exactly one message, so the results
+measure per-message commit cost, not batched transactional throughput. With <code>use20api: true</code>, the commit
+happens after the asynchronous send completes; with <code>use20api: false</code>, send and commit are synchronous.
+Consumers are not transacted. Cancelling a transactional send or closing its producer settles the send
+future and closes its per-send producer and session; new sends after close fail. A late provider
+acknowledgement cannot restart or commit that send. Cancellation does not guarantee that the broker did
+not receive the message.</p>
+<p>For Pulsar, also set <code>"enableTransaction": "true"</code> in the connection factory parameter and enable the
+transaction coordinator on the broker (<code>transactionCoordinatorEnabled=true</code>, <code>systemTopicEnabled=true</code>).
+Artemis supports transacted sessions without broker changes.</p>
+<h2 id="tuning-examples">Tuning examples<a class="headerlink" href="#tuning-examples" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Asynchronous send.</strong> <code>use20api: true</code> allows several sends in flight per producer; compare it with
+  <code>false</code> only with the same provider.</li>
+<li><strong>Provider batching and flow control.</strong> Settings such as Pulsar JMS <code>producerConfig</code> (for example
+  <code>blockIfQueueFull</code>, <code>batchingMaxPublishDelayMicros</code>) or Artemis URL parameters (for example
+  <code>confirmationWindowSize</code>, <code>consumerWindowSize</code>) go into <code>connectionFactoryConfigurationParam</code>. See the
+  provider documentation.</li>
+<li><strong>Delegate settings.</strong> The Pulsar <code>client.persistence</code> quorum settings and the Kafka <code>topicConfig</code>
+  apply to the topics the delegate creates.</li>
+</ul>
+<p>Comparisons between a JMS provider and the broker's native driver also measure the JMS client layer; see
+<a href="../../methodology/fair-comparisons/">Fair comparisons</a>.</p>
+<h2 id="troubleshooting-and-verification">Troubleshooting and verification<a class="headerlink" href="#troubleshooting-and-verification" title="Permanent link">&para;</a></h2>
+<p>The regression suite has a lane per provider. The Artemis and Pulsar provider jars are downloaded and
+sha256-checked automatically and mounted into <code>/benchmark/drivers/driver-jms/ext</code>. For the Kafka lane, put
+your fat jar in <code>e2e-tests/compose/jms-providers/kafka/</code> or pass it with <code>--kafka-jms-jar</code>; without it the
+lane is reported as <code>blocked</code> and the run fails.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>e2e-tests/compose/run-e2e.sh<span class="w"> </span>--stacks<span class="w"> </span>jms-artemis
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>e2e-tests/compose/run-e2e.sh<span class="w"> </span>--stacks<span class="w"> </span>jms-pulsar
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>e2e-tests/compose/run-e2e.sh<span class="w"> </span>--stacks<span class="w"> </span>jms-kafka<span class="w"> </span>--kafka-jms-jar<span class="w"> </span>/path/to/kafka-jms-client-fat-6.2.1.jar
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>e2e-tests/compose/run-e2e.sh<span class="w"> </span>--cases<span class="w"> </span>jms-pulsar-selectors
+</code></pre></div>
+<p>A passing case is a functional check at a low rate, not a performance result. See the
+<a href="https://github.com/mihkels/open-messaging-benchmark/blob/main/e2e-tests/compose/README.md">Compose regression suite README</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause and fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ClassNotFoundException</code> for the connection factory class</td>
+<td>The provider jar is not in the plugin's <code>ext/</code> directory on this host, or the process was started before it was added.</td>
+</tr>
+<tr>
+<td><code>ClassNotFoundException</code> or <code>NoClassDefFoundError</code> for <code>jakarta.jms.*</code></td>
+<td>The provider implements <code>jakarta.jms</code> (for example <code>pulsar-jms-all</code> 7.x). Use a <code>javax.jms</code> release.</td>
+</tr>
+<tr>
+<td><code>Cannot find a suitable constructor</code></td>
+<td>The factory has neither a <code>String</code> nor a <code>Properties</code> constructor.</td>
+</tr>
+<tr>
+<td><code>Cannot initialize JMS benchmark driver</code></td>
+<td>Inspect the cause: the provider or delegate plugin may be missing, its settings invalid, or the connection unable to start.</td>
+</tr>
+<tr>
+<td><code>ClassNotFoundException</code> or <code>NoClassDefFoundError</code> for a delegate</td>
+<td>Copy the admin delegate driver jar and its broker client jars into <code>drivers/driver-jms/ext/</code> (run <code>package-pulsar.sh</code> or <code>package-kafka.sh</code>).</td>
+</tr>
+<tr>
+<td>Plugin fails to load with conflicting classes</td>
+<td>The provider jar in <code>ext/</code> bundles libraries that conflict with <code>lib/</code> or the delegate jars, for example an unshaded Pulsar client.</td>
+</tr>
+<tr>
+<td>Pulsar transacted sends fail</td>
+<td>Transactions are not enabled on the broker or <code>enableTransaction</code> is missing in the factory parameter.</td>
+</tr>
+<tr>
+<td>Kafka JMS lane reported as <code>blocked</code></td>
+<td>The fat jar was not supplied.</td>
+</tr>
+<tr>
+<td>Topic names start with <code>-</code></td>
+<td>No delegate and no <code>topicNamePrefix</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>See also <a href="../../guides/troubleshooting/">Troubleshooting</a>.</p>
+<p>Source and configuration files:</p>
+<ul>
+<li>Driver source: <a href="https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms/src/main/java/io/github/mihkels/omb/driver/jms"><code>drivers/java/jms/src/main/java</code></a></li>
+<li>Shipped configurations: <a href="https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms/configuration"><code>drivers/java/jms/configuration/</code></a></li>
+<li>Packaging scripts: <a href="https://github.com/mihkels/open-messaging-benchmark/tree/main/drivers/java/jms"><code>drivers/java/jms/</code></a></li>
+<li>Regression driver configs: <a href="https://github.com/mihkels/open-messaging-benchmark/tree/main/e2e-tests/compose/drivers"><code>e2e-tests/compose/drivers/</code></a></li>
+<li>Related drivers: <a href="../artemis/">Apache ActiveMQ Artemis</a>, <a href="../kafka/">Kafka</a>, <a href="../pulsar/">Pulsar</a></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+  
+
+
+
+  <form class="md-feedback" name="feedback" hidden>
+    <fieldset>
+      <legend class="md-feedback__title">
+        Was this page helpful?
+      </legend>
+      <div class="md-feedback__inner">
+        <div class="md-feedback__list">
+          
+            <button class="md-feedback__icon md-icon" type="submit" title="This page was helpful" data-md-value="1">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 9v12H1V9zm4 12a2 2 0 0 1-2-2V9c0-.55.22-1.05.59-1.41L14.17 1l1.06 1.06c.27.27.44.64.44 1.05l-.03.32L14.69 8H21a2 2 0 0 1 2 2v2c0 .26-.05.5-.14.73l-3.02 7.05C19.54 20.5 18.83 21 18 21zm0-2h9.03L21 12v-2h-8.79l1.13-5.32L9 9.03z"/></svg>
+            </button>
+          
+            <button class="md-feedback__icon md-icon" type="submit" title="This page could be improved" data-md-value="0">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 15V3h4v12zM15 3a2 2 0 0 1 2 2v10c0 .55-.22 1.05-.59 1.41L9.83 23l-1.06-1.06c-.27-.27-.44-.64-.44-1.06l.03-.31.95-4.57H3a2 2 0 0 1-2-2v-2c0-.26.05-.5.14-.73l3.02-7.05C4.46 3.5 5.17 3 6 3zm0 2H5.97L3 12v2h8.78l-1.13 5.32L15 14.97z"/></svg>
+            </button>
+          
+        </div>
+        <div class="md-feedback__note">
+          
+            <div data-md-value="1" hidden>
+              
+              
+                
+              
+              
+              
+                
+                
+              
+              Thanks for your feedback!
+            </div>
+          
+            <div data-md-value="0" hidden>
+              
+              
+                
+              
+              
+              
+                
+                
+              
+              Thanks for your feedback! Help us improve this page by <a href="https://github.com/mihkels/open-messaging-benchmark/issues/new?title=[Docs]+JMS&body=Page:+/drivers/jms/" target="_blank" rel="noopener">opening an issue</a>.
+
+            </div>
+          
+        </div>
+      </div>
+    </fieldset>
+  </form>
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../mqtt5/" class="md-footer__link md-footer__link--prev" aria-label="Previous: MQTT 5">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                MQTT 5
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../nats/" class="md-footer__link md-footer__link--next" aria-label="Next: NATS JetStream">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                NATS JetStream
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Licensed under the Apache License, Version 2.0 &middot; <a href="#__consent">Change cookie settings</a>
+
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+      <div class="md-consent" data-md-component="consent" id="__consent" hidden>
+        <div class="md-consent__overlay"></div>
+        <aside class="md-consent__inner">
+          <form class="md-consent__form md-grid md-typeset" name="consent">
+            
+
+
+
+<h4>Cookie consent</h4>
+<p>We use cookies to measure how the documentation is used, which pages help and where people get stuck. With your consent, you help us make the docs better.
+</p>
+<input class="md-toggle" type="checkbox" id="__settings" >
+<div class="md-consent__settings">
+  <ul class="task-list">
+    
+    
+      
+        
+  
+  
+    
+    
+  
+  <li class="task-list-item">
+    <label class="task-list-control">
+      <input type="checkbox" name="analytics" checked>
+      <span class="task-list-indicator"></span>
+      Google Analytics
+    </label>
+  </li>
+
+      
+    
+    
+      
+        
+  
+  
+    
+    
+  
+  <li class="task-list-item">
+    <label class="task-list-control">
+      <input type="checkbox" name="github" checked>
+      <span class="task-list-indicator"></span>
+      GitHub
+    </label>
+  </li>
+
+      
+    
+    
+  </ul>
+</div>
+<div class="md-consent__controls">
+  
+    
+      <button class="md-button md-button--primary">Accept</button>
+    
+    
+    
+  
+    
+    
+      <button type="reset" class="md-button md-button--primary">Reject</button>
+    
+    
+  
+    
+    
+    
+      <label class="md-button" for="__settings">Manage settings</label>
+    
+  
+</div>
+          </form>
+        </aside>
+      </div>
+      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout(function(){document.querySelector("[data-md-component=consent]").hidden=!1},250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map(function(e){return[e,!0]}))),location.hash="",location.reload()})</script>
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["navigation.tabs","navigation.sections","navigation.top","navigation.indexes","navigation.footer","search.suggest","search.highlight","content.code.copy","content.action.edit","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"default":"latest","provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../assets/javascripts/site.js"></script>
+      
+    
+  </body>
+</html>

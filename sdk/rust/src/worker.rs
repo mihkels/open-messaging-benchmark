@@ -44,6 +44,8 @@ const DEFAULT_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_RESOURCE_CLOSE_TIMEOUT: Duration = Duration::from_secs(45);
 const DEFAULT_PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 const GATE_SLOTS: usize = 16;
+// Closing one client can wait for its poll interval, so clients close on up to this many threads
+const CLOSE_THREADS: usize = 64;
 
 /// Errors returned by [`Worker`] methods and mapped to `ErrorResponse` (`SEM-ERR-01`..`SEM-ERR-05`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -984,17 +986,7 @@ impl Worker {
         let close_done = Arc::new((Mutex::new(None::<Vec<String>>), Condvar::new()));
         let close_done_bg = close_done.clone();
         let _ = thread::Builder::new().name("driver-close".into()).spawn(move || {
-            let mut errs = Vec::new();
-            for p in producers {
-                if let Err(e) = p.handle.close() {
-                    errs.push(e.to_string());
-                }
-            }
-            for c in consumers {
-                if let Err(e) = c.close() {
-                    errs.push(e.to_string());
-                }
-            }
+            let mut errs = close_clients(producers, consumers);
             if let Err(e) = driver.close() {
                 errs.push(e.to_string());
             }
@@ -1047,6 +1039,40 @@ impl Worker {
         }
         Ok(())
     }
+}
+
+/// Closes and drops every client in parallel and returns the close errors.
+fn close_clients(producers: Vec<ProducerEntry>, consumers: Vec<Box<dyn Consumer>>) -> Vec<String> {
+    enum Client {
+        Producer(ProducerEntry),
+        Consumer(Box<dyn Consumer>),
+    }
+    let clients: Vec<Client> =
+        producers.into_iter().map(Client::Producer).chain(consumers.into_iter().map(Client::Consumer)).collect();
+    let extra_threads = clients.len().min(CLOSE_THREADS).saturating_sub(1);
+    let queue = Mutex::new(clients.into_iter());
+    let errors = Mutex::new(Vec::new());
+    let close_all = || {
+        loop {
+            // A statement of its own, so the lock is released before the close
+            let Some(client) = lock(&queue).next() else { break };
+            let result = match &client {
+                Client::Producer(p) => p.handle.close(),
+                Client::Consumer(c) => c.close(),
+            };
+            if let Err(e) = result {
+                lock(&errors).push(e.to_string());
+            }
+        }
+    };
+    thread::scope(|scope| {
+        for _ in 0..extra_threads {
+            // A thread that cannot start leaves its share to the others and to this thread
+            let _ = thread::Builder::new().name("client-close".into()).spawn_scoped(scope, close_all);
+        }
+        close_all();
+    });
+    errors.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
 #[allow(clippy::too_many_arguments)]

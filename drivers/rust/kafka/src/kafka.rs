@@ -56,10 +56,10 @@ pub const TOPIC_PREFIX: &str = "test-topic";
 const SETUP_TIMEOUT: Duration = Duration::from_secs(60);
 // One offset lookup of the poll thread; short, because stop is checked only between lookups and
 // the SDK closes consumers within 45 s. A lookup that fails is retried every RETRY_INTERVAL.
-// shortcut: the SDK closes consumers one after another, so with a broker gone N consumers can take N x 5 s; stop them together if a worker runs more than a handful
+// shortcut: the SDK closes 64 clients at a time, so with a broker gone N consumers can take N / 64 x 5 s; stop them together if a worker runs more than about 500
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 // Short, because close runs after the SDK sealed the callback gate: results no longer count, and the
-// SDK closes producers one by one within its 45 s resource close limit
+// SDK closes 64 clients at a time within its 45 s resource close limit
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 // Below the SDK's 10 s wait for producer tasks at stop-all, like Java's max.block.ms, so a stalled
 // broker turns into send errors instead of a producer task that never exits

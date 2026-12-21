@@ -55,7 +55,7 @@ before Maven resource filtering:
 
 ```yaml
 descriptorVersion: 2
-id: loopback
+id: example-loopback
 version: ${project.version}
 protocolVersion: 1
 command:
@@ -192,19 +192,23 @@ OMB_PLUGIN_PATH="$PWD/examples/external-driver-plugin/target/omb-plugin" \
   -o loopback-result.json e2e-tests/compose/workloads/contract.yaml
 ```
 
-`loopback.yaml` selects the `loopback` bundle and names its `BenchmarkDriver` class:
+`loopback.yaml` selects the `example-loopback` bundle and names its `BenchmarkDriver` class:
 
 ```yaml
 name: Loopback
-driver: loopback
+driver: example-loopback
 driverClass: com.example.omb.loopback.LoopbackBenchmarkDriver
 ```
 
 ### Getting `sdk-java` from Maven Central
 
-Releases that change `sdk-java` are published to Maven Central together with their parent POMs,
-`worker-protocol`, and `metrics-otlp`; see [Maven Central](releasing.md#maven-central). A plugin
-built against such a version needs no local build of the benchmark:
+No release is on Maven Central yet: [publishing](releasing.md#maven-central) is prepared but not
+enabled. Until then, run `package/build-dist.sh --sdk-only` on the release tag, which installs
+`sdk-java`, `worker-protocol`, `metrics-otlp` and their parent POMs into your local Maven repository.
+
+Once publishing is enabled, releases that change `sdk-java` will be on Maven Central, and a plugin
+built against such a version will need no local build of the benchmark. The dependency is the same
+either way:
 
 ```xml
 <dependency>
@@ -214,11 +218,8 @@ built against such a version needs no local build of the benchmark:
 </dependency>
 ```
 
-Check [the Central listing](https://central.sonatype.com/artifact/io.github.mihkels.omb/sdk-java)
-for the published versions. A release that did not change `sdk-java` is not on Central; use the
-closest earlier version, which has the same API, or run `package/build-dist.sh --sdk-only` on the
-tag (`mvn install` up to 0.6.0). Up to 0.6.0 the groupId and Java packages were
-`io.openmessaging.benchmark`; those versions are not on Central.
+Up to 0.6.0 the groupId and Java packages were `io.openmessaging.benchmark`, and `mvn install` on the
+tag installs them. Those versions will not be on Central.
 
 ### Migrating from descriptor v1
 

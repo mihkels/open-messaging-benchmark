@@ -147,6 +147,72 @@ copy_bundle_common() {
     fi
 }
 
+# copy_licenses <source dir> <target dir>: copies the license texts of one dependency, including those
+# of C sources it bundles, keeping their relative paths
+copy_licenses() {
+    local src="$1" dest="$2" file
+    (cd "$src" && find . -maxdepth 3 -type f \
+        \( -iname 'licen[sc]e*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \)) |
+        while IFS= read -r file; do
+            mkdir -p "$dest/$(dirname "$file")"
+            cp "$src/$file" "$dest/$file"
+        done
+}
+
+# The binaries link their dependencies statically, so every bundle carries this project's license and
+# the license texts of the linked code
+licenses_kafka_rs() {
+    local licenses="$1/licenses" sysroot name version license src
+    local tree_args=(tree --locked --edges normal --prefix none --manifest-path drivers/rust/kafka/Cargo.toml)
+    [[ -n "$rust_target" ]] && tree_args+=(--target "$rust_target")
+    mkdir -p "$licenses"
+    cp LICENSE "$1/LICENSE"
+    # Path dependencies are this project's own code; "(*)" marks a repeated line
+    cargo "${tree_args[@]}" --format '{p}|{l}' | sed -e 's/ (\*)$//' -e 's/ (proc-macro)|/|/' |
+        grep -v ' (/' | sort -u > "$licenses/DEPENDENCIES.txt"
+    while IFS='|' read -r name license; do
+        version=${name#* v}
+        name=${name%% *}
+        src=$(find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -mindepth 2 -maxdepth 2 -type d \
+            -name "$name-$version" | head -n 1)
+        if [[ -z "$src" ]]; then
+            echo "No sources of $name $version ($license) to copy the license from" >&2
+            exit 1
+        fi
+        copy_licenses "$src" "$licenses/$name-$version"
+    done < "$licenses/DEPENDENCIES.txt"
+    # Notices of the Rust standard library; a toolchain without documentation does not have them
+    sysroot=$(rustc --print sysroot)
+    if [[ -f "$sysroot/share/doc/rust/COPYRIGHT-library.html" ]]; then
+        mkdir -p "$licenses/rust"
+        cp "$sysroot/share/doc/rust/COPYRIGHT-library.html" "$licenses/rust/"
+    fi
+    if ! compgen -G "$licenses/rdkafka-sys-*/librdkafka/LICENSE*" > /dev/null; then
+        echo "The kafka-rs bundle is missing the librdkafka license" >&2
+        exit 1
+    fi
+}
+
+licenses_nats_go() {
+    local licenses="$1/licenses" module version dir modules
+    mkdir -p "$licenses"
+    cp LICENSE "$1/LICENSE"
+    modules=$(cd drivers/go/nats && CGO_ENABLED=0 GOOS="$target_os" GOARCH="$target_arch" go list -deps \
+        -f '{{with .Module}}{{if .Version}}{{if not .Replace}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}{{end}}' \
+        ./cmd/omb-driver-nats-go | sort -u)
+    while read -r module version dir; do
+        echo "$module $version"
+        copy_licenses "$dir" "$licenses/${module//\//_}-$version"
+    done <<< "$modules" > "$licenses/DEPENDENCIES.txt"
+    # The Go runtime and standard library are linked in too
+    mkdir -p "$licenses/go"
+    cp "$(cd drivers/go/nats && go env GOROOT)/LICENSE" "$licenses/go/LICENSE"
+    if ! compgen -G "$licenses/github.com_nats-io_nats.go-*/LICENSE*" > /dev/null; then
+        echo "The nats-go bundle is missing the nats.go license" >&2
+        exit 1
+    fi
+}
+
 package_tarball() {
     local id="$1"
     if [[ "$write_tarball" != true ]]; then
@@ -184,6 +250,7 @@ build_kafka_rs() {
     copy_bundle_common "drivers/rust/kafka" "$bundle_dir"
     cp "$bin_path" "$bundle_dir/bin/omb-driver-kafka"
     chmod 0755 "$bundle_dir/bin/omb-driver-kafka"
+    licenses_kafka_rs "$bundle_dir"
     package_tarball "kafka-rs"
 }
 
@@ -198,6 +265,7 @@ build_nats_go() {
             go build -o "$abs_bundle_dir/bin/omb-driver-nats-go" ./cmd/omb-driver-nats-go
     )
     chmod 0755 "$bundle_dir/bin/omb-driver-nats-go"
+    licenses_nats_go "$bundle_dir"
     package_tarball "nats-go"
 }
 

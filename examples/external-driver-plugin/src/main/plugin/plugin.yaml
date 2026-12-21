@@ -13,7 +13,8 @@
 #
 
 descriptorVersion: 2
-id: loopback
+# Not "loopback": the distribution ships its own bundle with that id, and ids must be unique
+id: example-loopback
 version: ${project.version}
 protocolVersion: 1
 command:

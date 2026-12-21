@@ -13,5 +13,5 @@
 #
 
 name: Loopback
-driver: loopback
+driver: example-loopback
 driverClass: com.example.omb.loopback.LoopbackBenchmarkDriver

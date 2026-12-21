@@ -16,7 +16,7 @@
 //! process CPU load sampling (`SEM-LAT-01`..`SEM-LAT-11`, `SEM-STAT-01`..`SEM-STAT-04`).
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -43,6 +43,9 @@ pub const PARTITION_SIGNIFICANT_DIGITS: u8 = 1;
 pub const MAX_REBALANCES_PER_PERIOD: usize = 1_000;
 
 const LOCAL_WORKER_ID: &str = "local";
+// Producers and consumers share this many recording slots each. A slot holds several MB of
+// histograms, so one per client would run a worker with thousands of clients out of memory.
+const MAX_SLOTS: usize = 8;
 
 /// Locks a mutex, recovering the inner value if poisoned.
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -83,7 +86,7 @@ pub fn decode_histogram(encoded: &str) -> Result<Histogram<u64>, String> {
     Deserializer::new().deserialize(&mut bytes.as_slice()).map_err(|e| format!("Invalid HdrHistogram V2: {e}"))
 }
 
-/// Per-producer recording slot.
+/// Recording slot shared by some of the producers.
 pub struct ProducerRecord {
     pub sent: u64,
     pub errors: u64,
@@ -123,7 +126,7 @@ impl ProducerRecord {
     }
 }
 
-/// Per-consumer recording slot.
+/// Recording slot shared by some of the consumers.
 pub struct ConsumerRecord {
     pub received: u64,
     pub bytes: u64,
@@ -283,10 +286,22 @@ fn process_cpu_nanos() -> Option<i64> {
     None
 }
 
+/// The slot of the client numbered by `next`: a new one up to [`MAX_SLOTS`], then the existing ones in turn.
+fn assign_slot<T>(slots: &Mutex<Vec<Arc<Mutex<T>>>>, next: &AtomicUsize, create: fn() -> T) -> Arc<Mutex<T>> {
+    let mut slots = lock(slots);
+    let index = next.fetch_add(1, Ordering::Relaxed) % MAX_SLOTS;
+    if index >= slots.len() {
+        slots.push(Arc::new(Mutex::new(create())));
+    }
+    slots[index].clone()
+}
+
 /// Thread-safe statistics collector for one worker run.
 pub struct Stats {
     producers: Mutex<Vec<ProducerSlot>>,
     consumers: Mutex<Vec<ConsumerSlot>>,
+    next_producer: AtomicUsize,
+    next_consumer: AtomicUsize,
     probes_sent: AtomicU64,
     verified_sent: AtomicU64,
     delivered: AtomicU64,
@@ -303,6 +318,8 @@ impl Default for Stats {
         Self {
             producers: Mutex::new(Vec::new()),
             consumers: Mutex::new(Vec::new()),
+            next_producer: AtomicUsize::new(0),
+            next_consumer: AtomicUsize::new(0),
             probes_sent: AtomicU64::new(0),
             verified_sent: AtomicU64::new(0),
             delivered: AtomicU64::new(0),
@@ -318,15 +335,11 @@ impl Default for Stats {
 
 impl Stats {
     pub fn producer_slot(&self) -> ProducerSlot {
-        let slot = Arc::new(Mutex::new(ProducerRecord::new()));
-        lock(&self.producers).push(slot.clone());
-        slot
+        assign_slot(&self.producers, &self.next_producer, ProducerRecord::new)
     }
 
     pub fn consumer_slot(&self) -> ConsumerSlot {
-        let slot = Arc::new(Mutex::new(ConsumerRecord::new()));
-        lock(&self.consumers).push(slot.clone());
-        slot
+        assign_slot(&self.consumers, &self.next_consumer, ConsumerRecord::new)
     }
 
     pub fn record_probe(&self) {
@@ -556,8 +569,16 @@ impl Stats {
     /// Resets all counters, latencies, telemetry, and error state on clean `stop-all` (`SEM-STAT-05`).
     pub fn reset_all(&self) {
         self.reset_latencies();
-        lock(&self.producers).clear();
-        lock(&self.consumers).clear();
+        {
+            let mut producers = lock(&self.producers);
+            producers.clear();
+            self.next_producer.store(0, Ordering::Relaxed);
+        }
+        {
+            let mut consumers = lock(&self.consumers);
+            consumers.clear();
+            self.next_consumer.store(0, Ordering::Relaxed);
+        }
         self.probes_sent.store(0, Ordering::Relaxed);
         self.verified_sent.store(0, Ordering::Relaxed);
         self.delivered.store(0, Ordering::Relaxed);

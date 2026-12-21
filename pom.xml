@@ -89,7 +89,7 @@
         <!-- Not tracked by Dependabot (it is not a dependency coordinate): bump by hand alongside Spotless -->
         <google-java-format.version>2.0.0</google-java-format.version>
         <sonar.plugin.version>5.9.0.7382</sonar.plugin.version>
-        <errorprone.version>2.53.0</errorprone.version>
+        <errorprone.version>2.54.0</errorprone.version>
         <nullaway.version>0.14.4</nullaway.version>
         <!--
             Error Prone runs its default checks plus NullAway and a set of checks promoted to ERROR because they
@@ -103,7 +103,7 @@
         -->
         <errorprone.args>-XepDisableWarningsInGeneratedCode -XepExcludedPaths:.*/target/generated-(test-)?sources/.* -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:AcknowledgeRestrictiveAnnotations=true -XepOpt:NullAway:CustomInitializerAnnotations=org.openjdk.jmh.annotations.Setup -XepOpt:NullAway:KnownInitializers=io.github.mihkels.omb.driver.BenchmarkDriver.initialize -XepOpt:NullAway:JSpecifyMode=true -Xep:BadImport:ERROR -Xep:BooleanLiteral:ERROR -Xep:BoxingComparator:ERROR -Xep:CanonicalDuration:ERROR -Xep:CatchAndPrintStackTrace:ERROR -Xep:DefaultCharset:ERROR -Xep:EmptyBlockTag:ERROR -Xep:EqualsGetClass:ERROR -Xep:FieldCanBeLocal:ERROR -Xep:InconsistentCapitalization:ERROR -Xep:JavaTimeDefaultTimeZone:ERROR -Xep:MissingOverride:ERROR -Xep:OperatorPrecedence:ERROR -Xep:StreamResourceLeak:ERROR -Xep:StringCaseLocaleUsage:ERROR -Xep:UndefinedEquals:ERROR -Xep:UnnamedVariable:ERROR -Xep:UnnecessaryParentheses:ERROR -Xep:UnusedException:ERROR -Xep:UnusedMethod:ERROR -Xep:UnusedVariable:ERROR</errorprone.args>
         <errorprone.mainArgs>-Xep:InterruptedExceptionSwallowed:ERROR</errorprone.mainArgs>
-        <pitest.plugin.version>1.30.2</pitest.plugin.version>
+        <pitest.plugin.version>1.31.0</pitest.plugin.version>
         <pitest.junit5.plugin.version>1.2.3</pitest.junit5.plugin.version>
         <!-- PIT worker threads for the opt-in mutation profile; override with -Dpitest.threads=N -->
         <pitest.threads>4</pitest.threads>

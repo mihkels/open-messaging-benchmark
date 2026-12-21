@@ -26,9 +26,9 @@ jinja2==3.1.6 \
     --hash=sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d \
     --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
     # via zensical
-llmstxt-standalone==0.2.0 \
-    --hash=sha256:60b34f11386a6962462f6411c36e3e0751c7a8f1d75dd7465b693bccdba9ebdb \
-    --hash=sha256:9dadbd6a51dcb7b2f7bacc289a2f0a64833b8d161f70127b76c7550ace877be3
+llmstxt-standalone==0.2.1 \
+    --hash=sha256:529889445f3fba25420a1bd9fe2ac003dccd9eea555e413d2345bbf691a40b45 \
+    --hash=sha256:cc94cd7915642bac8ac655648e90285ee64978f0d2d1f8bcbc7811fcbc6df597
     # via -r requirements.in
 markdown==3.11.3 \
     --hash=sha256:81eb91631dc97ad1efbc76019ef0f80fe90ca49ddf81546752d79989c3bfff3e \

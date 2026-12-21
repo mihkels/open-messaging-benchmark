@@ -21,4 +21,4 @@
 zensical==0.1.6
 
 # Zensical cannot run MkDocs plugins yet, so llms.txt is generated from the built site instead.
-llmstxt-standalone==0.2.0
+llmstxt-standalone==0.2.1

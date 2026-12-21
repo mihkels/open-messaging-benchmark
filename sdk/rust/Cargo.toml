@@ -14,7 +14,7 @@
 
 [package]
 name = "omb-sdk"
-version = "0.6.0" # x-release-please-version
+version = "0.7.0" # x-release-please-version
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"

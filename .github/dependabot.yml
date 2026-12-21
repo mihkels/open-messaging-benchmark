@@ -78,15 +78,31 @@ updates:
       prefix: docs
 
   - package-ecosystem: cargo
-    directory: /sdk/rust
+    # Each driver locks the SDK by path, so a crate both declare must move in one pull request
+    directories:
+      - /sdk/rust
+      - /drivers/rust/kafka
     schedule:
       interval: weekly
+    groups:
+      across-roots:
+        group-by: dependency-name
+        patterns:
+          - '*'
     commit-message:
       prefix: deps
 
   - package-ecosystem: gomod
-    directory: /sdk/go
+    # Each driver builds the SDK by path, so a module both declare must move in one pull request
+    directories:
+      - /sdk/go
+      - /drivers/go/nats
     schedule:
       interval: weekly
+    groups:
+      across-roots:
+        group-by: dependency-name
+        patterns:
+          - '*'
     commit-message:
       prefix: deps

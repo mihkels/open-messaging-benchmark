@@ -124,6 +124,8 @@ bundle directory, and invokes `command` with the following appended flags:
 - **PROTO-HTTP-02 (`Content-Type` on `POST`):** every `POST` request must use
   `Content-Type: application/json` (or `application/yaml` for `POST /initialize-driver`); other
   media types return `415`.
+- **Request size:** a driver process should accept request bodies of up to 256 MiB, because payload
+  templates travel base64-encoded in `POST /start-load`. The Rust and Go SDKs reject larger bodies.
 - **Error body:** `400` and `500` responses return JSON `{"kind": "<kind>", "message": "<text>"}`
   without Java class names:
   - `invalid_request` (`400`): malformed JSON/YAML, a `null` body, missing required fields, or

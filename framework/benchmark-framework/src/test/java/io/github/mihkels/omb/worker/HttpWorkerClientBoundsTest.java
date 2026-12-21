@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.mihkels.omb.worker.commands.CountersStats;
+import io.github.mihkels.omb.worker.commands.TopicsInfo;
 import io.javalin.Javalin;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -79,6 +80,30 @@ class HttpWorkerClientBoundsTest {
                     .hasMessageContaining(host + WorkerHandler.COUNTERS_STATS)
                     .hasMessageContaining("512 bytes");
             assertThat(client.getCountersStats()).isEqualTo(new CountersStats(7, 5, 9));
+        }
+    }
+
+    @Test
+    void createTopicsBoundGrowsWithTheRequestedTopicCount() throws Exception {
+        // 100 names of 30 characters, well above the client's 512 byte bound
+        byte[] body =
+                ("[" + "\"" + "t".repeat(30) + "\"" + (",\"" + "t".repeat(30) + "\"").repeat(99) + "]")
+                        .getBytes(StandardCharsets.UTF_8);
+        startServer(exchange -> {
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            } catch (IOException _) {
+                // Client aborts the connection when the response exceeds the bound
+            }
+        });
+        String host = "http://127.0.0.1:" + server.getAddress().getPort();
+        try (HttpWorkerClient client = new HttpWorkerClient(host, null, null, 512)) {
+            assertThat(client.createTopics(new TopicsInfo(100, 1))).hasSize(100);
+            assertThatThrownBy(() -> client.createTopics(new TopicsInfo(1, 1)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("512 bytes");
         }
     }
 

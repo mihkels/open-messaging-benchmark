@@ -33,7 +33,7 @@ fn main() -> ExitCode {
 ## Documentation
 
 - Project & driver guides: <https://mihkels.github.io/open-messaging-benchmark/>
-- Crate documentation: <https://docs.rs/omb-sdk>
+- Crate documentation: run `cargo doc --open` in `sdk/rust`; the crate is not on crates.io yet
 - Source repository: <https://github.com/mihkels/open-messaging-benchmark>
 
 ## License

@@ -48,9 +48,8 @@ For an external plugin built outside this repository (matching
 </dependencies>
 ```
 
-Check [Packaging a plugin](packaging-a-plugin.md#getting-sdk-java-from-maven-central) for published
-Maven Central versions, or run `package/build-dist.sh --sdk-only` from a repository checkout to
-install `sdk-java` into your local Maven repository.
+Run `package/build-dist.sh --sdk-only` from a repository checkout to install `sdk-java` into your
+local Maven repository. It is [not on Maven Central yet](packaging-a-plugin.md#getting-sdk-java-from-maven-central).
 
 ## The SPI
 
@@ -361,7 +360,7 @@ A driver YAML configuration specifies `name`, the bundle `driver` ID, and `drive
 
 ```yaml
 name: Loopback
-driver: loopback
+driver: example-loopback
 driverClass: com.example.omb.loopback.LoopbackBenchmarkDriver
 ```
 

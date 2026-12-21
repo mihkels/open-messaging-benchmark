@@ -91,6 +91,9 @@ public final class HttpWorkerClient implements Worker {
     /** Default maximum response body size accepted from a worker or driver process (16 MiB). */
     public static final long DEFAULT_MAX_RESPONSE_BODY_BYTES = 16L * 1024 * 1024;
 
+    // The create-topics response lists every topic name; the longest prefixes stay well below this
+    private static final long MAX_TOPIC_NAME_BYTES = 512;
+
     private static final Logger log = LoggerFactory.getLogger(HttpWorkerClient.class);
 
     private static final String CONTENT_TYPE = "Content-Type";
@@ -315,7 +318,9 @@ public final class HttpWorkerClient implements Worker {
     @SuppressWarnings("unchecked")
     @Override
     public List<String> createTopics(TopicsInfo topicsInfo) {
-        return post(CREATE_TOPICS, writer.writeValueAsBytes(topicsInfo), List.class);
+        long maxBytes =
+                Math.max(maxResponseBodyBytes, topicsInfo.numberOfTopics * MAX_TOPIC_NAME_BYTES);
+        return post(CREATE_TOPICS, writer.writeValueAsBytes(topicsInfo), List.class, maxBytes);
     }
 
     @Override
@@ -554,23 +559,29 @@ public final class HttpWorkerClient implements Worker {
                 });
     }
 
-    private <T> T post(String path, byte[] body, Class<T> clazz) {
+    private <T> T post(String path, byte[] body, Class<T> clazz, long maxBytes) {
         return await(
                 "post",
                 path,
                 requestTimeout,
-                postText(path, JSON_CONTENT_TYPE, body, requestTimeout)
+                postText(path, JSON_CONTENT_TYPE, body, requestTimeout, maxBytes)
                         .thenApply(text -> mapper.readValue(text, clazz)));
+    }
+
+    private CompletableFuture<String> postText(
+            String path, String contentType, byte[] body, Duration timeout) {
+        return postText(path, contentType, body, timeout, maxResponseBodyBytes);
     }
 
     // An authorized POST of body to path whose response body is returned once the status is 200
     private CompletableFuture<String> postText(
-            String path, String contentType, byte[] body, Duration timeout) {
+            String path, String contentType, byte[] body, Duration timeout, long maxBytes) {
         return executeBounded(
                         timed(authorized(httpClient.preparePost(host + path)), timeout)
                                 .setHeader(CONTENT_TYPE, contentType)
                                 .setBody(body),
-                        path)
+                        path,
+                        maxBytes)
                 .thenApply(response -> {
                     checkResponse("post", path, response);
                     return response.getResponseBody();
@@ -578,9 +589,12 @@ public final class HttpWorkerClient implements Worker {
     }
 
     private CompletableFuture<Response> executeBounded(BoundRequestBuilder request, String path) {
-        return request
-                .execute(new BoundedResponseHandler(host + path, maxResponseBodyBytes))
-                .toCompletableFuture();
+        return executeBounded(request, path, maxResponseBodyBytes);
+    }
+
+    private CompletableFuture<Response> executeBounded(
+            BoundRequestBuilder request, String path, long maxBytes) {
+        return request.execute(new BoundedResponseHandler(host + path, maxBytes)).toCompletableFuture();
     }
 
     private static BoundRequestBuilder timed(BoundRequestBuilder request, Duration timeout) {

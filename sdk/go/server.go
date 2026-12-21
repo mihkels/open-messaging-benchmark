@@ -33,7 +33,8 @@ const (
 	contentTypeYAML = "application/yaml"
 	contentTypeText = "text/plain; charset=utf-8"
 
-	maxRequestBodyBytes = 64 << 20
+	// Payload templates travel base64-encoded in /start-load; the same limit as the other SDKs
+	maxRequestBodyBytes = 256 << 20
 )
 
 // Server serves the driver process HTTP/1.1 loopback protocol (PROTO-HTTP-*).

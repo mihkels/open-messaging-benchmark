@@ -1128,6 +1128,101 @@ async fn stop_all_timeout_preserves_unusable_and_reports_500() {
     assert_eq!(serde_json::from_str::<ErrorResponse>(&body).unwrap().kind, ErrorKind::Internal);
 }
 
+#[test]
+fn stop_all_closes_clients_in_parallel() {
+    // SEM-STAT-05: slow closes of many clients must fit into the one resource close timeout
+    struct SlowClient(Arc<AtomicUsize>);
+    impl SlowClient {
+        fn slow_close(&self) -> Result<(), DriverError> {
+            thread::sleep(Duration::from_millis(50));
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+    impl Producer for SlowClient {
+        fn send_async(
+            &self,
+            _k: Option<&str>,
+            _p: &[u8],
+            _h: Option<&[(String, Vec<u8>)]>,
+            completion: SendCompletion,
+        ) -> Result<(), DriverError> {
+            completion.complete(Ok(SendResult::UNKNOWN));
+            Ok(())
+        }
+        fn close(&self) -> Result<(), DriverError> {
+            self.slow_close()
+        }
+    }
+    impl Consumer for SlowClient {
+        fn close(&self) -> Result<(), DriverError> {
+            self.slow_close()
+        }
+    }
+    struct SlowDriver(Arc<AtomicUsize>);
+    impl Driver for SlowDriver {
+        fn initialize(&self, _y: &[u8], _c: &Path) -> Result<(), DriverError> {
+            Ok(())
+        }
+        fn topic_name_prefix(&self) -> &str {
+            "slow"
+        }
+        fn create_topic(&self, _t: &str, _p: i32) -> Result<(), DriverError> {
+            Ok(())
+        }
+        fn create_producer(&self, _t: &str) -> Result<Box<dyn Producer>, DriverError> {
+            Ok(Box::new(SlowClient(self.0.clone())))
+        }
+        fn create_consumer(
+            &self,
+            _t: &str,
+            _s: &str,
+            _c: Arc<dyn ConsumerCallback>,
+        ) -> Result<Box<dyn Consumer>, DriverError> {
+            Ok(Box::new(SlowClient(self.0.clone())))
+        }
+        fn close(&self) -> Result<(), DriverError> {
+            assert_eq!(self.0.load(Ordering::SeqCst), 200, "the driver closes after its clients");
+            Ok(())
+        }
+    }
+
+    let closed = Arc::new(AtomicUsize::new(0));
+    // One after another the closes take 10 s
+    let timeouts = WorkerTimeouts { resource_close: Duration::from_secs(5), ..WorkerTimeouts::default() };
+    let worker =
+        Worker::with_timeouts(Arc::new(SlowDriver(closed.clone())), std::env::current_dir().unwrap(), timeouts);
+    worker.initialize_driver(b"name: slow").unwrap();
+    let topics: Vec<String> = (0..100).map(|i| format!("t{i}")).collect();
+    worker.create_producers(&topics).unwrap();
+    let topics_subscriptions =
+        topics.iter().map(|t| TopicSubscription { topic: t.clone(), subscription: "s".into() }).collect();
+    worker.create_consumers(&ConsumerAssignment { topics_subscriptions, ..Default::default() }).unwrap();
+    worker.stop_all().unwrap();
+    assert_eq!(closed.load(Ordering::SeqCst), 200);
+}
+
+#[test]
+fn many_clients_share_a_bounded_number_of_recording_slots() {
+    // SEM-STAT-02: shared slots keep exact totals without several MB of histograms per client
+    let stats = Stats::default();
+    let producers: Vec<_> = (0..1_000).map(|_| stats.producer_slot()).collect();
+    let consumers: Vec<_> = (0..1_000).map(|_| stats.consumer_slot()).collect();
+    for slot in &producers {
+        lock(slot).record_send(10, 0, 0, 5_000);
+    }
+    for slot in &consumers {
+        lock(slot).record_receive(10, 0, 1);
+    }
+    let distinct = producers.iter().map(Arc::as_ptr).collect::<std::collections::HashSet<_>>().len();
+    assert_eq!(distinct, 8);
+    let distinct = consumers.iter().map(Arc::as_ptr).collect::<std::collections::HashSet<_>>().len();
+    assert_eq!(distinct, 8);
+    let period = stats.period_stats();
+    assert_eq!((period.messages_sent, period.messages_received), (1_000, 1_000));
+    assert_eq!(decode_histogram(&period.publish_latency).unwrap().len(), 1_000);
+}
+
 #[tokio::test]
 async fn pause_consumers_records_arrived_message_before_blocking_and_unblocks_on_resume() {
     // SEM-MSG-08: callback records the arrived message BEFORE blocking on pause

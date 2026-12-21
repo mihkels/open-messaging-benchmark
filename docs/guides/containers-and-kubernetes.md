@@ -134,8 +134,8 @@ helm install omb oci://registry-1.docker.io/mihkels/open-messaging-benchmark-cha
 | `grafana.dashboard.enabled`                                            | `false`                                                                                           | ConfigMap with a Grafana dashboard for the dashboard sidecar. See below                                          |
 | `extraVolumes`, `extraVolumeMounts`, `extraInitContainers`, `extraEnv` | empty                                                                                             | For example JMS provider jars in `/benchmark/drivers/driver-jms/ext`                                             |
 
-Driver examples moved to `drivers/java/<driver>/configuration/` in this release. `helm upgrade
---reuse-values` keeps the old default `drivers/java/kafka/kafka-latency.yaml`, which the new image
+Driver examples moved from `driver-<driver>/` to `drivers/java/<driver>/configuration/` in 0.7.0. `helm upgrade
+--reuse-values` keeps the old default `driver-kafka/kafka-latency.yaml`, which the new image
 no longer contains, so runs fail. Pass the new path when upgrading such a release, unless it sets
 `driverConfig`:
 

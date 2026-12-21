@@ -42,7 +42,7 @@ below.
 
 - JDK 27 and Maven 3.9 or newer (3.10.0 recommended). `mise install` installs the versions pinned in
   [`mise.toml`](mise.toml).
-- Rust 1.97 (with `rustfmt` and `clippy`) and Go 1.27.5, also pinned in [`mise.toml`](mise.toml),
+- Rust 1.100 (with `rustfmt` and `clippy`) and Go 1.27.5, also pinned in [`mise.toml`](mise.toml),
   only when working on `sdk/rust`, `drivers/rust/*`, or `sdk/go`. The Java build does not need either
   toolchain.
 - Python 3, only to preview the documentation site.

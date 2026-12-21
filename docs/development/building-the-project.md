@@ -30,7 +30,7 @@ The tool versions are pinned in
 | Java   | 27      | building and running            |
 | Maven  | 3.10.0  | the build                       |
 | Python | 3.15    | the documentation site          |
-| Rust   | 1.97    | `sdk/rust` and `drivers/rust/*` |
+| Rust   | 1.100   | `sdk/rust` and `drivers/rust/*` |
 | Go     | 1.27.5  | `sdk/go`                        |
 
 CI builds the documentation site with Python 3.13 (`docs.yml`); any Python 3 that installs

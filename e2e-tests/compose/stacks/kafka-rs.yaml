@@ -23,7 +23,7 @@ x-kafka-rs-worker: &kafka-rs-worker
   build:
     context: ../..
     dockerfile_inline: |
-      FROM rust:1.97.0-alpine AS build
+      FROM rust:1.100.0-alpine AS build
       # librdkafka is built from source by rdkafka-sys and linked statically into a static musl binary
       RUN apk add --no-cache build-base perl bash
       WORKDIR /src

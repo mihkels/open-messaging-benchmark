@@ -28,7 +28,7 @@ and bundle descriptor under
 
 ## Project setup
 
-The Rust SDK targets **Rust 1.97** (`edition = "2024"`, pinned in `mise.toml` and
+The Rust SDK targets **Rust 1.100** (`edition = "2024"`, pinned in `mise.toml` and
 `sdk/rust/rust-toolchain.toml`). `omb-sdk` is currently marked `publish = false` in
 [`sdk/rust/Cargo.toml`](https://github.com/mihkels/open-messaging-benchmark/blob/main/sdk/rust/Cargo.toml),
 so reference it by path (or workspace/git dependency):
@@ -38,7 +38,7 @@ so reference it by path (or workspace/git dependency):
 name = "omb-driver-mybroker"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.97"
+rust-version = "1.100"
 
 [dependencies]
 omb-sdk = { path = "../../sdk/rust" }

@@ -90,7 +90,7 @@ tar -xzf openmessaging-benchmark-driver-kafka-rs-<version>-linux-amd64.tar.gz -C
 ```
 
 When running from a source checkout without a prebuilt `bin/omb-driver-kafka`, `bin/run.sh` builds
-and runs the release binary via Cargo (`--locked --release`, requiring Rust `1.97`, a C/C++
+and runs the release binary via Cargo (`--locked --release`, requiring Rust `1.100`, a C/C++
 toolchain, `perl`, and `bash`).
 
 ## Configuration and semantics

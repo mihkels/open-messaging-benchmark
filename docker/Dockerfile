@@ -30,7 +30,7 @@ ARG DIST_SOURCE=builder
 ARG NATIVE_SOURCE=native-builder
 
 # Build the distribution. Checks (tests, license, formatting, static analysis) run in CI, not here.
-FROM maven:3-eclipse-temurin-27@sha256:6cf6dbf7adbc1b36134edad7a1f0f0b3c1b2426f0ad9d1816e8aced6cee814c8 AS builder
+FROM maven:3-eclipse-temurin-27@sha256:d83a21e811015316979636601b39ad091a98b3dd544268e4ebb3521401daa6b4 AS builder
 WORKDIR /src
 COPY . .
 ARG DRIVERS=all
@@ -61,7 +61,7 @@ RUN set -eu; \
             chmod 0755 /out/driver-kafka-rs/bin/run.sh /out/driver-kafka-rs/bin/omb-driver-kafka ;; \
     esac
 
-FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS native-go-builder
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS native-go-builder
 ARG DRIVERS=all
 WORKDIR /src
 COPY sdk/go sdk/go
@@ -87,7 +87,7 @@ COPY --from=native-go-builder /out/ /linux-${TARGETARCH}/
 FROM ${NATIVE_SOURCE} AS native-bundles
 
 # Unpack, keep only the selected drivers and make everything read-only.
-FROM amazoncorretto:27-al2023-headless@sha256:4c16a430540f081e441a336db2d062169d843bedb7339a767b8707d66875a792 AS extract
+FROM amazoncorretto:27-al2023-headless@sha256:deee8795467374b955aaf04e2c6478f26ca90f7e65951cf12f357bb416a044fd AS extract
 ARG TARGETARCH
 ARG DRIVERS=all
 COPY docker/select-drivers.sh docker/drivers.txt /tools/
@@ -107,7 +107,7 @@ RUN set -eu; \
     if [ -d /benchmark/drivers/driver-jms ]; then mkdir -p /benchmark/drivers/driver-jms/ext; fi; \
     chmod -R a-w,a+rX /benchmark
 
-FROM amazoncorretto:27-al2023-headless@sha256:4c16a430540f081e441a336db2d062169d843bedb7339a767b8707d66875a792 AS runtime
+FROM amazoncorretto:27-al2023-headless@sha256:deee8795467374b955aaf04e2c6478f26ca90f7e65951cf12f357bb416a044fd AS runtime
 ARG DRIVERS=all
 ARG VERSION=dev
 ARG REVISION=unknown

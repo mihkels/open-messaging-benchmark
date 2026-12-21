@@ -31,7 +31,7 @@ omb-sdk = { version = "0.6.0", path = "../../../sdk/rust" } # x-release-please-v
 rdkafka = { version = "0.40", default-features = false, features = ["libz-static", "zstd"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-serde-saphyr = "2.2"
+serde-saphyr = "3.1"
 
 [profile.release]
 opt-level = 3

@@ -53,7 +53,7 @@ content here, link to it.
 
 ## Build and check
 
-Use the tool versions from `mise.toml` (JDK 27, Maven 3.10, Rust 1.97, Go 1.27.5). `mise run build`
+Use the tool versions from `mise.toml` (JDK 27, Maven 3.10, Rust 1.100, Go 1.27.5). `mise run build`
 must pass for Java changes; it runs Enforcer, Spotless, license headers, Checkstyle, Error Prone with
 NullAway (JSpecify mode), SpotBugs, the ArchUnit tests and the JaCoCo thresholds. Fix findings;
 suppress only verified false positives at the smallest scope, with a comment explaining why.

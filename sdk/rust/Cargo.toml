@@ -16,7 +16,7 @@
 name = "omb-sdk"
 version = "0.6.0" # x-release-please-version
 edition = "2024"
-rust-version = "1.97"
+rust-version = "1.100"
 license = "Apache-2.0"
 description = "OpenMessaging Benchmark Rust driver SDK and loopback driver"
 repository = "https://github.com/mihkels/open-messaging-benchmark"

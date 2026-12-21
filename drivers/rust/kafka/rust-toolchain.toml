@@ -13,6 +13,6 @@
 #
 
 [toolchain]
-channel = "1.97"
+channel = "1.100"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

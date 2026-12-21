@@ -16,7 +16,7 @@
 name = "omb-driver-kafka"
 version = "0.6.0"
 edition = "2024"
-rust-version = "1.97"
+rust-version = "1.100"
 license = "Apache-2.0"
 description = "OpenMessaging Benchmark Rust Kafka driver over librdkafka"
 publish = false

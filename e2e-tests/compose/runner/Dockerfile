@@ -14,7 +14,7 @@
 
 # Java 27 image used by the regression suite for the coordinator and both benchmark workers.
 # The build context only contains the distribution tarball produced by the `package` module.
-FROM amazoncorretto:27-al2023-headless@sha256:50eb062ff2ecbaad147774908765c75bf33480dd80b6955b7b70b13a9457eff2
+FROM amazoncorretto:27-al2023-headless@sha256:deee8795467374b955aaf04e2c6478f26ca90f7e65951cf12f357bb416a044fd
 
 # Keep the user and tools in a layer independent of the distribution.
 RUN dnf install -y --setopt=install_weak_deps=False shadow-utils tar gzip \

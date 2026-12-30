@@ -40,7 +40,7 @@
         <jcommander.version>3.0</jcommander.version>
         <!-- Keep at least the version async-http-client is built against -->
         <netty.version>4.2.22.Final</netty.version>
-        <zstd.version>1.6.0-2</zstd.version>
+        <zstd.version>1.6.0-3</zstd.version>
     </properties>
     <dependencyManagement>
         <dependencies>

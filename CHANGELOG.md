@@ -4,6 +4,29 @@ Only the latest release keeps its distribution tarball and `SHA256SUMS`; they ar
 releases. See [Older versions](https://mihkels.github.io/open-messaging-benchmark/development/building-the-project/#older-versions)
 for the container images and the build-from-tag command.
 
+## [0.7.1](https://github.com/mihkels/open-messaging-benchmark/compare/v0.7.0...v0.7.1) (2026-12-30)
+
+
+### Documentation
+
+* bump zensical ([#793](https://github.com/mihkels/open-messaging-benchmark/issues/793)) ([8c709da](https://github.com/mihkels/open-messaging-benchmark/commit/8c709da6f415de8083a84a2a73c9faad8dd36531))
+
+
+### Dependencies
+
+* bump com.github.luben:zstd-jni in /drivers/java ([#801](https://github.com/mihkels/open-messaging-benchmark/issues/801)) ([c39d725](https://github.com/mihkels/open-messaging-benchmark/commit/c39d725a9b4cc6227c421b3fcb5f0c4e92b482e2))
+* bump com.rabbitmq:amqp-client in /drivers/java ([#806](https://github.com/mihkels/open-messaging-benchmark/issues/806)) ([02856ef](https://github.com/mihkels/open-messaging-benchmark/commit/02856efba7924f9feb1447cc332d342b899bea01))
+* bump io.micrometer:micrometer-bom in /sdk/java ([#795](https://github.com/mihkels/open-messaging-benchmark/issues/795)) ([df7e084](https://github.com/mihkels/open-messaging-benchmark/commit/df7e08499d007c2655633136f53da5acf0c95ac7))
+* bump io.opentelemetry:opentelemetry-bom in /drivers/java ([#794](https://github.com/mihkels/open-messaging-benchmark/issues/794)) ([18d3d35](https://github.com/mihkels/open-messaging-benchmark/commit/18d3d350ecdfa9e903a6ccf7d88b8c86d0674b6f))
+* bump libc in /sdk/rust ([#797](https://github.com/mihkels/open-messaging-benchmark/issues/797)) ([c832cf4](https://github.com/mihkels/open-messaging-benchmark/commit/c832cf46b86bf46a5fbde0211768a637db724295))
+* bump org.apache.artemis:artemis-core-client in /drivers/java ([#803](https://github.com/mihkels/open-messaging-benchmark/issues/803)) ([a88cdd5](https://github.com/mihkels/open-messaging-benchmark/commit/a88cdd509e800fafeb98ebf02c1bc4d0af3ccc0f))
+* bump org.apache.maven.plugins:maven-source-plugin in / ([#800](https://github.com/mihkels/open-messaging-benchmark/issues/800)) ([b162be3](https://github.com/mihkels/open-messaging-benchmark/commit/b162be33935f9e72a5a6a1cc459af9aa00c07cf2))
+* bump org.apache.pulsar:pulsar-client-all in /drivers/java ([#805](https://github.com/mihkels/open-messaging-benchmark/issues/805)) ([c6103f2](https://github.com/mihkels/open-messaging-benchmark/commit/c6103f24d4f187078b7ebdf0f42d93b4b21c67f8))
+* bump org.pitest:pitest-maven in / ([#796](https://github.com/mihkels/open-messaging-benchmark/issues/796)) ([8014b9c](https://github.com/mihkels/open-messaging-benchmark/commit/8014b9c27f4c3f08579b2a83809cd9800181e622))
+* bump org.xerial.snappy:snappy-java in /drivers/java ([#802](https://github.com/mihkels/open-messaging-benchmark/issues/802)) ([048e09b](https://github.com/mihkels/open-messaging-benchmark/commit/048e09be1673e4fa228893892b5db91d4284ddf7))
+* bump the base-images group across 2 directories with 4 updates ([#799](https://github.com/mihkels/open-messaging-benchmark/issues/799)) ([ce400c9](https://github.com/mihkels/open-messaging-benchmark/commit/ce400c9b9700f70d6986a44f1ea524299da08a6f))
+* bump tokio in /sdk/rust ([#798](https://github.com/mihkels/open-messaging-benchmark/issues/798)) ([864943a](https://github.com/mihkels/open-messaging-benchmark/commit/864943a74af83a180c8a861d622a5cb1efac6a6f))
+
 ## [0.7.0](https://github.com/mihkels/open-messaging-benchmark/compare/v0.6.0...v0.7.0) (2026-12-21)
 
 

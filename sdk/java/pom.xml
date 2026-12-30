@@ -43,7 +43,7 @@
         <jackson.version>3.3.1</jackson.version>
         <json.schema.validator.version>3.0.9</json.schema.validator.version>
         <log4j.version>2.26.1</log4j.version>
-        <micrometer.version>1.18.0</micrometer.version>
+        <micrometer.version>1.18.1</micrometer.version>
         <prometheus.metrics.version>1.10.0</prometheus.metrics.version>
     </properties>
     <dependencyManagement>
